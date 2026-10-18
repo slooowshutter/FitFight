@@ -4382,11 +4382,11 @@
     }
 
     // FightComposerLimitedField
-    const limitedField = (label, placeholder, bind, value, enter) => `<div class="vstack" style="gap:8px"><span class="t-rowTitle">${esc(label)}</span>${fieldBox({ placeholder, value, bind, max: 120, enter, caps: "sentences" })}<span class="t-caption c-faint" style="text-align:right">${[...value].length}/120</span></div>`;
+    const limitedField = (label, placeholder, bind, value, enter, limit = 120) => `<div class="vstack" style="gap:8px"><span class="t-rowTitle">${esc(label)}</span>${fieldBox({ placeholder, value, bind, max: limit, enter, caps: "sentences" })}<span class="t-caption c-faint" style="text-align:right">${[...value].length}/${limit}</span></div>`;
 
     // FightComposerDetailsPage
     function detailsPage(d) {
-        return `<div class="vstack" style="gap:16px">${headingBlock("Title and action", "Both are optional. If you skip a title, the action is the name of the fight.")}${limitedField("Title", "Weekend walk-off", "title", d.title, "nfFocus:action")}${limitedField("Loser action", "Cook dinner", "action", d.action, "nfBlur")}</div>`;
+        return `<div class="vstack" style="gap:16px">${headingBlock("Title and action", "Give the fight a title. The loser action is optional.")}${limitedField("Title", "Weekend walk-off", "title", d.title, "nfFocus:action")}${limitedField("Loser action", "Cook dinner", "action", d.action, "nfBlur", 240)}</div>`;
     }
 
     // FightComposerReviewPage. o: { isEditing, d, tz, durationStart, handles, healthConnected, changeSpec(stepName), connectSpec }
@@ -4855,7 +4855,7 @@
             const header = `<div class="ef-head"><span class="t-rowTitle">Edit fight</span>${FF.navGlyph("xmark", { on: "close", label: "Close" })}${step !== "review" ? '<button type="button" class="ef-done t-label c-moss" data-on="efDone">Done</button>' : ""}</div>`;
             const parts = [];
             if (friends) {
-                parts.push(limitedField("Loser action", "Cook dinner", "action", d.action, "nfBlur"), deadlineRow(d));
+                parts.push(limitedField("Loser action", "Cook dinner", "action", d.action, "nfBlur", 240), deadlineRow(d));
             } else if (step === "metric") parts.push(metricPage());
             else if (step === "duration") parts.push(durationPage({ d, tz: d.tz, canEditStart: d.canEditStart, startsImmediately: false, constrainEnd: true, scheduleError: sched.error, tzSpec: `nfTzOpen:for=edit&id=${p.id}` }));
             else if (step === "people") parts.push(peoplePage({ d, people: d.people.map((x) => ({ ...x, link: x.pendingAdd ? null : x.id === D().you ? "tab:you" : `present:profileSheet?id=${x.id}` })), createMode: false, addSpec: "efAdd", removeSpec: "efRemove" }));

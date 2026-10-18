@@ -1,4 +1,5 @@
 import { after } from "next/server";
+import { queueFightImages } from "@/lib/domain/fight-images/advance";
 import {
     apiRoute,
     corsPreflight,
@@ -33,13 +34,15 @@ export const POST = apiRoute(async (request, { timing }) => {
     await measureRequestStage(timing, "app_wide_invite", () =>
         ensureAppWideFightInvite(userId, undefined, undefined, sql),
     );
-    await measureRequestStage(timing, "maintenance", () =>
+    const { minted } = await measureRequestStage(timing, "maintenance", () =>
         closeDueFightsForUser(userId),
     );
-    await measureRequestStage(timing, "maintenance", () =>
+    const friendRounds = await measureRequestStage(timing, "maintenance", () =>
         ensureFriendFights(sql, userId),
     );
     after(() => processDueNotifications(new Date(), sql));
+    const newRounds = [...minted, ...friendRounds];
+    if (newRounds.length > 0) after(() => queueFightImages({ fightIds: newRounds }));
     return json(
         await measureRequestStage(timing, "db", () =>
             readFightSnapshot(userId, timeZone, undefined, hosted, friends),

@@ -1,7 +1,10 @@
+// Next's server installs AsyncLocalStorage before any route module loads.
+import "next/dist/server/node-environment-baseline";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, test } from "node:test";
 import { createClient } from "@supabase/supabase-js";
+import { workAsyncStorage } from "next/dist/server/app-render/work-async-storage.external";
 import postgres from "postgres";
 import { GET as readMe, PATCH as updateMe } from "@/app/api/v1/me/route";
 import { GET as readProfile } from "@/app/api/v1/profiles/[userID]/route";
@@ -71,9 +74,11 @@ test("authenticated legacy /me and new mutual-profile contracts coexist before a
         environment: "Sandbox", type: "Non-Consumable", inAppOwnershipType: "PURCHASED", quantity: 1,
         appAccountToken: store.app_account_token, purchaseDate: 1_790_000_000_000, signedDate: 1_790_000_001_000,
     }), database);
-    const limitedSave = await updateMe(new Request("https://staging.fitfight.app/api/v1/me", {
+    // Companion changes and friend accepts queue group images after the response; those tasks are not run here.
+    const requestScope = { afterContext: { after: () => undefined } } as never;
+    const limitedSave = await workAsyncStorage.run(requestScope, () => updateMe(new Request("https://staging.fitfight.app/api/v1/me", {
         method: "PATCH", headers, body: JSON.stringify({ companion_id: "limited-black-panther" }),
-    }), { params: Promise.resolve({}) });
+    }), { params: Promise.resolve({}) }));
     assert.equal(limitedSave.status, 200);
     for (const [version, build] of [["1.0.0", "113"], ["1.0.0", "190"], ["1.1.0", "200"], ["1.1.1", "201"], ["1.1.1", "202"], ["1.1.2", "203"], ["1.1.2", "204"], ["1.1.2", "205"]]) {
         const response = await readMe(new Request("https://staging.fitfight.app/api/v1/me", {
@@ -98,9 +103,9 @@ test("authenticated legacy /me and new mutual-profile contracts coexist before a
         assert.equal(legacyPatch.status, 200);
         assert.equal(profileSchema.parse(await legacyPatch.json()).time_zone, "Pacific/Kiritimati", "Omitted zones remain unchanged");
     }
-    const releaseEdition = await updateMe(new Request("https://staging.fitfight.app/api/v1/me", {
+    const releaseEdition = await workAsyncStorage.run(requestScope, () => updateMe(new Request("https://staging.fitfight.app/api/v1/me", {
         method: "PATCH", headers, body: JSON.stringify({ companion_id: "fox", companion_prompt: null }),
-    }), { params: Promise.resolve({}) });
+    }), { params: Promise.resolve({}) }));
     assert.equal(releaseEdition.status, 200, "Older stock selection requests remain valid");
     const request = new Request(`https://staging.fitfight.app/api/v1/profiles/${target.userId}`, { headers });
     const initial = await readProfile(request, context);
@@ -116,9 +121,9 @@ test("authenticated legacy /me and new mutual-profile contracts coexist before a
         method: "POST", headers, body: JSON.stringify({ action: "accept" }),
     }), context);
     assert.equal(denied.status, 403);
-    const accepted = await respondFriend(new Request(`https://staging.fitfight.app/api/v1/friends/${viewer.userId}/respond`, {
+    const accepted = await workAsyncStorage.run(requestScope, () => respondFriend(new Request(`https://staging.fitfight.app/api/v1/friends/${viewer.userId}/respond`, {
         method: "POST", headers: { ...headers, authorization: `Bearer ${target.token}` }, body: JSON.stringify({ action: "accept" }),
-    }), { params: Promise.resolve({ userID: viewer.userId }) });
+    }), { params: Promise.resolve({ userID: viewer.userId }) }));
     assert.equal(accepted.status, 200);
     const visible = sharedProfileSchema.parse(await (await readProfile(request, context)).json());
     assert.equal(visible.friendship, "friends");

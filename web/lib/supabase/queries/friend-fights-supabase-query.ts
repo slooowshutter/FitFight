@@ -25,9 +25,10 @@ export function calendarMonthWindow(at: Date, timeZone: string): { startsAt: str
 /**
  * Gives every accepted friendship of `userId`, or only its pair with `friendId`, a round for this
  * month. A series paused after the friendship was accepted (a leave or a block) stays paused; one
- * paused before it (the pair unfriended, then refriended) resumes with the round it had.
+ * paused before it (the pair unfriended, then refriended) resumes with the round it had. Returns the
+ * rounds it filled.
  */
-export async function ensureFriendFights(database: Sql, userId: string, friendId?: string): Promise<void> {
+export async function ensureFriendFights(database: Sql, userId: string, friendId?: string): Promise<string[]> {
     const month = calendarMonthWindow(new Date(), FRIEND_FIGHT_TIME_ZONE);
     // Run once to skip pairs that need nothing, then again per pair after locking its rows, so a
     // concurrent remove, block or leave is never undone.
@@ -61,6 +62,7 @@ export async function ensureFriendFights(database: Sql, userId: string, friendId
                 (series.paused_at is null or friendship.accepted_at > series.paused_at) and live.id is null
             ))
     `);
+    const rounds: string[] = [];
     for (const pair of await findPairs(database, friendId ?? null)) {
         const joinCode = pair.series_id ? null : await allocateJoinCode(createAdminClient());
         await database.begin(async (sql) => {
@@ -140,8 +142,10 @@ export async function ensureFriendFights(database: Sql, userId: string, friendId
             for (const member of members) {
                 await publishCivilDayScores(sql, member.user_id, member.selected_source_id, round.id);
             }
+            rounds.push(round.id);
         });
     }
+    return rounds;
 }
 
 /** Unfriending or blocking cancels the pair's live round and pauses its series. Nothing is deleted. */

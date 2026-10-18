@@ -1,3 +1,5 @@
+import { after } from "next/server";
+import { queueFightImages } from "@/lib/domain/fight-images/advance";
 import {
     apiRoute,
     corsPreflight,
@@ -29,6 +31,7 @@ export const PATCH = apiRoute<{ fightID: string }>(
             sql,
         );
         processNotificationOutboxAfterResponse();
+        if (input.removeUserIds?.length) after(() => queueFightImages({ fightIds: [fightId] }));
         return json(fight);
     },
 );

@@ -1,5 +1,6 @@
 import { correlateAiRequest } from "@/lib/observability/ai-request-log";
 import { createHash } from "node:crypto";
+import { start as startWorkflowRun } from "workflow/api";
 import { ApiError } from "@/lib/http";
 import { startBlendWorkflow, readBlendWorkflowRun } from "@/lib/blend/client";
 import {
@@ -27,6 +28,7 @@ import {
 import type { AiRequestRecord, AiRequestUpdate } from "@/lib/types/ai/request";
 import type { AiRequestDependencies } from "@/lib/types/ai/service";
 import { blendErrorDetailSchema } from "@/lib/types/blend/workflow";
+import { aiRequestWorkflow } from "@/lib/workflows/ai";
 
 const dependencies: AiRequestDependencies = {
     reserve: reserveAiRequest,
@@ -35,7 +37,20 @@ const dependencies: AiRequestDependencies = {
     submit: markAiSubmission,
     start: startBlendWorkflow,
     read: readBlendWorkflowRun,
+    watch: (requestId) => startWorkflowRun(aiRequestWorkflow, [requestId]),
 };
+
+/** The run is confirmed and saved either way: a request whose workflow failed to start waits for the hourly sweep. */
+async function watchAiRequest(deps: AiRequestDependencies, requestId: string) {
+    try {
+        await deps.watch(requestId);
+    } catch (error) {
+        console.error(
+            "fitfight_ai_watch_failed",
+            JSON.stringify({ request_id: requestId, error: String(error) }),
+        );
+    }
+}
 
 function requestResponse(request: AiRequestRecord): AiRunResponse {
     const parsed = aiRunResponseSchema.safeParse({
@@ -133,7 +148,11 @@ export async function startAiRun(
         },
         reservation.shouldStart ? "submitted" : "recovered",
     );
-    if (!reservation.shouldStart) return requestResponse(request);
+    if (!reservation.shouldStart) {
+        if (["starting", "pending", "running"].includes(request.status))
+            await watchAiRequest(deps, request.id);
+        return requestResponse(request);
+    }
     if (request.lease_token === null)
         throw new Error("AI start reservation has no lease");
 
@@ -275,6 +294,7 @@ export async function startAiRun(
             { request_id: request.id },
         );
     }
+    await watchAiRequest(deps, saved.id);
     return requestResponse(saved);
 }
 

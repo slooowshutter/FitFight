@@ -1,8 +1,55 @@
 # FitFight status: what works, what’s fake, what’s next
 
-Read this before building. Last updated **16 Oct 2026**. Production release: **1.1.2 (210)** (live release endpoint, 28 Sep).
+Read this before building. Last updated **17 Oct 2026**. Production release: **1.1.2 (210)** (live release endpoint, 28 Sep).
 
 Do **not** restore removed surfaces. Do **not** build WHOOP, Strava, Active Minutes, Workout Count, payments beyond the approved Specials and custom-character purchases, or a broader marketing site unless the [Notion Product Backlog](https://app.notion.com/p/3d38907c7ecf816facdff36cb59f463e) says so. Fight posts, the Feedback tab, challenge-reminder pushes, and feed social notifications are in this build. On the web, the home page, the privacy and support pages, the invite and referral pages, and the signed-in web app at `/app` exist.
+
+---
+
+## AI work on Vercel Workflow, prepared 17 Oct 2026
+
+Marc's decision (16 Oct 2026): checking for AI work every minute is not good; move it to
+Vercel Workflow. Why it mattered: staging had no Vercel Cron, and the GitHub schedule that
+stood in fired every 2 to 5 hours, so a fight group image took 6 to 12 hours on TestFlight.
+
+**Code:** `workflow` 5.2.2 (`withWorkflow` in `web/next.config.ts`). Three durable workflows in
+`web/lib/workflows/`, one run per row, each guarded by a fixed hook token so a second run
+for the same row exits at once:
+- `fightImageWorkflow(imageId)`: sleeps until the image is due (one hour after the join,
+  leave or companion change that queued it), claims it, starts Blend, reads it every 60 s,
+  retries as before, then queues the fight again for a change made while it drew. Joins,
+  accepts, leaves, removals, companion changes, Fight Marc, friend rounds and new rounds of
+  repeating fights queue images right after they commit.
+- `aiRequestWorkflow(requestId)`: started by `startAiRun` once Blend confirms a run; settles
+  it no tighter than every 20 s (15 s for suggestions), using at most half of the shared
+  60-a-minute Blend budget so the app's own polling keeps priority. A settled portrait or
+  pose run advances its character at once (push included).
+- `characterWorkflow(purchaseId)`: retries a deferred character stage or first suggestion
+  batch with backoff (1, 2, 4 ... minutes, at most an hour). Started by claims, portrait
+  choice, a deferred `/advance`, and the request workflow; a new start wakes a run that is
+  sleeping through its backoff.
+
+`/api/internal/ai/reconcile` is now an hourly safety net (minute 17, Vercel Cron and
+`ai-reconcile.yml`): it starts a workflow for any open row left without one, plus up to ten
+older characters' first suggestion batch. Paths it covers: account deletion, refunds that
+un-equip, old builds writing straight to the database, a failed run.
+
+**Contract:** none changed. No migration, no app build. Older apps keep polling `/advance`
+and `/ai/runs/:id`, which still settle inline.
+
+**Verified locally (17 Oct):** `npm run typecheck`, `npm test` (551), `next build` (3
+workflows compiled), all 142 database tests on a disposable local Supabase. End to end in
+`next dev` with the local workflow world: the sweep queued a 2-runner fight's image due in
+60 minutes and its run slept; after moving `due_at` back and waking it, the run claimed the
+image, failed to start as expected (no storage key locally), recorded it, queued the next
+image an hour out and handed it to a new run; a second sweep's run for the same image exited
+at once. Not yet: a staging deploy, a real Blend run, or an image on a phone.
+
+**Rollout:** only when Marc asks: PR into `develop`, then `preview` (staging; the first
+hourly sweep adopts the images queued under the old cron, which are already due and draw
+within minutes), then `main`. GitHub runs schedules from `main` only, so staging keeps the
+old 5-minute file (now just more frequent sweeps) until production ships. Rollback: cancel
+runs first (`npx workflow cancel`), then revert; rows are unchanged.
 
 ---
 
@@ -180,8 +227,7 @@ Group Vignette" and "FitFight Race Start Close", each with a Claude count check.
 Plan and evidence: [companion plan, Stage 5](design/companion-implementation-plan.md).
 
 **When it draws:** a running or upcoming fight with 2 or more accepted runners
-gets an image an hour after it is created, someone joins, or a runner changes
-companion; changes inside that hour fold into one image. At most 2 per fight
+gets an image an hour after someone joins, leaves, or changes companion; changes inside that hour fold into one image. At most 2 per fight
 per rolling 24 hours; app-wide, 1,000 a week and 30 at once. The check needs every
 runner drawn once (trail) or every featured runner present (race start) and
 nobody facing left, with up to 3 tries. A failed image keeps the previous one
@@ -190,8 +236,8 @@ and waits for the next change of runners; a failure before Blend judged a run
 (including Fight Marc and friend fights) reuses the last picture at once while
 its runners and companions are the same. Every image and attempt stays in `private.fight_group_images`. FitFight pays
 (about $0.12 to $0.17 an image). Settings are code in
-`web/lib/types/fight-images/fight-image.ts`; it runs inside the existing
-`/api/internal/ai/reconcile` cron, so no new cron or secret.
+`web/lib/types/fight-images/fight-image.ts`. Each image is its own Vercel Workflow run
+that sleeps until it is due (see "AI work on Vercel Workflow" above).
 
 **Contract:** additive optional `group_image_url` on each fight in
 `POST /api/v1/fights/snapshot` and `/refresh`. Older builds ignore it; the new

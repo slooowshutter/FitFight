@@ -249,21 +249,23 @@ log retention. A prepared response does not prove that the phone received it.
 
 ## Reconciliation and operator procedure
 
-`GET /api/internal/ai/reconcile` runs every minute on production Vercel Cron (`web/vercel.json`; the
-`blendai` Enterprise team allows per-minute schedules),
-authenticated with `CRON_SECRET` (or the existing `FITFIGHT_CRON_SECRET` alias).
-It selects at most four due known runs and uses the same status decoder, shared
-provider limits, leases and atomic settlement as phone polling. It bypasses only
-the user's caller counter. Work stops at the bounded invocation deadline or shared
-cooldown. Runs are selected by oldest due time. When a paid character's run settles,
-that character advances in the same invocation. It then resumes up to four paid
-characters that need a portrait start, the poses of a chosen portrait, or a
-"ready" push, skipping owners whose unresolved request belongs to another purchase.
-Concurrent cron/phone invocations cannot settle twice.
+Background progress runs on [Vercel Workflow](https://vercel.com/docs/workflows) (`web/lib/workflows/ai.ts`), not a
+per-minute cron. Each confirmed Blend run gets its own workflow run (`aiRequestWorkflow`, started by `startAiRun`)
+that sleeps until the row's next poll time, then reads it with the same status decoder, shared provider limits,
+leases and atomic settlement as phone polling. It bypasses only the user's caller counter, polls no tighter than
+every 20 s (15 s for suggestion batches), and is admitted only while the shared minute window is under half its
+limit, so the phone's own polling keeps priority. When a paid character's run settles, that character advances in
+the same workflow; a deferred start retries in its own `characterWorkflow` with backoff. Claims, portrait choice
+and a deferred `/advance` also start `characterWorkflow`. A fixed hook token per row lets only one run own it, so
+starting one twice is harmless. Concurrent workflow/phone reads cannot settle twice.
+
+`GET /api/internal/ai/reconcile` is now an hourly safety net (minute 17), authenticated with `CRON_SECRET` (or the
+existing `FITFIGHT_CRON_SECRET` alias). It does no Blend work itself: it starts a workflow for every unresolved
+request and every purchase that still needs a stage or a push (each exits at once if one already owns the row),
+and advances up to ten older characters' first suggestion batch.
 [Vercel cron targets production deployments](https://vercel.com/docs/cron-jobs) only, so
-`.github/workflows/ai-reconcile.yml` calls staging every 5 minutes (and production as a
-backup) with the one repository secret `CRON_SECRET`, the same value as every
-Vercel environment. Without it both targets are skipped.
+`.github/workflows/ai-reconcile.yml` calls staging hourly (and production as a backup) with the one repository
+secret `CRON_SECRET`, the same value as every Vercel environment. Without it both targets are skipped.
 
 New-start disabling does not disable reconciliation. Keep the key and shared
 provider limits present while known work remains. Status reads use the saved

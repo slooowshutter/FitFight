@@ -5,9 +5,11 @@ import postgres from "postgres";
 import { randomJoinCode } from "@/lib/domain/fights/join-code";
 import { databaseTestEnvironmentSchema } from "@/lib/types/testing/database";
 import {
-    claimNextFightImage,
+    claimFightImage,
     enqueueChangedFightImages,
     finishFightImageAttempt,
+    readFightImage,
+    readOpenFightImageIds,
     saveFightImageRun,
 } from "./fight-images-supabase-query";
 import { readFightSnapshot } from "./fight-snapshot-supabase-query";
@@ -40,30 +42,35 @@ test("a fight image waits for two runners, folds changes, respects the daily all
         from private.fight_group_images where fight_id = ${fight} order by created_at, id
     `;
 
-    await enqueueChangedFightImages(database);
+    await enqueueChangedFightImages({ fightIds: [fight] }, database);
     assert.equal((await rows()).length, 0, "one runner gets no image");
 
     await database`
         insert into public.fight_members (fight_id, user_id, state, accepted_at)
         values (${fight}, ${peer}, 'invited', null)
     `;
-    await enqueueChangedFightImages(database);
+    await enqueueChangedFightImages({ fightIds: [fight] }, database);
     assert.equal((await rows()).length, 0, "an invitation is not a runner");
 
     await database`update public.fight_members set state = 'accepted', accepted_at = now() where fight_id = ${fight} and user_id = ${peer}`;
-    await enqueueChangedFightImages(database);
+    assert.deepEqual(await enqueueChangedFightImages({ userId: outsider }, database), [], "a user's scope is only the fights they run in");
+    const [opened] = await enqueueChangedFightImages({ userId: peer }, database);
+    assert.ok(opened);
     await database`update public.profiles set companion_id = 'fox' where id = ${peer}`;
-    await enqueueChangedFightImages(database);
+    assert.deepEqual(await enqueueChangedFightImages({ fightIds: [fight] }, database), []);
     assert.deepEqual(
         (await rows()).map((row) => [row.status, row.waits_an_hour]),
         [["waiting", true]],
         "a join and a companion change inside the hour fold into one image",
     );
-    assert.equal(await claimNextFightImage(database), null, "nothing starts before the hour");
+    assert.ok((await readOpenFightImageIds(database)).includes(opened));
+    assert.equal((await readFightImage(opened, database))?.status, "waiting");
+    const early = await claimFightImage(opened, database);
+    assert.equal(early?.status === "waiting" && early.wakeAt.getTime() > Date.now() + 59 * 60_000, true, "nothing starts before the hour");
 
     await database`update private.fight_group_images set due_at = now() - interval '1 second' where fight_id = ${fight}`;
-    const claimed = await claimNextFightImage(database);
-    assert.ok(claimed);
+    const claimed = await claimFightImage(opened, database);
+    if (claimed?.status !== "running") assert.fail("a due image is claimed");
     assert.equal(claimed.job.status, "running");
     assert.equal(claimed.job.attempts, 1);
     assert.deepEqual(
@@ -88,25 +95,26 @@ test("a fight image waits for two runners, folds changes, respects the daily all
     });
     assert.equal(outsiderSees.length, 0, "the backend reader sees an image only for a member");
 
-    await enqueueChangedFightImages(database);
+    await enqueueChangedFightImages({ fightIds: [fight] }, database);
     assert.equal((await rows()).length, 1, "the same runners and companions do not draw again");
 
     await database`update public.profiles set companion_id = 'otter' where id = ${owner}`;
-    await enqueueChangedFightImages(database);
+    const [secondId] = await enqueueChangedFightImages({ fightIds: [fight] }, database);
     await database`update private.fight_group_images set due_at = now() - interval '1 second' where fight_id = ${fight} and status = 'waiting'`;
-    const second = await claimNextFightImage(database);
-    assert.ok(second);
+    const second = await claimFightImage(secondId, database);
+    if (second?.status !== "running") assert.fail("the second image is claimed");
     await database`update private.fight_group_images set run_id = 'run-2' where id = ${second.job.id}`;
     const failure = { imageUrl: null, check: null, problems: ["facing left: 1"], pass: false };
     await finishFightImageAttempt(second.job.id, { ...failure, runId: "run-older" }, database);
     const [stillRunning] = await database`select status from private.fight_group_images where id = ${second.job.id}`;
-    assert.equal(stillRunning.status, "running", "a cron holding an older run cannot close the current attempt");
+    assert.equal(stillRunning.status, "running", "a step holding an older run cannot close the current attempt");
     await finishFightImageAttempt(second.job.id, { ...failure, runId: "run-2" }, database);
 
     await database`update public.profiles set companion_id = 'fox' where id = ${owner}`;
-    await enqueueChangedFightImages(database);
+    const [thirdId] = await enqueueChangedFightImages({ fightIds: [fight] }, database);
     await database`update private.fight_group_images set due_at = now() - interval '1 second' where fight_id = ${fight} and status = 'waiting'`;
-    assert.equal(await claimNextFightImage(database), null, "a third image in 24 hours waits");
+    const third = await claimFightImage(thirdId, database);
+    assert.equal(third?.status === "waiting" && third.wakeAt.getTime() > Date.now() + 23 * 3_600_000, true, "a third image in 24 hours waits");
     const [held] = await database`
         select due_at > now() + interval '23 hours' as next_day from private.fight_group_images
         where fight_id = ${fight} and status = 'waiting'
@@ -121,7 +129,7 @@ test("a fight image waits for two runners, folds changes, respects the daily all
     await database`update private.fight_group_images set due_at = now() - interval '1 second' where fight_id = ${fight} and status = 'waiting'`;
     await database`update private.fight_group_images set started_at = now() - interval '25 hours' where fight_id = ${fight} and status <> 'waiting'`;
     await database`update public.fights set ends_at = now() - interval '1 minute' where id = ${fight}`;
-    assert.equal(await claimNextFightImage(database), null);
+    assert.deepEqual(await claimFightImage(thirdId, database), { status: "cancelled" });
     assert.deepEqual(
         (await rows()).map((row) => row.status),
         ["ready", "failed", "cancelled"],
@@ -146,17 +154,12 @@ test("a fight whose image could not start queues again; a judged failure waits f
         insert into public.fight_members (fight_id, user_id, state, accepted_at)
         values (${fight}, ${owner}, 'accepted', now() - interval '2 minutes'), (${fight}, ${peer}, 'accepted', now())
     `;
-    const open = async () => {
-        await enqueueChangedFightImages(database);
-        const [row] = await database`
-            select count(*)::int as n from private.fight_group_images where fight_id = ${fight} and status = 'waiting'
-        `;
-        return row.n;
-    };
-    const claimAndFail = async (requeue: boolean) => {
-        await database`update private.fight_group_images set due_at = now() - interval '1 second' where fight_id = ${fight} and status = 'waiting'`;
-        const claimed = await claimNextFightImage(database);
-        assert.equal(claimed?.job.fight_id, fight);
+    const open = () => enqueueChangedFightImages({ fightIds: [fight] }, database);
+    const claimAndFail = async (id: string, requeue: boolean) => {
+        await database`update private.fight_group_images set due_at = now() - interval '1 second' where id = ${id}`;
+        const claimed = await claimFightImage(id, database);
+        if (claimed?.status !== "running") assert.fail("the image is claimed");
+        assert.equal(claimed.job.fight_id, fight);
         await finishFightImageAttempt(
             claimed.job.id,
             { runId: null, imageUrl: null, check: null, problems: ["start failed: Blend 502"], pass: false, requeue },
@@ -164,11 +167,12 @@ test("a fight whose image could not start queues again; a judged failure waits f
         );
     };
 
-    assert.equal(await open(), 1);
-    await claimAndFail(true);
-    assert.equal(await open(), 1, "a start that never reached Blend tries again");
-    await claimAndFail(false);
-    assert.equal(await open(), 0, "a judged failure keeps the previous image until the runners change");
+    const [first] = await open();
+    await claimAndFail(first, true);
+    const [again] = await open();
+    assert.ok(again, "a start that never reached Blend tries again");
+    await claimAndFail(again, false);
+    assert.deepEqual(await open(), [], "a judged failure keeps the previous image until the runners change");
 });
 
 test("a new round of a repeating fight reuses the last image at once until its runners change", async (t) => {
@@ -194,10 +198,11 @@ test("a new round of a repeating fight reuses the last image at once until its r
         insert into public.fight_members (fight_id, user_id, state, accepted_at) values
             (${first}, ${owner}, 'accepted', now()), (${first}, ${peer}, 'accepted', now())
     `;
-    await enqueueChangedFightImages(database);
+    const [firstImage] = await enqueueChangedFightImages({ fightIds: [first] }, database);
     await database`update private.fight_group_images set due_at = now() - interval '1 second' where fight_id = ${first}`;
-    const claimed = await claimNextFightImage(database);
-    assert.equal(claimed?.job.fight_id, first);
+    const claimed = await claimFightImage(firstImage, database);
+    if (claimed?.status !== "running") assert.fail("the first round's image is claimed");
+    assert.equal(claimed.job.fight_id, first);
     await saveFightImageRun(claimed.job.id, { layout: "trail", runners: [], workflowId: "workflow", inputs: {}, runId: "run-1" }, database);
     await finishFightImageAttempt(claimed.job.id, { runId: "run-1", imageUrl: image, check: "{}", problems: [], pass: true }, database);
 
@@ -205,7 +210,7 @@ test("a new round of a repeating fight reuses the last image at once until its r
         insert into public.fight_members (fight_id, user_id, state, accepted_at) values
             (${second}, ${owner}, 'accepted', now()), (${second}, ${peer}, 'accepted', now())
     `;
-    await enqueueChangedFightImages(database);
+    assert.deepEqual(await enqueueChangedFightImages({ fightIds: [second] }, database), [], "a reused image needs no workflow");
     const reused = await database`select status, image_url, started_at from private.fight_group_images where fight_id = ${second}`;
     assert.deepEqual(
         reused.map((row) => [row.status, row.image_url, row.started_at]),
@@ -221,7 +226,7 @@ test("a new round of a repeating fight reuses the last image at once until its r
         insert into public.fight_members (fight_id, user_id, state, accepted_at) values
             (${third}, ${owner}, 'accepted', now()), (${third}, ${peer}, 'accepted', now()), (${third}, ${newcomer}, 'accepted', now())
     `;
-    await enqueueChangedFightImages(database);
+    await enqueueChangedFightImages({ fightIds: [third] }, database);
     const drawn = await database`select status from private.fight_group_images where fight_id = ${third}`;
     assert.deepEqual(drawn.map((row) => row.status), ["waiting"], "a new runner gets a new picture");
 });

@@ -380,9 +380,9 @@ export async function prepareCustomCharacterStage(
 }
 
 /**
- * Background reconciliation starts saved portraits, the poses of a chosen portrait, and owed pushes.
- * Owners with an unresolved request outside the purchase, other than a suggestion batch, are skipped because
- * reserveAiRequest would return ai_in_progress, so their purchases cannot fill every batch and starve newer ones.
+ * Purchases whose background work starts saved portraits, the poses of a chosen portrait, or owed pushes; the sweep
+ * gives each its own workflow. Owners with an unresolved request outside the purchase, other than a suggestion batch,
+ * are skipped because reserveAiRequest would return ai_in_progress.
  */
 export async function dueCustomCharacterPurchases(database: Sql = createDatabaseClient()) {
     const rows = await database`select purchase.id, account.user_id from private.custom_character_purchases purchase
@@ -434,18 +434,26 @@ export async function dueCustomCharacterPurchases(database: Sql = createDatabase
                     where request.resource_id = purchase.id and request.workflow = 'fitness' and request.status = 'completed')
             )
         )
-        order by purchase.updated_at, purchase.id limit 4`;
+        order by purchase.updated_at, purchase.id`;
     return rows.map((row) => ({ id: String(row.id), userId: String(row.user_id) }));
 }
 
-/** Moves a purchase that keeps failing to the back of the reconcile queue, so it cannot starve the others. */
+/** The user who owns a purchase now; null while its Apple account is linked to no user. */
+export async function readCustomCharacterOwner(purchaseId: string, database: Sql = createDatabaseClient()) {
+    const [row] = await database`select account.user_id from private.custom_character_purchases purchase
+        join private.special_accounts account on account.id = purchase.account_id
+        where purchase.id = ${purchaseId} and account.user_id is not null`;
+    return row ? String(row.user_id) : null;
+}
+
+/** Moves a purchase that keeps failing to the back of the sweep's order. */
 export async function deferCustomCharacterPurchase(purchaseId: string, database: Sql = createDatabaseClient()) {
     await database`update private.custom_character_purchases set updated_at = now() where id = ${purchaseId}`;
 }
 
 /**
- * The oldest character with a chosen portrait and no suggestion batch yet, including those finished before
- * suggestions existed. One per run, and only while Blend is quiet, so the backfill never crowds out real work.
+ * The oldest characters with a chosen portrait and no suggestion batch yet, including those finished before
+ * suggestions existed. Ten per sweep, and only while Blend is quiet, so the backfill never crowds out real work.
  * A character whose start failed has its first-batch key and waits behind those never tried; updated_at, which
  * orders the character work, stays untouched.
  */
@@ -464,7 +472,7 @@ export async function dueCompanionLines(database: Sql = createDatabaseClient()) 
                         or exists (select 1 from private.custom_character_portraits portrait
                             where portrait.purchase_id = purchase.id and portrait.selected_at is not null
                                 and portrait.action_key = request.idempotency_key)))
-        order by purchase.lines_action_key is not null, purchase.created_at, purchase.id limit 1`;
+        order by purchase.lines_action_key is not null, purchase.created_at, purchase.id limit 10`;
     return rows.map((row) => ({ id: String(row.id), userId: String(row.user_id) }));
 }
 

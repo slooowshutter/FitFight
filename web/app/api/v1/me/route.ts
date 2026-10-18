@@ -1,3 +1,5 @@
+import { after } from "next/server";
+import { queueFightImages } from "@/lib/domain/fight-images/advance";
 import { apiRoute, corsPreflight, json, readJson } from "@/lib/http";
 import { verifyUser } from "@/lib/supabase/queries/auth-supabase-query";
 import { deleteAccount } from "@/lib/supabase/queries/delete-account-supabase-query";
@@ -18,7 +20,11 @@ export const GET = apiRoute(async (request) => {
 export const PATCH = apiRoute(async (request) => {
     const { userId } = await verifyUser(request);
     const input = updateProfileRequestSchema.parse(await readJson(request));
-    return json(await updateProfile(userId, input));
+    const profile = await updateProfile(userId, input);
+    if (input.companion_id !== undefined || input.companion_image !== undefined) {
+        after(() => queueFightImages({ userId }));
+    }
+    return json(profile);
 });
 
 export const DELETE = apiRoute(async (request) => {

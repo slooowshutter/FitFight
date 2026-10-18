@@ -429,7 +429,14 @@ export async function claimAiRequestPoll(
         ) {
             return { request, shouldPoll: false };
         }
-        const providerError = await reserveProviderRequest(sql, limits, false);
+        // Background reads take at most half of the shared minute, so the app's own polls keep priority.
+        const providerError = await reserveProviderRequest(
+            sql,
+            source === "reconciler"
+                ? { ...limits, providerRequestsPerMinute: Math.ceil(limits.providerRequestsPerMinute / 2) }
+                : limits,
+            false,
+        );
         if (providerError) return providerError;
         const [row] = await sql`
             update private.ai_requests set lease_token = ${randomUUID()},
@@ -577,15 +584,19 @@ export async function markAiSubmission(
         );
 }
 
-/** Selection does not claim capacity. Each subsequent read must claim the shared poll lease. */
-export async function dueAiRequests(database: Sql = createDatabaseClient()) {
+/** Every request still waiting on Blend, so the sweep can give each its own workflow. Selection claims nothing. */
+export async function openAiRequestIds(database: Sql = createDatabaseClient()) {
+    const rows = await database`select id from private.ai_requests
+        where status in ('starting', 'pending', 'running') order by created_at, id`;
+    return rows.map((row) => String(row.id));
+}
+
+/** One request for its background workflow. Like every other read, it first marks a start whose lease ran out start_unconfirmed. */
+export async function readAiRequest(requestId: string, database: Sql = createDatabaseClient()) {
     await database`update private.ai_requests set status = 'start_unconfirmed', error_code = 'ai_start_unconfirmed', updated_at = clock_timestamp()
-        where status = 'starting' and lease_expires_at <= clock_timestamp()`;
-    const rows =
-        await database`select * from private.ai_requests where status in ('pending', 'running')
-        and next_poll_at <= clock_timestamp() and (lease_expires_at is null or lease_expires_at <= clock_timestamp())
-        order by next_poll_at, id limit 4`;
-    return rows.map((row) => databaseRow(aiRequestRecordSchema, row));
+        where id = ${requestId} and status = 'starting' and lease_expires_at <= clock_timestamp()`;
+    const [row] = await database`select * from private.ai_requests where id = ${requestId}`;
+    return row ? databaseRow(aiRequestRecordSchema, row) : null;
 }
 
 /** Only evidence-based operator decisions may resolve unknown starts; never issues a paid POST. */

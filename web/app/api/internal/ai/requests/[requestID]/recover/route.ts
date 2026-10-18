@@ -1,3 +1,5 @@
+import { after } from "next/server";
+import { start } from "workflow/api";
 import { apiRoute, json, readJson, requireUuid } from "@/lib/http";
 import { requireAiOperator } from "@/lib/domain/ai/operators";
 import { verifyUser } from "@/lib/supabase/queries/auth-supabase-query";
@@ -7,6 +9,7 @@ import {
     correlateAiRequest,
     observeAiHttp,
 } from "@/lib/observability/ai-request-log";
+import { aiRequestWorkflow } from "@/lib/workflows/ai";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -25,6 +28,7 @@ export const POST = observeAiHttp(
             version_id: saved.workflow_version.versionId ?? null,
             run_id: saved.run_handle?.runId ?? null,
         });
+        if (input.action === "attach_run") after(() => start(aiRequestWorkflow, [saved.id]));
         return json({ request_id: saved.id, status: saved.status });
     }),
     "recover",

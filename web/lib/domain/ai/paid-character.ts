@@ -4,13 +4,15 @@ import { sendUserAlert } from "@/lib/notifications/send-user-alert";
 import {
     chooseCustomCharacterPortrait,
     claimCustomCharacterPush,
+    deferCustomCharacterPurchase,
     prepareCompanionLines,
     prepareCustomCharacterStage,
+    readCustomCharacterOwner,
     readCustomCharacterStore,
 } from "@/lib/supabase/queries/custom-characters-supabase-query";
 import type { CustomCharacterAdvanceRequest } from "@/lib/types/ai/custom-character";
 
-/** Start rejections that the per-minute reconciler retries on its own. */
+/** Start rejections that the character's background workflow retries on its own. */
 export const deferredCharacterStartCodes = ["ai_busy", "ai_unavailable", "ai_rate_limited", "ai_daily_limit", "ai_in_progress"];
 
 /**
@@ -25,7 +27,7 @@ export async function advancePaidCharacter(
     for (let stageNumber = 0; stageNumber < 2; stageNumber++) {
         const stage = await prepareCustomCharacterStage(userId, purchaseId, input);
         if (stage.kind === "portraits") {
-            // One rejected portrait must not stop the others; the reconciler retries the rest.
+            // One rejected portrait must not stop the others; the background workflow retries the rest.
             let failure: ApiError | null = null;
             let progressed = false;
             for (const key of stage.starts) {
@@ -70,7 +72,7 @@ export async function advancePaidCharacter(
     const milestone = character.phase === "choosing"
         ? "portraits" as const
         : character.phase === "complete" ? "poses" as const : null;
-    // Claim even without APNs, so an owed push cannot keep the purchase in every reconcile batch.
+    // Claim even without APNs, so an owed push cannot keep the purchase in every sweep.
     if (milestone && await claimCustomCharacterPush(userId, purchaseId, milestone)) {
         await sendUserAlert(userId, (french) => milestone === "portraits"
             ? french
@@ -88,6 +90,39 @@ export async function advancePaidCharacter(
     if (await advanceCompanionLinesBestEffort(userId, purchaseId))
         character = await readPaidCharacter(userId, purchaseId);
     return character;
+}
+
+/**
+ * One background pass over a character: the starts its owner already asked for, an owed push and its first
+ * suggestion batch, which is retried here unlike in the best-effort step. Returns when to try again, or null when
+ * done or when only the owner or support can unblock it. Without a retry-after, waits 1, 2, 4 ... minutes, up to 1 h.
+ */
+export async function advanceCharacter(
+    purchaseId: string,
+    attempt: number,
+    deps = {
+        owner: readCustomCharacterOwner,
+        advance: (userId: string, id: string): Promise<unknown> => advancePaidCharacter(userId, id, {}),
+        lines: advanceCompanionLines,
+        defer: deferCustomCharacterPurchase,
+    },
+): Promise<Date | null> {
+    const userId = await deps.owner(purchaseId);
+    if (userId === null) return null;
+    try {
+        await deps.advance(userId, purchaseId);
+        await deps.lines(userId, purchaseId, null);
+        return null;
+    } catch (error) {
+        if (!(error instanceof ApiError)) throw error;
+        if (["not_found", "character_refunded", "profile_missing", "validation", "character_retry_limit", "ai_request_conflict"]
+            .includes(error.code)) {
+            await deps.defer(purchaseId);
+            return null;
+        }
+        const retryAfter = error.clientContext.retry_after_seconds;
+        return new Date(Date.now() + (retryAfter === undefined ? Math.min(60, 2 ** attempt) * 60_000 : retryAfter * 1000));
+    }
 }
 
 /**
@@ -118,7 +153,7 @@ export async function advanceCompanionLines(
 }
 
 /**
- * The suggestion step of the character pass and the reconciler. It never breaks the poses or a reconcile batch: a
+ * The suggestion step of the character pass and the sweep's backfill. It never breaks the poses or the sweep: a
  * rejected start or read waits for the next pass. Deferred start codes are expected; any other rejection is logged
  * with its code and purchase only, never the text.
  */
@@ -147,7 +182,7 @@ export async function readPaidCharacter(userId: string, purchaseId: string) {
     return character;
 }
 
-/** Saves the owner's pick, then starts the five poses at once when Blend has room; otherwise the reconciler does. */
+/** Saves the owner's pick, then starts the five poses at once when Blend has room; otherwise the background workflow does. */
 export async function choosePaidCharacterPortrait(userId: string, purchaseId: string, candidateId: string) {
     await chooseCustomCharacterPortrait(userId, purchaseId, candidateId);
     try {

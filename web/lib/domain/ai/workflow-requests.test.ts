@@ -117,6 +117,7 @@ function requestDependencies(
         submit: async () => {},
         claim: async () => ({ request: record, shouldPoll: true }),
         start: async () => ({ data: run, rateLimit: {} }),
+        watch: async () => {},
         read: async () => ({
             data: { id: run.runId, status: "running", output: null },
             rateLimit: {},
@@ -236,6 +237,52 @@ test("accepted run followed by persistence failure stays uncertain and retains r
             });
             return true;
         },
+    );
+});
+
+test("a confirmed start and an open replay start the request's workflow; a failed workflow start never fails the run", async (t) => {
+    const errors = t.mock.method(console, "error", () => {});
+    const watched: string[] = [];
+    const response = await startAiRun(
+        userId,
+        input,
+        key,
+        requestDependencies(requestRecord(), {
+            watch: async (id) => {
+                watched.push(id);
+                throw new Error("Workflow queue unavailable");
+            },
+        }),
+    );
+    assert.equal(response.status, "pending");
+    for (const status of ["pending", "failed"] as const) {
+        await startAiRun(
+            userId,
+            input,
+            key,
+            requestDependencies(requestRecord(), {
+                reserve: async () => ({
+                    request: requestRecord({
+                        status,
+                        run_handle: run,
+                        error_code: status === "failed" ? "ai_failed" : null,
+                        lease_token: null,
+                        lease_expires_at: null,
+                    }),
+                    shouldStart: false,
+                }),
+                start: async () => assert.fail("A replay submits nothing"),
+                watch: async (id) => {
+                    watched.push(id);
+                },
+            }),
+        );
+    }
+    // The settled replay has nothing left to follow.
+    assert.deepEqual(watched, [requestId, requestId]);
+    assert.deepEqual(
+        errors.mock.calls.map((call) => call.arguments[0]),
+        ["fitfight_ai_watch_failed"],
     );
 });
 

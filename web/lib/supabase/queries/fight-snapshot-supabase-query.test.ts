@@ -381,6 +381,7 @@ test("ordinary maintenance uses one database query and never scans unrelated ser
             checked: 1,
             closed: 0,
             fightIds: [],
+            minted: [],
         },
     );
     assert.equal(statements, 1);
@@ -457,6 +458,7 @@ test("refresh answers after the caller's maintenance and delivers notifications 
                 return {
                     closeDueFightsForUser: async () => {
                         steps.push("close");
+                        return { checked: 0, closed: 0, fightIds: [], minted: [] };
                     },
                     processDueNotifications: async (
                         _now: Date,
@@ -474,6 +476,7 @@ test("refresh answers after the caller's maintenance and delivers notifications 
                         assert.equal(sql, database);
                         assert.equal(user, userId);
                         steps.push("friends");
+                        return [];
                     },
                 };
             }

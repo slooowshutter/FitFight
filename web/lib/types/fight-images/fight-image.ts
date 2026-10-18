@@ -24,7 +24,14 @@ export const fightImageConfiguration = {
     featured: 12,
     /** A run that stays unfinished this long counts as a failed attempt. */
     runTimeoutMinutes: 30,
+    /** A running image reads its Blend run this often; an image held back waits at least this long. */
+    readIntervalSeconds: 60,
+    /** An image held back because maxRunning images are drawing tries again after this long. */
+    runningCapWaitMinutes: 5,
 } as const;
+
+/** The fights an enqueue looks at: these fights, the fights a user runs in, or every fight. */
+export type FightImageScope = { fightIds: string[] } | { userId: string } | "all";
 
 export const fightImageLayoutValues = ["trail", "race_start"] as const;
 export const fightImageLayoutSchema = z.enum(fightImageLayoutValues);
@@ -65,6 +72,7 @@ export const fightImageJobRowSchema = z.object({
     run_id: z.string().nullable(),
     inputs: z.record(z.unknown()).nullable(),
     runners: z.array(fightImageRunnerSchema).nullable(),
+    due_at: z.coerce.date(),
     updated_at: z.coerce.date(),
 });
 

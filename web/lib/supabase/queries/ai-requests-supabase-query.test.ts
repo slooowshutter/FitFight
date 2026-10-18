@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Sql } from "postgres";
+import { ApiError } from "@/lib/http";
 import type { AiRequestRecord } from "@/lib/types/ai/request";
 import { claimAiRequestPoll, finishAiRequestAttempt } from "./ai-requests-supabase-query";
 
@@ -45,18 +46,20 @@ function record(workflow: AiRequestRecord["workflow"], status: AiRequestRecord["
 }
 
 /** Answers each query by its text and returns the delay bound into the update that sets next_poll_at. */
-function pollDelayDatabase(row: ReturnType<typeof record>) {
+function pollDelayDatabase(row: ReturnType<typeof record>, requests = 0) {
     const delays: unknown[] = [];
     const sql = ((strings: TemplateStringsArray, ...values: unknown[]) => {
         const text = strings.join("?").replace(/\s+/g, " ");
         const delay = strings.findIndex((part) => /next_poll_at = (greatest\(next_poll_at, )?clock_timestamp\(\) \+ $/.test(part));
         if (delay >= 0) delays.push(values[delay]);
         if (text.includes("as poll_due")) return Promise.resolve([{ ...row, poll_due: true }]);
+        if (text.includes("into private.ai_caller_windows"))
+            return Promise.resolve([{ calls: 1, retry_after_seconds: 60 }]);
         if (text.includes("as observed_at, window_started_at"))
             return Promise.resolve([{
                 observed_at: new Date(),
                 window_started_at: new Date(),
-                requests: 0,
+                requests,
                 starts_day: "2026-10-15",
                 starts: 0,
                 remaining: null,
@@ -98,4 +101,17 @@ test("a suggestion batch is read 30 s after its start, then every 10 s; a prompt
         assert.equal(claimed.shouldPoll, true);
         assert.deepEqual(delays, expected, workflow);
     }
+});
+
+test("background reads use at most half of the shared Blend minute, so the app's own polls keep priority", async () => {
+    const running = record("avatar", "running");
+    await assert.rejects(
+        claimAiRequestPoll(userId, requestId, limits, pollDelayDatabase(running, 30).database, "reconciler"),
+        (error: unknown) =>
+            error instanceof ApiError && error.code === "ai_busy" && error.clientContext.retry_after_seconds === 60,
+    );
+    const reconciler = await claimAiRequestPoll(userId, requestId, limits, pollDelayDatabase(running, 29).database, "reconciler");
+    assert.equal(reconciler.shouldPoll, true);
+    const app = await claimAiRequestPoll(userId, requestId, limits, pollDelayDatabase(running, 59).database, "app");
+    assert.equal(app.shouldPoll, true);
 });

@@ -110,7 +110,7 @@ test("the automatic first batch starts once, and never after any batch exists", 
     }
 });
 
-test("the backfill starts one oldest first batch per run, only while Blend is quiet, and never touches updated_at", async () => {
+test("the backfill starts the ten oldest first batches per sweep, only while Blend is quiet, and never touches updated_at", async () => {
     const { database, queries } = databaseStub(() => [{ id: purchaseId, user_id: ownerId }]);
     assert.deepEqual(await dueCompanionLines(database), [{ id: purchaseId, userId: ownerId }]);
     assert.equal(queries.length, 1);
@@ -118,6 +118,6 @@ test("the backfill starts one oldest first batch per run, only while Blend is qu
     assert.ok(query.text.startsWith("select purchase.id, account.user_id"));
     assert.match(query.text, /where status in \('starting', 'pending', 'running', 'start_unconfirmed'\)\) < 10/);
     assert.match(query.text, /request\.resource_id = purchase\.id and request\.workflow = 'companion_lines'\)/);
-    assert.match(query.text, /order by purchase\.lines_action_key is not null, purchase\.created_at, purchase\.id limit 1$/);
+    assert.match(query.text, /order by purchase\.lines_action_key is not null, purchase\.created_at, purchase\.id limit 10$/);
     assert.doesNotMatch(query.text, /updated_at/);
 });

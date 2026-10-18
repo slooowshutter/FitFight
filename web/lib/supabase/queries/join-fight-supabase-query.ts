@@ -218,11 +218,13 @@ async function toSummary(
     };
 }
 
+/** Listing rolls over ended rounds of repeating fights; their new rounds are added to minted when given. */
 export async function listJoinableFights(
     userId: string,
     admin = createAdminClient(),
     now: Date = new Date(),
     suggestedOnly = false,
+    minted?: string[],
 ): Promise<JoinableFightSummary[]> {
     let request = admin
         .from("fight_series")
@@ -259,6 +261,7 @@ export async function listJoinableFights(
         ) {
             const nextId = await mintNextRecurringFight(fight.id, now);
             if (nextId && nextId !== fight.id) {
+                minted?.push(nextId);
                 const { data: nextData, error: nextError } = await admin
                     .from("fights")
                     .select(JOINABLE_FIGHT_SELECT)

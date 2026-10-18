@@ -1,4 +1,5 @@
 import type { Fragment, JSONValue, Sql } from "postgres";
+import { z } from "zod";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createDatabaseClient } from "@/lib/supabase/postgres";
 import {
@@ -7,6 +8,7 @@ import {
     fightImageJobRowSchema,
     type FightImageCastRow,
     type FightImageJobRow,
+    type FightImageScope,
 } from "@/lib/types/fight-images/fight-image";
 
 const BUCKET = "fight-group-references";
@@ -27,127 +29,179 @@ function castKey(sql: Sql, fightId: Fragment | string) {
 }
 
 /**
- * Opens a waiting image, due in an hour, for every running or upcoming fight with at least two runners whose
- * runners or companions differ from its last finished image. A fight already waiting or running is left alone,
- * so changes inside the hour fold into the one image. A new round of a repeating fight first reuses, at once,
- * the series' last ready image when its runners and companions are the same.
+ * Opens a waiting image, due in an hour, for every running or upcoming fight in scope with at least two runners
+ * whose runners or companions differ from its last finished image. A fight already waiting or running is left
+ * alone, so changes inside the hour fold into the one image. A new round of a repeating fight first reuses, at
+ * once, the series' last ready image when its runners and companions are the same. Returns the waiting images.
  */
-export async function enqueueChangedFightImages(database: Sql = createDatabaseClient()) {
-    await database`
-        insert into private.fight_group_images (fight_id, status, due_at, finished_at, cast_key, layout, runners, image_url, attempt_log)
-        select fight.id, 'ready', now(), now(), previous.cast_key, previous.layout, previous.runners, previous.image_url,
-            jsonb_build_array(jsonb_build_object('reused_from', previous.id))
-        from public.fights as fight
-        join lateral (
-            select image.id, image.cast_key, image.layout, image.runners, image.image_url
-            from private.fight_group_images as image
-            join public.fights as round on round.id = image.fight_id
-            where round.series_id = fight.series_id and round.id <> fight.id and image.status = 'ready'
-            order by image.finished_at desc, image.id desc
-            limit 1
-        ) as previous on true
-        where fight.series_id is not null and fight.state::text = any(${activeFightStates}) and fight.ends_at > now()
-            and not exists (select 1 from private.fight_group_images as own where own.fight_id = fight.id)
-            and ${castKey(database, database`fight.id`)} = previous.cast_key
-    `;
-    const rows = await database`
-        insert into private.fight_group_images (fight_id, due_at)
-        select fight.id, now() + ${fightImageConfiguration.waitMinutes} * interval '1 minute'
-        from public.fights as fight
-        where fight.state::text = any(${activeFightStates}) and fight.ends_at > now()
-            and (
-                select count(*) from public.fight_members as member
-                join public.profiles as profile on profile.id = member.user_id and profile.deleted_at is null
-                where member.fight_id = fight.id and member.state = 'accepted'
-            ) >= 2
-            and not exists (
-                select 1 from private.fight_group_images as open
-                where open.fight_id = fight.id and open.status in ('waiting', 'running')
-            )
-            and ${castKey(database, database`fight.id`)} is distinct from (
-                select last.cast_key from private.fight_group_images as last
-                where last.fight_id = fight.id and last.status in ('ready', 'failed')
-                order by last.created_at desc, last.id desc
+export async function enqueueChangedFightImages(
+    scope: FightImageScope,
+    database: Sql = createDatabaseClient(),
+): Promise<string[]> {
+    return database.begin(async (sql) => {
+        await sql`select pg_advisory_xact_lock(hashtext('fitfight:fight-images'))`;
+        const scoped =
+            scope === "all"
+                ? sql``
+                : "fightIds" in scope
+                  ? sql`and fight.id = any(${sql.array(scope.fightIds)}::uuid[])`
+                  : sql`and exists (
+                        select 1 from public.fight_members as runner
+                        where runner.fight_id = fight.id and runner.user_id = ${scope.userId} and runner.state = 'accepted'
+                    )`;
+        await sql`
+            insert into private.fight_group_images (fight_id, status, due_at, finished_at, cast_key, layout, runners, image_url, attempt_log)
+            select fight.id, 'ready', now(), now(), previous.cast_key, previous.layout, previous.runners, previous.image_url,
+                jsonb_build_array(jsonb_build_object('reused_from', previous.id))
+            from public.fights as fight
+            join lateral (
+                select image.id, image.cast_key, image.layout, image.runners, image.image_url
+                from private.fight_group_images as image
+                join public.fights as round on round.id = image.fight_id
+                where round.series_id = fight.series_id and round.id <> fight.id and image.status = 'ready'
+                order by image.finished_at desc, image.id desc
                 limit 1
-            )
-        on conflict (fight_id) where status in ('waiting', 'running') do nothing
-        returning id
+            ) as previous on true
+            where fight.series_id is not null and fight.state::text = any(${activeFightStates}) and fight.ends_at > now()
+                and not exists (select 1 from private.fight_group_images as own where own.fight_id = fight.id)
+                and ${castKey(sql, sql`fight.id`)} = previous.cast_key
+                ${scoped}
+        `;
+        const rows = await sql`
+            insert into private.fight_group_images (fight_id, due_at)
+            select fight.id, now() + ${fightImageConfiguration.waitMinutes} * interval '1 minute'
+            from public.fights as fight
+            where fight.state::text = any(${activeFightStates}) and fight.ends_at > now()
+                ${scoped}
+                and (
+                    select count(*) from public.fight_members as member
+                    join public.profiles as profile on profile.id = member.user_id and profile.deleted_at is null
+                    where member.fight_id = fight.id and member.state = 'accepted'
+                ) >= 2
+                and not exists (
+                    select 1 from private.fight_group_images as open
+                    where open.fight_id = fight.id and open.status in ('waiting', 'running')
+                )
+                and ${castKey(sql, sql`fight.id`)} is distinct from (
+                    select last.cast_key from private.fight_group_images as last
+                    where last.fight_id = fight.id and last.status in ('ready', 'failed')
+                    order by last.created_at desc, last.id desc
+                    limit 1
+                )
+            on conflict (fight_id) where status in ('waiting', 'running') do nothing
+            returning id
+        `;
+        return rows.map((row) => fightImageJobRowSchema.shape.id.parse(row.id));
+    });
+}
+
+/** One image as its workflow sees it, or null when it does not exist. */
+export async function readFightImage(id: string, database: Sql = createDatabaseClient()): Promise<FightImageJobRow | null> {
+    const [row] = await database`
+        select id, fight_id, status, attempts, layout, workflow_id, run_id, inputs, runners, due_at, updated_at
+        from private.fight_group_images
+        where id = ${id}
     `;
-    return rows.length;
+    return row ? fightImageJobRowSchema.parse(row) : null;
+}
+
+/** Every image still waiting or running, for the hourly sweep to give each a workflow. */
+export async function readOpenFightImageIds(database: Sql = createDatabaseClient()): Promise<string[]> {
+    const rows = await database`
+        select id from private.fight_group_images
+        where status in ('waiting', 'running')
+        order by due_at, id
+    `;
+    return rows.map((row) => fightImageJobRowSchema.shape.id.parse(row.id));
+}
+
+/** Until when Blend asked every caller to stop, or null. */
+export async function readBlendBlockedUntil(database: Sql = createDatabaseClient()): Promise<Date | null> {
+    const [row] = await database`select blocked_until from private.ai_provider_budget where provider = 'blend'`;
+    return row ? z.date().nullable().parse(row.blocked_until) : null;
 }
 
 /**
- * Claims the next due image and marks it running with its first attempt. Holds it back when the app-wide
- * ceilings are reached, pushes it to when the fight's daily allowance frees, and cancels it when the fight
- * ended or has fewer than two runners. Returns null when nothing can start now.
+ * Claims a waiting image and marks it running with its first attempt, under one lock so parallel workflows
+ * cannot pass the app-wide ceilings together. An image not yet due, held by a ceiling or by its fight's daily
+ * allowance stays waiting until wakeAt (the allowance also moves its due time). An image whose fight ended or
+ * has fewer than two runners is cancelled. Returns null when the image is no longer waiting.
  */
-export async function claimNextFightImage(
+export async function claimFightImage(
+    id: string,
     database: Sql = createDatabaseClient(),
-): Promise<{ job: FightImageJobRow; cast: FightImageCastRow[] } | null> {
+): Promise<
+    | { status: "waiting"; wakeAt: Date }
+    | { status: "cancelled" }
+    | { status: "running"; job: FightImageJobRow; cast: FightImageCastRow[] }
+    | null
+> {
     return database.begin(async (sql) => {
+        await sql`select pg_advisory_xact_lock(hashtext('fitfight:fight-images'))`;
+        const [image] = await sql`
+            select image.fight_id, image.due_at, image.due_at <= now() as due,
+                fight.state::text as fight_state, fight.ends_at > now() as open
+            from private.fight_group_images as image
+            join public.fights as fight on fight.id = image.fight_id
+            where image.id = ${id} and image.status = 'waiting'
+            for update of image
+        `;
+        if (!image) return null;
+        if (!image.due) return { status: "waiting", wakeAt: z.date().parse(image.due_at) };
         const [limits] = await sql`
             select count(*) filter (where status = 'running')::int as running,
-                count(*) filter (where started_at > now() - interval '7 days')::int as started
+                count(*) filter (where started_at > now() - interval '7 days')::int as started,
+                min(started_at) filter (where started_at > now() - interval '7 days') + interval '7 days' as week_frees_at,
+                now() + ${fightImageConfiguration.runningCapWaitMinutes} * interval '1 minute' as running_retry_at
             from private.fight_group_images
             where status = 'running' or started_at > now() - interval '7 days'
         `;
-        if (
-            limits.running >= fightImageConfiguration.maxRunning ||
-            limits.started >= fightImageConfiguration.globalPerWeek
-        )
-            return null;
-        for (;;) {
-            const [due] = await sql`
-                select image.id, image.fight_id, fight.state::text as fight_state, fight.ends_at > now() as open
-                from private.fight_group_images as image
-                join public.fights as fight on fight.id = image.fight_id
-                where image.status = 'waiting' and image.due_at <= now()
-                order by image.due_at, image.id
-                limit 1
-                for update of image skip locked
-            `;
-            if (!due) return null;
-            const [allowance] = await sql`
-                select count(*)::int as used, min(started_at) + interval '24 hours' as frees_at
-                from (
-                    select started_at from private.fight_group_images
-                    where fight_id = ${due.fight_id} and started_at > now() - interval '24 hours'
-                    order by started_at desc
-                    limit ${fightImageConfiguration.perFightPerDay}
-                ) as recent
-            `;
-            if (allowance.used >= fightImageConfiguration.perFightPerDay) {
-                await sql`update private.fight_group_images set due_at = ${allowance.frees_at} where id = ${due.id}`;
-                continue;
-            }
-            const cast = (
-                await sql`
-                    select member.user_id, member.user_id = fight.owner_id as is_owner, member.accepted_at,
-                        profile.companion_id, profile.companion_image_url, profile.companion_prompt
-                    from public.fight_members as member
-                    join public.fights as fight on fight.id = member.fight_id
-                    join public.profiles as profile on profile.id = member.user_id and profile.deleted_at is null
-                    where member.fight_id = ${due.fight_id} and member.state = 'accepted'
-                    order by member.accepted_at nulls last, member.user_id
-                `
-            ).map((row) => fightImageCastRowSchema.parse(row));
-            if (!activeFightStates.includes(due.fight_state) || !due.open || cast.length < 2) {
-                await sql`
-                    update private.fight_group_images
-                    set status = 'cancelled', finished_at = now(), error = 'fight ended or has fewer than two runners'
-                    where id = ${due.id}
-                `;
-                continue;
-            }
-            const [job] = await sql`
-                update private.fight_group_images
-                set status = 'running', attempts = 1, started_at = now(), run_id = null,
-                    cast_key = ${castKey(sql, due.fight_id)}
-                where id = ${due.id}
-                returning id, fight_id, status, attempts, layout, workflow_id, run_id, inputs, runners, updated_at
-            `;
-            return { job: fightImageJobRowSchema.parse(job), cast };
+        if (limits.running >= fightImageConfiguration.maxRunning) {
+            return { status: "waiting", wakeAt: z.date().parse(limits.running_retry_at) };
         }
+        if (limits.started >= fightImageConfiguration.globalPerWeek) {
+            return { status: "waiting", wakeAt: z.date().parse(limits.week_frees_at) };
+        }
+        const [allowance] = await sql`
+            select count(*)::int as used, min(started_at) + interval '24 hours' as frees_at
+            from (
+                select started_at from private.fight_group_images
+                where fight_id = ${image.fight_id} and started_at > now() - interval '24 hours'
+                order by started_at desc
+                limit ${fightImageConfiguration.perFightPerDay}
+            ) as recent
+        `;
+        if (allowance.used >= fightImageConfiguration.perFightPerDay) {
+            await sql`update private.fight_group_images set due_at = ${allowance.frees_at} where id = ${id}`;
+            return { status: "waiting", wakeAt: z.date().parse(allowance.frees_at) };
+        }
+        const cast = (
+            await sql`
+                select member.user_id, member.user_id = fight.owner_id as is_owner, member.accepted_at,
+                    profile.companion_id, profile.companion_image_url, profile.companion_prompt
+                from public.fight_members as member
+                join public.fights as fight on fight.id = member.fight_id
+                join public.profiles as profile on profile.id = member.user_id and profile.deleted_at is null
+                where member.fight_id = ${image.fight_id} and member.state = 'accepted'
+                order by member.accepted_at nulls last, member.user_id
+            `
+        ).map((row) => fightImageCastRowSchema.parse(row));
+        if (!activeFightStates.includes(image.fight_state) || !image.open || cast.length < 2) {
+            await sql`
+                update private.fight_group_images
+                set status = 'cancelled', finished_at = now(), error = 'fight ended or has fewer than two runners'
+                where id = ${id}
+            `;
+            return { status: "cancelled" };
+        }
+        const [job] = await sql`
+            update private.fight_group_images
+            set status = 'running', attempts = 1, started_at = now(), run_id = null,
+                cast_key = ${castKey(sql, image.fight_id)}
+            where id = ${id}
+            returning id, fight_id, status, attempts, layout, workflow_id, run_id, inputs, runners, due_at, updated_at
+        `;
+        return { status: "running", job: fightImageJobRowSchema.parse(job), cast };
     });
 }
 
@@ -171,22 +225,11 @@ export async function saveFightImageRun(
     `;
 }
 
-/** Running images that have a Blend run to read, plus ones whose start never recorded a run. */
-export async function readRunningFightImages(database: Sql = createDatabaseClient()): Promise<FightImageJobRow[]> {
-    const rows = await database`
-        select id, fight_id, status, attempts, layout, workflow_id, run_id, inputs, runners, updated_at
-        from private.fight_group_images
-        where status = 'running'
-        order by updated_at, id
-    `;
-    return rows.map((row) => fightImageJobRowSchema.parse(row));
-}
-
 /**
  * Closes the attempt of run runId. A pass makes the image ready; otherwise another attempt continues with
  * nextRunId, or the image fails and the fight keeps its previous image. A failure that never reached a judged
- * run (requeue) forgets its runners so the next pass queues the fight again. Only the cron that still sees
- * runId as the current run wins, so overlapping crons cannot close one attempt twice.
+ * run (requeue) forgets its runners so the next enqueue queues the fight again. Only the caller that still sees
+ * runId as the current run wins, so a repeated step cannot close one attempt twice.
  */
 export async function finishFightImageAttempt(
     id: string,

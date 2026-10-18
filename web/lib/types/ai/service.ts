@@ -16,14 +16,6 @@ export type AiRequestDependencies = {
     submit: typeof markAiSubmission;
     start: typeof startBlendWorkflow;
     read: typeof readBlendWorkflowRun;
-};
-
-export type AiReconciliationDependencies = {
-    due: typeof import("@/lib/supabase/queries/ai-requests-supabase-query").dueAiRequests;
-    read: typeof import("@/lib/domain/ai/workflow-requests").readAiRun;
-    paidDue?: typeof import("@/lib/supabase/queries/custom-characters-supabase-query").dueCustomCharacterPurchases;
-    paidAdvance?: typeof import("@/lib/domain/ai/paid-character").advancePaidCharacter;
-    paidDefer?: typeof import("@/lib/supabase/queries/custom-characters-supabase-query").deferCustomCharacterPurchase;
-    linesDue?: typeof import("@/lib/supabase/queries/custom-characters-supabase-query").dueCompanionLines;
-    linesAdvance?: typeof import("@/lib/domain/ai/paid-character").advanceCompanionLines;
+    /** Starts the request's background workflow, which reads the run until it settles. */
+    watch: (requestId: string) => Promise<unknown>;
 };

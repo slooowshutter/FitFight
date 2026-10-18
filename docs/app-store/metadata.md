@@ -2,7 +2,7 @@
 
 English (U.S.) and French (France) App Store copy. Keep the existing approved app name, contact details, territories, and seller settings unless Marc requests a change.
 
-**1.2.0, prepared 16 Oct 2026:** Marc asked for the 1.2.0 listing to match the fitfight.app redesign of 15 Oct. The promotional text, description, What's new and screenshots below use the website's copy and sample people. 1.1.3 (226) is still in App Review, so App Store Connect cannot hold a 1.2.0 version yet; save this copy and the screenshots when the 1.2.0 version is created. Keywords and the fields in App information are unchanged.
+**1.2.0, prepared 16 Oct 2026:** Marc asked for the 1.2.0 listing to match the fitfight.app redesign of 15 Oct. The promotional text, description, What's new and screenshots below use the website's copy and sample people. 1.1.3 (226) is still in App Review, so App Store Connect cannot hold a 1.2.0 version yet; save this copy and the screenshots when the 1.2.0 version is created. The fields in App information are unchanged. The keywords changed on 18 Oct 2026 (see Keywords).
 
 ## App information
 
@@ -66,7 +66,9 @@ English (U.S.) and French (France) App Store copy. Keep the existing approved ap
 
 ## Keywords
 
-`step challenge,walking,fitness,friends,competition,pedometer,health`
+`pedometer,counter,tracker,walking,walk,competition,race,10k,pet,group,team,daily,buddy,streak`
+
+New for 1.2.0 (18 Oct 2026, 93 characters). Apple combines these words with the name and subtitle, so "step", "challenge", "compete" and "friends" are already covered and are not repeated; "fitness" and "health" are covered by the category. The [custom product pages](custom-product-pages/README.md) assign some of these words to their own page once 1.2.0 is approved. Previous field: `step challenge,walking,fitness,friends,competition,pedometer,health`.
 
 ## What is new in 1.2.0
 
@@ -144,7 +146,9 @@ Keep English (U.S.) as the primary App Store language and add French (France) as
 
 ### Keywords
 
-`défi de pas,marche,fitness,amis,compétition,podomètre,santé`
+`podomètre,compteur,marche,challenge,fitness,10000,suivi,jour,animal,virtuel,groupe,équipe,copains`
+
+New for 1.2.0 (18 Oct 2026, 97 characters, 99 bytes). "défi", "pas" and "amis" are already in the French name and subtitle and "santé" is the category; "compétition" returns sports federation apps in France. Previous field: `défi de pas,marche,fitness,amis,compétition,podomètre,santé`.
 
 ### Nouveautés de la version 1.2.0
 

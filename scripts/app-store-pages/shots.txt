@@ -1,0 +1,17 @@
+invitechallenge|#fights/fight?id=invite&join=challenge
+weekend|#fights/fight?id=weekend
+duel|#fights/fight?id=duel
+feed|#feed
+friends|#fights/friends
+pickerall|#you/~companionPicker?tab=all
+fightspeak|#fights/~flState?today=16240
+chardescribe|#fights/~paidCharacter?state=describe
+picker|#you/~companionPicker?tab=specials&selection=limited-black-panther
+fights|#fights
+createduration|#newFight/newCreate?step=1
+createdetails|#newFight/newCreate?step=3&title=Eat%20it&action=Takes%20the%20stairs%20all%20next%20week
+office|&office=1#fights/fight?id=office
+officedetails|&office=1#fights/fight?id=office&pane=details
+grouphistory|#fights/fight?id=group&pane=history
+groupfeed|#fights/fight?id=group&pane=feed
+fightsoffice|&office=1#fights

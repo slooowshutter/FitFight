@@ -1,0 +1,450 @@
+{
+ "invite": {
+  "name": "Invited",
+  "promo": {
+   "en": "A friend challenged you to a step fight. Join in one tap: Apple Health counts your steps and live standings show who really walks the most.",
+   "fr": "Un ami vous a lancé un défi de pas. Rejoignez-le en un geste : l’app Santé compte vos pas et le classement en direct montre qui marche le plus."
+  },
+  "shots": [
+   {
+    "screen": "invitechallenge",
+    "en": {
+     "eyebrow": "Invitation",
+     "title": "Your friend|[challenged you.]",
+     "names": [
+      "You",
+      "Sam"
+     ]
+    },
+    "fr": {
+     "eyebrow": "Invitation reçue",
+     "title": "Un ami vous|[lance un défi.]",
+     "names": [
+      "Vous",
+      "Sam"
+     ]
+    },
+    "fade": 1150,
+    "layout": "faceoff",
+    "faceoff": [
+     "tiger",
+     "hedgehog"
+    ]
+   },
+   {
+    "screen": "weekend",
+    "en": {
+     "eyebrow": "Live from Apple Health",
+     "title": "Who’s ahead?|[See it live.]"
+    },
+    "fr": {
+     "eyebrow": "En direct depuis l’app Santé",
+     "title": "Qui mène ?|[Suivez la course.]"
+    }
+   },
+   {
+    "screen": "duel",
+    "en": {
+     "eyebrow": "The deal",
+     "title": "The loser|[takes the stairs.]"
+    },
+    "fr": {
+     "eyebrow": "Le gage",
+     "title": "Le perdant|[prend l’escalier.]"
+    },
+    "pal": {
+     "id": "panda",
+     "x": 950,
+     "y": 330,
+     "h": 360
+    }
+   },
+   {
+    "screen": "feed",
+    "en": {
+     "eyebrow": "Trash talk included",
+     "title": "Talk trash.|[Walk it off.]"
+    },
+    "fr": {
+     "eyebrow": "Chambrage compris",
+     "title": "Chambrez.|[Prouvez-le à pied.]"
+    }
+   },
+   {
+    "screen": "friends",
+    "en": {
+     "eyebrow": "Monthly friend fights",
+     "title": "Every friend,|[every month.]"
+    },
+    "fr": {
+     "eyebrow": "Défis mensuels entre amis",
+     "title": "Chaque ami,|[chaque mois.]"
+    }
+   },
+   {
+    "screen": "pickerall",
+    "en": {
+     "eyebrow": "Choose your animal",
+     "title": "Pick a companion.|[Watch it grow.]"
+    },
+    "fr": {
+     "eyebrow": "Choisissez un animal",
+     "title": "Votre compagnon|[suit vos pas.]"
+    }
+   }
+  ]
+ },
+ "pet": {
+  "name": "Step pet",
+  "keywords": {
+   "en": [
+    "pet"
+   ],
+   "fr": [
+    "animal",
+    "virtuel"
+   ]
+  },
+  "promo": {
+   "en": "Your companion walks with you: it changes pose as your steps add up and stands in for you in every fight. Pick an animal or describe your own.",
+   "fr": "Votre compagnon marche avec vous : il change de pose au fil de vos pas et vous représente dans chaque défi. Choisissez un animal ou inventez le vôtre."
+  },
+  "shots": [
+   {
+    "screen": "fightspeak",
+    "en": {
+     "eyebrow": "Step pet",
+     "title": "Your step pet|[grows as you walk.]",
+     "poses": [
+      "Rest",
+      "Heading out",
+      "On the move",
+      "Pushing",
+      "Peak"
+     ]
+    },
+    "fr": {
+     "eyebrow": "Compagnon de pas",
+     "title": "Votre compagnon|[évolue à chaque pas.]",
+     "poses": [
+      "Repos",
+      "En route",
+      "En mouvement",
+      "En plein effort",
+      "Au sommet"
+     ]
+    },
+    "layout": "poses",
+    "companion": "tiger",
+    "pw": 780,
+    "pt": 1090
+   },
+   {
+    "screen": "duel",
+    "en": {
+     "eyebrow": "Pet vs pet",
+     "title": "Tiger vs panda.|[Steps decide.]"
+    },
+    "fr": {
+     "eyebrow": "Compagnon contre compagnon",
+     "title": "Tigre ou panda ?|[Les pas décident.]"
+    }
+   },
+   {
+    "screen": "pickerall",
+    "en": {
+     "eyebrow": "Choose your animal",
+     "title": "Tiger, panda|[or capybara?]"
+    },
+    "fr": {
+     "eyebrow": "Choisissez votre animal",
+     "title": "Tigre, panda|[ou capybara ?]"
+    },
+    "pal": {
+     "id": "capybara",
+     "x": 950,
+     "y": 330,
+     "h": 360
+    }
+   },
+   {
+    "screen": "chardescribe",
+    "en": {
+     "eyebrow": "In-app purchase",
+     "title": "Describe an animal.|[Get your own.]"
+    },
+    "fr": {
+     "eyebrow": "Achat intégré",
+     "title": "Décrivez un animal.|[Il est à vous.]"
+    }
+   },
+   {
+    "screen": "picker",
+    "en": {
+     "eyebrow": "In-app purchase",
+     "title": "Unlock|[the rare ones.]"
+    },
+    "fr": {
+     "eyebrow": "Achat intégré",
+     "title": "Débloquez|[les plus rares.]"
+    }
+   },
+   {
+    "screen": "weekend",
+    "en": {
+     "eyebrow": "Race your friends",
+     "title": "Your pets|[race too.]"
+    },
+    "fr": {
+     "eyebrow": "Défiez vos amis",
+     "title": "Vos compagnons|[font la course.]"
+    }
+   }
+  ]
+ },
+ "walking": {
+  "name": "Walking challenge",
+  "keywords": {
+   "en": [
+    "walking",
+    "walk",
+    "competition"
+   ],
+   "fr": [
+    "marche",
+    "challenge"
+   ]
+  },
+  "promo": {
+   "en": "Start a walking challenge with friends in seconds. Pick 3 days to a month, agree on the loser’s dare, and Apple Health counts every step.",
+   "fr": "Lancez un défi de marche entre amis en quelques secondes, de 3 jours à 1 mois, avec un gage pour le perdant. L’app Santé compte les pas, à vous de marcher."
+  },
+  "shots": [
+   {
+    "screen": "fights",
+    "en": {
+     "eyebrow": "Challenge your friends",
+     "title": "Walking challenges|[with friends.]"
+    },
+    "fr": {
+     "eyebrow": "Défiez vos amis",
+     "title": "Défis de marche|[entre amis.]"
+    }
+   },
+   {
+    "screen": "weekend",
+    "en": {
+     "eyebrow": "Live from Apple Health",
+     "title": "Who’s ahead?|[See it live.]"
+    },
+    "fr": {
+     "eyebrow": "En direct depuis l’app Santé",
+     "title": "Qui mène ?|[Suivez la course.]"
+    }
+   },
+   {
+    "screen": "createduration",
+    "en": {
+     "eyebrow": "3 days to a month",
+     "title": "Quick sprint|[or long haul.]"
+    },
+    "fr": {
+     "eyebrow": "De 3 jours à 1 mois",
+     "title": "Sprint|[ou marathon.]"
+    }
+   },
+   {
+    "screen": "createdetails",
+    "en": {
+     "eyebrow": "The deal",
+     "title": "You set|[the dare.]"
+    },
+    "fr": {
+     "eyebrow": "Le gage",
+     "title": "Vous fixez|[le gage.]"
+    },
+    "pal": {
+     "id": "panda",
+     "x": 950,
+     "y": 330,
+     "h": 360
+    }
+   },
+   {
+    "screen": "friends",
+    "en": {
+     "eyebrow": "Monthly friend fights",
+     "title": "Every friend,|[every month.]"
+    },
+    "fr": {
+     "eyebrow": "Défis mensuels entre amis",
+     "title": "Chaque ami,|[chaque mois.]"
+    }
+   },
+   {
+    "screen": "feed",
+    "en": {
+     "eyebrow": "Trash talk included",
+     "title": "Talk trash.|[Walk it off.]"
+    },
+    "fr": {
+     "eyebrow": "Chambrage compris",
+     "title": "Chambrez.|[Prouvez-le à pied.]"
+    }
+   }
+  ]
+ },
+ "team": {
+  "name": "Group step challenge",
+  "keywords": {
+   "en": [
+    "team",
+    "group",
+    "race"
+   ],
+   "fr": [
+    "groupe",
+    "équipe"
+   ]
+  },
+  "promo": {
+   "en": "Run a step challenge for your office, family or group chat. One code to join, live standings for everyone, and rounds that start again on their own.",
+   "fr": "Organisez un défi de pas au bureau, en famille ou entre amis. Un seul code pour rejoindre, un classement en direct et des manches qui s’enchaînent."
+  },
+  "shots": [
+   {
+    "screen": "office",
+    "en": {
+     "eyebrow": "Group step challenges",
+     "title": "Your whole office,|[one race.]"
+    },
+    "fr": {
+     "eyebrow": "Défis de groupe",
+     "title": "Tout le bureau,|[une seule course.]"
+    }
+   },
+   {
+    "screen": "officedetails",
+    "en": {
+     "eyebrow": "One code",
+     "title": "Share one code.|[Everyone’s in.]"
+    },
+    "fr": {
+     "eyebrow": "Partagez un code",
+     "title": "Un seul code.|[Tout le monde joue.]"
+    }
+   },
+   {
+    "screen": "grouphistory",
+    "en": {
+     "eyebrow": "Repeats when it ends",
+     "title": "Win the week.|[Then do it again.]"
+    },
+    "fr": {
+     "eyebrow": "Relance automatique",
+     "title": "Gagnez la semaine.|[Et recommencez.]"
+    }
+   },
+   {
+    "screen": "groupfeed",
+    "en": {
+     "eyebrow": "A Feed for every fight",
+     "title": "Photos, videos,|[trash talk.]"
+    },
+    "fr": {
+     "eyebrow": "Un fil par défi",
+     "title": "Photos, vidéos,|[chambrage.]"
+    }
+   },
+   {
+    "screen": "fightsoffice",
+    "en": {
+     "eyebrow": "All your groups",
+     "title": "Every fight,|[one list.]"
+    },
+    "fr": {
+     "eyebrow": "Tous vos groupes",
+     "title": "Tous vos défis,|[une seule liste.]"
+    }
+   }
+  ]
+ },
+ "default": {
+  "name": "Main page, A/B test",
+  "promo": null,
+  "shots": [
+   {
+    "screen": "fights",
+    "en": {
+     "eyebrow": "Let friendly competition move you",
+     "title": "Step challenges|[with friends.]"
+    },
+    "fr": {
+     "eyebrow": "Bougez plus grâce aux défis",
+     "title": "Défis de pas|[entre amis.]"
+    }
+   },
+   {
+    "screen": "weekend",
+    "en": {
+     "eyebrow": "Live from Apple Health",
+     "title": "Who’s ahead?|[See it live.]"
+    },
+    "fr": {
+     "eyebrow": "En direct depuis l’app Santé",
+     "title": "Qui mène ?|[Suivez la course.]"
+    }
+   },
+   {
+    "screen": "createdetails",
+    "en": {
+     "eyebrow": "The deal",
+     "title": "You set|[the dare.]"
+    },
+    "fr": {
+     "eyebrow": "Le gage",
+     "title": "Vous fixez|[le gage.]"
+    },
+    "pal": {
+     "id": "panda",
+     "x": 950,
+     "y": 330,
+     "h": 360
+    }
+   },
+   {
+    "screen": "friends",
+    "en": {
+     "eyebrow": "Monthly friend fights",
+     "title": "Every friend,|[every month.]"
+    },
+    "fr": {
+     "eyebrow": "Défis mensuels entre amis",
+     "title": "Chaque ami,|[chaque mois.]"
+    }
+   },
+   {
+    "screen": "pickerall",
+    "en": {
+     "eyebrow": "Choose your animal",
+     "title": "Pick a companion.|[Watch it grow.]"
+    },
+    "fr": {
+     "eyebrow": "Choisissez un animal",
+     "title": "Votre compagnon|[suit vos pas.]"
+    }
+   },
+   {
+    "screen": "feed",
+    "en": {
+     "eyebrow": "Trash talk included",
+     "title": "Talk trash.|[Walk it off.]"
+    },
+    "fr": {
+     "eyebrow": "Chambrage compris",
+     "title": "Chambrez.|[Prouvez-le à pied.]"
+    }
+   }
+  ]
+ }
+}

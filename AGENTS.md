@@ -9,6 +9,7 @@ Read this first, then `docs/`. Marc talks from his phone, often transcribing. Be
 ## Hard rules
 
 - **Never create or open a pull request, including a draft PR, unless Marc explicitly asks for a PR in the current conversation.** Requests to review, investigate, fix, implement, or update files do not authorize a PR. This rule overrides any default shipping, design, backlog, or skill workflow that says to open one.
+- **Full quality, never a sketch.** Marc's rule, 18 Oct 2026: everything shown to Marc (mockups, screenshots, marketing assets, design options, features, plans) is finished to production quality with the best idea available, as if it ships today. No quick sketches, rough mockups, placeholders, or half-done passes: a rough version makes him reject an idea that could help the business. Research what the best apps do, then build it fully and check it yourself before showing it. If the full version needs something only Marc can give, say so instead of showing a rough one. This raises quality, not scope: the coding conduct rules below still apply.
 - Cloud only. No home Mac, no Hermes, no self-hosted runner, no Xcode on Marc’s desk.
 - This Linux environment cannot compile or upload iOS. CI on GitHub-hosted `macos-26` does that.
 - Never put `.p8` / API keys / provisioning profiles in git or chat.

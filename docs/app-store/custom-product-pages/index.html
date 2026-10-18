@@ -2,24 +2,483 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="color-scheme" content="light dark">
-<title>FitFight custom product pages</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>FitFight on the App Store: everything proposed</title>
 <style>
-body { font: 16px/1.55 system-ui, sans-serif; max-width: 1400px; margin: 40px auto; padding: 0 24px 48px; }
-h1 { font-size: clamp(24px, 4vw, 36px); line-height: 1.2; margin: 0 0 8px; }
-nav { display: flex; gap: 24px; flex-wrap: wrap; margin: 24px 0; }
-section { margin-top: 40px; }
-.screenshots { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 20px; align-items: start; }
-figure { margin: 0; }
-figure img { width: 100%; height: auto; display: block; border-radius: 12px; }
-figcaption { margin-top: 8px; font-size: 14px; }
+@font-face { font-family: Nunito; src: url("../../../FitFight/Fonts/Nunito-ExtraBold.ttf"); font-weight: 800; }
+@font-face { font-family: Nunito; src: url("../../../FitFight/Fonts/Nunito-Bold.ttf"); font-weight: 700; }
+@font-face { font-family: Nunito; src: url("../../../FitFight/Fonts/Nunito-SemiBold.ttf"); font-weight: 600; }
+:root {
+    --canvas: #0C0D08; --bg: #171912; --overlay: #1E211A; --card: #24271E; --control: #2E3227; --control2: #383D2F;
+    --text: #F0EDE1; --dim: #D9D5C6; --text2: #9E9C8E; --faint: #6F6D62; --hair: rgba(255,255,255,.07);
+    --moss: #8FD6A6; --moss5: #35804F; --moss4: #4B9A65; --mossWash: rgba(53,128,79,.18);
+    --ember: #EF9457; --emberWash: rgba(194,85,29,.16); --gold: #F6C450;
+    --ios: -apple-system, "SF Pro Text", "Helvetica Neue", Helvetica, Arial, sans-serif;
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; scroll-padding-top: 84px; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 700 16px/1.5 Nunito, system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
+a { color: var(--moss); text-decoration: none; }
+img { display: block; }
+button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
+
+/* Top bar */
+.top { position: sticky; top: 0; z-index: 20; background: rgba(23,25,18,.86); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); border-bottom: 1px solid var(--hair); }
+.top-in { max-width: 1240px; margin: 0 auto; padding: 12px 24px; display: flex; align-items: center; gap: 18px; }
+.brand { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 17px; color: var(--text); white-space: nowrap; }
+.brand img { width: 34px; height: 34px; border-radius: 9px; }
+.nav { display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; margin-left: auto; }
+.nav::-webkit-scrollbar { display: none; }
+.nav a { padding: 8px 14px; border-radius: 999px; color: var(--text2); font-size: 14px; font-weight: 800; white-space: nowrap; }
+.nav a:hover { color: var(--text); background: var(--control); }
+
+.wrap { max-width: 1240px; margin: 0 auto; padding: 0 24px; }
+section { padding: 72px 0 8px; }
+.eyebrow { font-size: 12px; font-weight: 800; letter-spacing: .16em; text-transform: uppercase; color: var(--moss); margin: 0 0 12px; }
+h1 { font-size: clamp(40px, 7vw, 76px); line-height: 1; letter-spacing: -.045em; font-weight: 800; margin: 0; }
+h2 { font-size: clamp(30px, 4.6vw, 48px); line-height: 1.04; letter-spacing: -.035em; font-weight: 800; margin: 0 0 14px; }
+h3 { font-size: 22px; letter-spacing: -.02em; font-weight: 800; margin: 0 0 6px; }
+em { font-style: normal; color: var(--moss); }
+.lead { color: var(--text2); font-size: 19px; max-width: 760px; margin: 0; }
+.muted { color: var(--text2); }
+
+/* Hero */
+.hero { padding: 64px 0 8px; }
+.hero h1 { max-width: 900px; }
+.hero .lead { margin-top: 20px; }
+.stats { display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px; margin-top: 36px; }
+.stat { background: var(--card); border: 1px solid var(--hair); border-radius: 22px; padding: 18px 20px; }
+.stat b { display: block; font-size: 34px; letter-spacing: -.03em; font-weight: 800; line-height: 1.1; }
+.stat span { color: var(--text2); font-size: 14px; }
+
+/* Controls */
+.controls { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin: 28px 0 22px; }
+.seg { display: inline-flex; flex-wrap: wrap; gap: 6px; background: var(--card); border: 1px solid var(--hair); border-radius: 22px; padding: 6px; }
+.seg button { padding: 10px 16px; border-radius: 16px; color: var(--text2); font-weight: 800; font-size: 14px; text-align: left; line-height: 1.2; }
+.seg button small { display: block; font-size: 11.5px; font-weight: 700; color: var(--faint); margin-top: 2px; }
+.seg button[aria-pressed="true"] { background: var(--moss5); color: #fff; }
+.seg button[aria-pressed="true"] small { color: rgba(255,255,255,.75); }
+.lang { margin-left: auto; }
+.lang button { padding: 10px 18px; }
+
+/* Simulator */
+.sim { display: grid; grid-template-columns: 1fr 1fr; gap: 40px; align-items: start; justify-items: center; }
+.sim figure { margin: 0; width: 100%; max-width: 390px; }
+.sim figcaption { text-align: center; margin-top: 16px; color: var(--text2); font-size: 15px; }
+.sim figcaption b { color: var(--text); display: block; font-size: 17px; }
+.device { width: 100%; aspect-ratio: 390 / 844; border-radius: 54px; border: 11px solid #2B2E25; box-shadow: 0 0 0 1px rgba(255,255,255,.08); background: #000; overflow: hidden; position: relative; }
+.device.short { aspect-ratio: 390 / 600; border-bottom: 0; border-radius: 54px 54px 0 0; -webkit-mask-image: linear-gradient(#000 82%, transparent); mask-image: linear-gradient(#000 82%, transparent); }
+.as { position: absolute; inset: 0; overflow-y: auto; overflow-x: hidden; background: #000; color: #fff; font-family: var(--ios); font-weight: 400; scrollbar-width: none; }
+.as::-webkit-scrollbar { display: none; }
+.sb { height: 50px; display: flex; justify-content: space-between; align-items: center; padding: 8px 28px 0 38px; font: 600 16px var(--ios); }
+.sb svg { width: 70px; height: 12px; }
+.sfield { display: flex; align-items: center; gap: 12px; padding: 6px 14px 0; }
+.sfield .box { flex: 1; height: 36px; border-radius: 10px; background: #1C1C1E; display: flex; align-items: center; gap: 7px; padding: 0 10px; font-size: 16px; }
+.sfield .box svg { width: 15px; height: 15px; flex: none; }
+.sfield .cancel { color: #0A84FF; font-size: 16px; }
+.res { padding: 16px 14px 0; }
+.res-row { display: flex; align-items: center; gap: 11px; }
+.res-row .icon { width: 62px; height: 62px; border-radius: 14px; flex: none; }
+.res-meta { flex: 1; min-width: 0; }
+.res-meta .n { font-size: 16px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.res-meta .s { font-size: 13px; color: #8E8E93; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.get { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.get span { background: rgba(118,118,128,.24); color: #0A84FF; font-weight: 700; font-size: 15px; border-radius: 999px; padding: 5px 20px; }
+.get small { font-size: 8.5px; color: #8E8E93; }
+.res-shots { display: grid; grid-template-columns: repeat(3, 1fr); gap: 7px; margin-top: 12px; }
+.res-shots img { width: 100%; border-radius: 9px; box-shadow: 0 0 0 .5px rgba(255,255,255,.14); cursor: zoom-in; }
+.res-note { margin: 22px 14px 0; padding: 14px; border-radius: 14px; background: #1C1C1E; color: #8E8E93; font-size: 13px; line-height: 1.4; }
+.res-note b { color: #fff; font-weight: 600; }
+
+.pnav { padding: 4px 12px 0; color: #0A84FF; font-size: 17px; display: flex; align-items: center; gap: 2px; height: 40px; }
+.phead { display: flex; gap: 16px; padding: 8px 16px 0; }
+.phead .icon { width: 116px; height: 116px; border-radius: 26px; flex: none; box-shadow: 0 0 0 .5px rgba(255,255,255,.12); }
+.phead .n { font-size: 21px; font-weight: 700; line-height: 1.15; }
+.phead .s { font-size: 14px; color: #8E8E93; margin-top: 3px; }
+.phead .row { display: flex; align-items: center; justify-content: space-between; margin-top: 16px; }
+.phead .getb { background: #0A84FF; color: #fff; font-weight: 700; font-size: 15px; border-radius: 999px; padding: 6px 22px; }
+.phead .iap { font-size: 9px; color: #8E8E93; margin-top: 3px; text-align: center; }
+.phead .share { width: 22px; height: 22px; }
+.info { display: grid; grid-template-columns: repeat(4, 1fr); margin: 20px 16px 0; padding: 12px 0; border-top: .5px solid #38383A; border-bottom: .5px solid #38383A; }
+.info div { text-align: center; padding: 0 4px; border-left: .5px solid #38383A; }
+.info div:first-child { border-left: 0; }
+.info .k { font-size: 10px; letter-spacing: .02em; color: #8E8E93; text-transform: uppercase; }
+.info .v { font-size: 17px; font-weight: 700; color: #AEAEB2; margin: 3px 0 1px; white-space: nowrap; }
+.info .d { font-size: 10.5px; color: #8E8E93; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.car { display: flex; gap: 10px; overflow-x: auto; padding: 18px 16px 4px; scroll-snap-type: x mandatory; scroll-padding: 16px; scrollbar-width: none; }
+.car::-webkit-scrollbar { display: none; }
+.car img { flex: none; width: 64%; border-radius: 17px; scroll-snap-align: start; box-shadow: 0 0 0 .5px rgba(255,255,255,.14); cursor: zoom-in; }
+.dev { display: flex; align-items: center; gap: 6px; padding: 8px 16px 0; color: #8E8E93; font-size: 13px; }
+.promo { margin: 16px 16px 0; padding-top: 16px; border-top: .5px solid #38383A; font-size: 15px; line-height: 1.38; }
+.desc { margin: 12px 16px 28px; font-size: 15px; line-height: 1.38; color: #fff; white-space: pre-line; max-height: 64px; overflow: hidden; position: relative; }
+.desc.open { max-height: none; }
+.desc + .more { display: block; margin: -24px 16px 30px auto; color: #0A84FF; font-size: 15px; text-align: right; font-family: var(--ios); }
+
+/* Invite flow inside the device */
+.web { position: absolute; inset: 0; background: #171912; color: var(--text); font-family: Nunito, sans-serif; display: flex; flex-direction: column; }
+.web .url { margin: 6px 14px 0; height: 38px; border-radius: 12px; background: #2A2C25; display: flex; align-items: center; justify-content: center; gap: 6px; font: 500 15px var(--ios); color: #fff; }
+.web .url svg { width: 11px; height: 13px; }
+.web .body { flex: 1; padding: 26px 24px 0; }
+.web .mark { display: flex; align-items: center; gap: 9px; font-weight: 800; font-size: 17px; }
+.web .mark span { width: 32px; height: 32px; border-radius: 9px; background: var(--moss5); color: #F6F3EB; display: grid; place-items: center; font-size: 14px; font-style: italic; }
+.web .eye { margin-top: 42px; font-size: 11px; letter-spacing: .16em; color: var(--moss); font-weight: 800; }
+.web h4 { font-size: 34px; line-height: 1.02; letter-spacing: -.04em; margin: 10px 0 14px; font-weight: 800; }
+.web p { color: var(--text2); font-size: 15px; margin: 0 0 22px; line-height: 1.45; }
+.web .dl { display: block; text-align: center; background: var(--moss5); color: #fff; border-radius: 999px; padding: 14px; font-weight: 800; font-size: 16px; }
+.web .msg { margin: 0 16px 22px; padding: 12px 14px; border-radius: 18px; background: #2A2C25; font: 400 14px/1.35 var(--ios); color: #fff; }
+.web .msg b { display: block; font-weight: 600; font-size: 12px; color: #8E8E93; margin-bottom: 4px; }
+
+/* Strips and cards */
+.card { background: var(--card); border: 1px solid var(--hair); border-radius: 28px; padding: 28px; }
+.ab { display: grid; gap: 18px; margin-top: 26px; }
+.ab-row { display: grid; grid-template-columns: 210px 1fr; gap: 24px; align-items: center; }
+.ab-tag { display: inline-flex; align-items: center; justify-content: center; width: 54px; height: 54px; border-radius: 16px; font-size: 26px; font-weight: 800; background: var(--control); }
+.ab-tag.b { background: var(--moss5); color: #fff; }
+.ab-row h3 { margin-top: 12px; }
+.strip { display: grid; grid-template-columns: repeat(6, 1fr); gap: 12px; }
+.strip.five { grid-template-columns: repeat(5, 1fr); }
+.strip figure { margin: 0; }
+.strip img { width: 100%; border-radius: 14px; box-shadow: 0 0 0 1px var(--hair); cursor: zoom-in; transition: transform .15s ease; }
+.strip img:hover { transform: translateY(-3px); }
+.strip figcaption { font-size: 12.5px; color: var(--text2); margin-top: 8px; line-height: 1.35; }
+.facts { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-top: 26px; }
+.fact { background: var(--overlay); border: 1px solid var(--hair); border-radius: 20px; padding: 16px 18px; }
+.fact .k { font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: var(--moss); font-weight: 800; }
+.fact .v { margin-top: 6px; font-size: 15px; }
+
+.pagecards { display: grid; gap: 22px; margin-top: 30px; }
+.pc-head { display: flex; flex-wrap: wrap; gap: 16px 28px; align-items: flex-start; justify-content: space-between; margin-bottom: 20px; }
+.pc-head .who { color: var(--text2); max-width: 640px; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.chip { padding: 6px 12px; border-radius: 999px; background: var(--control); font-size: 13px; font-weight: 800; color: var(--dim); }
+.chip.moss { background: var(--mossWash); color: var(--moss); }
+.chip.off { color: var(--faint); text-decoration: line-through; }
+.kv { display: grid; grid-template-columns: 150px 1fr; gap: 6px 18px; margin-bottom: 20px; font-size: 15px; }
+.kv dt { color: var(--text2); }
+.kv dd { margin: 0; }
+.btn { display: inline-flex; align-items: center; gap: 8px; background: var(--moss5); color: #fff; border-radius: 999px; padding: 11px 20px; font-weight: 800; font-size: 14px; }
+.btn.ghost { background: var(--control); color: var(--text); }
+
+table { width: 100%; border-collapse: collapse; font-size: 15px; }
+th { text-align: left; font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: var(--moss); padding: 0 12px 12px 0; font-weight: 800; }
+td { padding: 14px 12px 14px 0; border-top: 1px solid var(--hair); vertical-align: top; }
+td.go { color: var(--moss); }
+td.no { color: var(--ember); }
+.tablewrap { overflow-x: auto; }
+.code { font: 600 14px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; background: var(--canvas); border: 1px solid var(--hair); border-radius: 14px; padding: 14px 16px; word-break: break-all; color: var(--dim); }
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 22px; }
+
+.steps { counter-reset: s; display: grid; gap: 14px; margin-top: 26px; }
+.step { display: grid; grid-template-columns: 54px 1fr auto; gap: 18px; align-items: center; background: var(--card); border: 1px solid var(--hair); border-radius: 22px; padding: 18px 22px; }
+.step::before { counter-increment: s; content: counter(s); width: 44px; height: 44px; border-radius: 14px; display: grid; place-items: center; background: var(--control); font-weight: 800; font-size: 19px; }
+.step.done::before { content: "✓"; background: var(--moss5); color: #fff; }
+.step p { margin: 2px 0 0; color: var(--text2); font-size: 15px; }
+.who-tag { font-size: 12px; font-weight: 800; padding: 6px 12px; border-radius: 999px; background: var(--control); color: var(--dim); white-space: nowrap; }
+.who-tag.you { background: var(--emberWash); color: var(--ember); }
+.who-tag.done { background: var(--mossWash); color: var(--moss); }
+
+.list { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-top: 26px; }
+.list .card { padding: 22px; }
+.list .card p { margin: 6px 0 0; color: var(--text2); font-size: 15px; }
+footer { padding: 72px 0 60px; color: var(--faint); font-size: 14px; }
+
+/* Lightbox */
+.lb { position: fixed; inset: 0; z-index: 50; background: rgba(8,9,6,.94); display: none; align-items: center; justify-content: center; }
+.lb.on { display: flex; }
+.lb img { max-height: calc(100vh - 120px); max-width: calc(100vw - 160px); border-radius: 22px; box-shadow: 0 0 0 1px rgba(255,255,255,.1); }
+.lb .cap { position: absolute; bottom: 22px; left: 0; right: 0; text-align: center; color: var(--text2); font-size: 15px; }
+.lb .cap b { color: var(--text); }
+.lb .x, .lb .pv, .lb .nx { position: absolute; width: 52px; height: 52px; border-radius: 999px; background: var(--control); display: grid; place-items: center; font-size: 22px; }
+.lb .x { top: 18px; right: 18px; }
+.lb .pv { left: 22px; top: 50%; transform: translateY(-50%); }
+.lb .nx { right: 22px; top: 50%; transform: translateY(-50%); }
+
+@media (max-width: 980px) {
+    .stats { grid-template-columns: repeat(2, 1fr); }
+    .sim { grid-template-columns: 1fr; }
+    .ab-row { grid-template-columns: 1fr; gap: 12px; }
+    .facts, .list { grid-template-columns: 1fr 1fr; }
+    .two { grid-template-columns: 1fr; }
+    .lang { margin-left: 0; }
+}
+@media (max-width: 640px) {
+    .wrap, .top-in { padding-left: 16px; padding-right: 16px; }
+    .brand span { display: none; }
+    .strip, .strip.five { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: 42%; overflow-x: auto; scroll-snap-type: x mandatory; padding-bottom: 6px; }
+    .strip figure { scroll-snap-align: start; }
+    .facts, .list { grid-template-columns: 1fr; }
+    .kv { grid-template-columns: 1fr; }
+    .card { padding: 20px; border-radius: 22px; }
+    .step { grid-template-columns: 44px 1fr; }
+    .step .who-tag { grid-column: 2; justify-self: start; }
+    .lb img { max-width: calc(100vw - 24px); max-height: calc(100vh - 140px); }
+    .lb .pv, .lb .nx { top: auto; bottom: 64px; transform: none; }
+}
 </style>
 </head>
 <body>
-<h1>FitFight custom product pages</h1>
-<p>Prepared 18 October 2026. 1320 × 2868 shown; 1206 × 2622 copies sit next to them. See <a href="README.md">README</a>.</p>
-<nav><a href="#invite-en">Invited</a> <a href="#pet-en">Step pet</a> <a href="#walking-en">Walking challenge</a> <a href="#team-en">Group step challenge</a> <a href="#default-en">Main page, A/B test</a></nav>
-<section id="invite-en"><h2>Invited · English (U.S.)</h2><p>A friend challenged you to a step fight. Join in one tap: Apple Health counts your steps and live standings show who really walks the most.</p><div class="screenshots"><figure><a href="invite/en/1320/01-invitechallenge.jpg"><img src="invite/en/1320/01-invitechallenge.jpg" alt="Your friend challenged you." loading="lazy"></a><figcaption>1. Your friend challenged you.</figcaption></figure><figure><a href="invite/en/1320/02-weekend.jpg"><img src="invite/en/1320/02-weekend.jpg" alt="Who’s ahead? See it live." loading="lazy"></a><figcaption>2. Who’s ahead? See it live.</figcaption></figure><figure><a href="invite/en/1320/03-duel.jpg"><img src="invite/en/1320/03-duel.jpg" alt="The loser takes the stairs." loading="lazy"></a><figcaption>3. The loser takes the stairs.</figcaption></figure><figure><a href="invite/en/1320/04-feed.jpg"><img src="invite/en/1320/04-feed.jpg" alt="Talk trash. Walk it off." loading="lazy"></a><figcaption>4. Talk trash. Walk it off.</figcaption></figure><figure><a href="invite/en/1320/05-friends.jpg"><img src="invite/en/1320/05-friends.jpg" alt="Every friend, every month." loading="lazy"></a><figcaption>5. Every friend, every month.</figcaption></figure><figure><a href="invite/en/1320/06-pickerall.jpg"><img src="invite/en/1320/06-pickerall.jpg" alt="Pick a companion. Watch it grow." loading="lazy"></a><figcaption>6. Pick a companion. Watch it grow.</figcaption></figure></div></section><section id="invite-fr"><h2>Invited · French (France)</h2><p>Un ami vous a lancé un défi de pas. Rejoignez-le en un geste : l’app Santé compte vos pas et le classement en direct montre qui marche le plus.</p><div class="screenshots"><figure><a href="invite/fr/1320/01-invitechallenge.jpg"><img src="invite/fr/1320/01-invitechallenge.jpg" alt="Un ami vous lance un défi." loading="lazy"></a><figcaption>1. Un ami vous lance un défi.</figcaption></figure><figure><a href="invite/fr/1320/02-weekend.jpg"><img src="invite/fr/1320/02-weekend.jpg" alt="Qui mène ? Suivez la course." loading="lazy"></a><figcaption>2. Qui mène ? Suivez la course.</figcaption></figure><figure><a href="invite/fr/1320/03-duel.jpg"><img src="invite/fr/1320/03-duel.jpg" alt="Le perdant prend l’escalier." loading="lazy"></a><figcaption>3. Le perdant prend l’escalier.</figcaption></figure><figure><a href="invite/fr/1320/04-feed.jpg"><img src="invite/fr/1320/04-feed.jpg" alt="Chambrez. Prouvez-le à pied." loading="lazy"></a><figcaption>4. Chambrez. Prouvez-le à pied.</figcaption></figure><figure><a href="invite/fr/1320/05-friends.jpg"><img src="invite/fr/1320/05-friends.jpg" alt="Chaque ami, chaque mois." loading="lazy"></a><figcaption>5. Chaque ami, chaque mois.</figcaption></figure><figure><a href="invite/fr/1320/06-pickerall.jpg"><img src="invite/fr/1320/06-pickerall.jpg" alt="Votre compagnon suit vos pas." loading="lazy"></a><figcaption>6. Votre compagnon suit vos pas.</figcaption></figure></div></section><section id="pet-en"><h2>Step pet · English (U.S.)</h2><p>Your companion walks with you: it changes pose as your steps add up and stands in for you in every fight. Pick an animal or describe your own.</p><div class="screenshots"><figure><a href="pet/en/1320/01-fightspeak.jpg"><img src="pet/en/1320/01-fightspeak.jpg" alt="Your step pet grows as you walk." loading="lazy"></a><figcaption>1. Your step pet grows as you walk.</figcaption></figure><figure><a href="pet/en/1320/02-duel.jpg"><img src="pet/en/1320/02-duel.jpg" alt="Tiger vs panda. Steps decide." loading="lazy"></a><figcaption>2. Tiger vs panda. Steps decide.</figcaption></figure><figure><a href="pet/en/1320/03-pickerall.jpg"><img src="pet/en/1320/03-pickerall.jpg" alt="Tiger, panda or capybara?" loading="lazy"></a><figcaption>3. Tiger, panda or capybara?</figcaption></figure><figure><a href="pet/en/1320/04-chardescribe.jpg"><img src="pet/en/1320/04-chardescribe.jpg" alt="Describe an animal. Get your own." loading="lazy"></a><figcaption>4. Describe an animal. Get your own.</figcaption></figure><figure><a href="pet/en/1320/05-picker.jpg"><img src="pet/en/1320/05-picker.jpg" alt="Unlock the rare ones." loading="lazy"></a><figcaption>5. Unlock the rare ones.</figcaption></figure><figure><a href="pet/en/1320/06-weekend.jpg"><img src="pet/en/1320/06-weekend.jpg" alt="Your pets race too." loading="lazy"></a><figcaption>6. Your pets race too.</figcaption></figure></div></section><section id="pet-fr"><h2>Step pet · French (France)</h2><p>Votre compagnon marche avec vous : il change de pose au fil de vos pas et vous représente dans chaque défi. Choisissez un animal ou inventez le vôtre.</p><div class="screenshots"><figure><a href="pet/fr/1320/01-fightspeak.jpg"><img src="pet/fr/1320/01-fightspeak.jpg" alt="Votre compagnon évolue à chaque pas." loading="lazy"></a><figcaption>1. Votre compagnon évolue à chaque pas.</figcaption></figure><figure><a href="pet/fr/1320/02-duel.jpg"><img src="pet/fr/1320/02-duel.jpg" alt="Tigre ou panda ? Les pas décident." loading="lazy"></a><figcaption>2. Tigre ou panda ? Les pas décident.</figcaption></figure><figure><a href="pet/fr/1320/03-pickerall.jpg"><img src="pet/fr/1320/03-pickerall.jpg" alt="Tigre, panda ou capybara ?" loading="lazy"></a><figcaption>3. Tigre, panda ou capybara ?</figcaption></figure><figure><a href="pet/fr/1320/04-chardescribe.jpg"><img src="pet/fr/1320/04-chardescribe.jpg" alt="Décrivez un animal. Il est à vous." loading="lazy"></a><figcaption>4. Décrivez un animal. Il est à vous.</figcaption></figure><figure><a href="pet/fr/1320/05-picker.jpg"><img src="pet/fr/1320/05-picker.jpg" alt="Débloquez les plus rares." loading="lazy"></a><figcaption>5. Débloquez les plus rares.</figcaption></figure><figure><a href="pet/fr/1320/06-weekend.jpg"><img src="pet/fr/1320/06-weekend.jpg" alt="Vos compagnons font la course." loading="lazy"></a><figcaption>6. Vos compagnons font la course.</figcaption></figure></div></section><section id="walking-en"><h2>Walking challenge · English (U.S.)</h2><p>Start a walking challenge with friends in seconds. Pick 3 days to a month, agree on the loser’s dare, and Apple Health counts every step.</p><div class="screenshots"><figure><a href="walking/en/1320/01-fights.jpg"><img src="walking/en/1320/01-fights.jpg" alt="Walking challenges with friends." loading="lazy"></a><figcaption>1. Walking challenges with friends.</figcaption></figure><figure><a href="walking/en/1320/02-weekend.jpg"><img src="walking/en/1320/02-weekend.jpg" alt="Who’s ahead? See it live." loading="lazy"></a><figcaption>2. Who’s ahead? See it live.</figcaption></figure><figure><a href="walking/en/1320/03-createduration.jpg"><img src="walking/en/1320/03-createduration.jpg" alt="Quick sprint or long haul." loading="lazy"></a><figcaption>3. Quick sprint or long haul.</figcaption></figure><figure><a href="walking/en/1320/04-createdetails.jpg"><img src="walking/en/1320/04-createdetails.jpg" alt="You set the dare." loading="lazy"></a><figcaption>4. You set the dare.</figcaption></figure><figure><a href="walking/en/1320/05-friends.jpg"><img src="walking/en/1320/05-friends.jpg" alt="Every friend, every month." loading="lazy"></a><figcaption>5. Every friend, every month.</figcaption></figure><figure><a href="walking/en/1320/06-feed.jpg"><img src="walking/en/1320/06-feed.jpg" alt="Talk trash. Walk it off." loading="lazy"></a><figcaption>6. Talk trash. Walk it off.</figcaption></figure></div></section><section id="walking-fr"><h2>Walking challenge · French (France)</h2><p>Lancez un défi de marche entre amis en quelques secondes, de 3 jours à 1 mois, avec un gage pour le perdant. L’app Santé compte les pas, à vous de marcher.</p><div class="screenshots"><figure><a href="walking/fr/1320/01-fights.jpg"><img src="walking/fr/1320/01-fights.jpg" alt="Défis de marche entre amis." loading="lazy"></a><figcaption>1. Défis de marche entre amis.</figcaption></figure><figure><a href="walking/fr/1320/02-weekend.jpg"><img src="walking/fr/1320/02-weekend.jpg" alt="Qui mène ? Suivez la course." loading="lazy"></a><figcaption>2. Qui mène ? Suivez la course.</figcaption></figure><figure><a href="walking/fr/1320/03-createduration.jpg"><img src="walking/fr/1320/03-createduration.jpg" alt="Sprint ou marathon." loading="lazy"></a><figcaption>3. Sprint ou marathon.</figcaption></figure><figure><a href="walking/fr/1320/04-createdetails.jpg"><img src="walking/fr/1320/04-createdetails.jpg" alt="Vous fixez le gage." loading="lazy"></a><figcaption>4. Vous fixez le gage.</figcaption></figure><figure><a href="walking/fr/1320/05-friends.jpg"><img src="walking/fr/1320/05-friends.jpg" alt="Chaque ami, chaque mois." loading="lazy"></a><figcaption>5. Chaque ami, chaque mois.</figcaption></figure><figure><a href="walking/fr/1320/06-feed.jpg"><img src="walking/fr/1320/06-feed.jpg" alt="Chambrez. Prouvez-le à pied." loading="lazy"></a><figcaption>6. Chambrez. Prouvez-le à pied.</figcaption></figure></div></section><section id="team-en"><h2>Group step challenge · English (U.S.)</h2><p>Run a step challenge for your office, family or group chat. One code to join, live standings for everyone, and rounds that start again on their own.</p><div class="screenshots"><figure><a href="team/en/1320/01-office.jpg"><img src="team/en/1320/01-office.jpg" alt="Your whole office, one race." loading="lazy"></a><figcaption>1. Your whole office, one race.</figcaption></figure><figure><a href="team/en/1320/02-officedetails.jpg"><img src="team/en/1320/02-officedetails.jpg" alt="Share one code. Everyone’s in." loading="lazy"></a><figcaption>2. Share one code. Everyone’s in.</figcaption></figure><figure><a href="team/en/1320/03-grouphistory.jpg"><img src="team/en/1320/03-grouphistory.jpg" alt="Win the week. Then do it again." loading="lazy"></a><figcaption>3. Win the week. Then do it again.</figcaption></figure><figure><a href="team/en/1320/04-groupfeed.jpg"><img src="team/en/1320/04-groupfeed.jpg" alt="Photos, videos, trash talk." loading="lazy"></a><figcaption>4. Photos, videos, trash talk.</figcaption></figure><figure><a href="team/en/1320/05-fightsoffice.jpg"><img src="team/en/1320/05-fightsoffice.jpg" alt="Every fight, one list." loading="lazy"></a><figcaption>5. Every fight, one list.</figcaption></figure></div></section><section id="team-fr"><h2>Group step challenge · French (France)</h2><p>Organisez un défi de pas au bureau, en famille ou entre amis. Un seul code pour rejoindre, un classement en direct et des manches qui s’enchaînent.</p><div class="screenshots"><figure><a href="team/fr/1320/01-office.jpg"><img src="team/fr/1320/01-office.jpg" alt="Tout le bureau, une seule course." loading="lazy"></a><figcaption>1. Tout le bureau, une seule course.</figcaption></figure><figure><a href="team/fr/1320/02-officedetails.jpg"><img src="team/fr/1320/02-officedetails.jpg" alt="Un seul code. Tout le monde joue." loading="lazy"></a><figcaption>2. Un seul code. Tout le monde joue.</figcaption></figure><figure><a href="team/fr/1320/03-grouphistory.jpg"><img src="team/fr/1320/03-grouphistory.jpg" alt="Gagnez la semaine. Et recommencez." loading="lazy"></a><figcaption>3. Gagnez la semaine. Et recommencez.</figcaption></figure><figure><a href="team/fr/1320/04-groupfeed.jpg"><img src="team/fr/1320/04-groupfeed.jpg" alt="Photos, vidéos, chambrage." loading="lazy"></a><figcaption>4. Photos, vidéos, chambrage.</figcaption></figure><figure><a href="team/fr/1320/05-fightsoffice.jpg"><img src="team/fr/1320/05-fightsoffice.jpg" alt="Tous vos défis, une seule liste." loading="lazy"></a><figcaption>5. Tous vos défis, une seule liste.</figcaption></figure></div></section><section id="default-en"><h2>Main page, A/B test · English (U.S.)</h2><div class="screenshots"><figure><a href="default/en/1320/01-fights.jpg"><img src="default/en/1320/01-fights.jpg" alt="Step challenges with friends." loading="lazy"></a><figcaption>1. Step challenges with friends.</figcaption></figure><figure><a href="default/en/1320/02-weekend.jpg"><img src="default/en/1320/02-weekend.jpg" alt="Who’s ahead? See it live." loading="lazy"></a><figcaption>2. Who’s ahead? See it live.</figcaption></figure><figure><a href="default/en/1320/03-createdetails.jpg"><img src="default/en/1320/03-createdetails.jpg" alt="You set the dare." loading="lazy"></a><figcaption>3. You set the dare.</figcaption></figure><figure><a href="default/en/1320/04-friends.jpg"><img src="default/en/1320/04-friends.jpg" alt="Every friend, every month." loading="lazy"></a><figcaption>4. Every friend, every month.</figcaption></figure><figure><a href="default/en/1320/05-pickerall.jpg"><img src="default/en/1320/05-pickerall.jpg" alt="Pick a companion. Watch it grow." loading="lazy"></a><figcaption>5. Pick a companion. Watch it grow.</figcaption></figure><figure><a href="default/en/1320/06-feed.jpg"><img src="default/en/1320/06-feed.jpg" alt="Talk trash. Walk it off." loading="lazy"></a><figcaption>6. Talk trash. Walk it off.</figcaption></figure></div></section><section id="default-fr"><h2>Main page, A/B test · French (France)</h2><div class="screenshots"><figure><a href="default/fr/1320/01-fights.jpg"><img src="default/fr/1320/01-fights.jpg" alt="Défis de pas entre amis." loading="lazy"></a><figcaption>1. Défis de pas entre amis.</figcaption></figure><figure><a href="default/fr/1320/02-weekend.jpg"><img src="default/fr/1320/02-weekend.jpg" alt="Qui mène ? Suivez la course." loading="lazy"></a><figcaption>2. Qui mène ? Suivez la course.</figcaption></figure><figure><a href="default/fr/1320/03-createdetails.jpg"><img src="default/fr/1320/03-createdetails.jpg" alt="Vous fixez le gage." loading="lazy"></a><figcaption>3. Vous fixez le gage.</figcaption></figure><figure><a href="default/fr/1320/04-friends.jpg"><img src="default/fr/1320/04-friends.jpg" alt="Chaque ami, chaque mois." loading="lazy"></a><figcaption>4. Chaque ami, chaque mois.</figcaption></figure><figure><a href="default/fr/1320/05-pickerall.jpg"><img src="default/fr/1320/05-pickerall.jpg" alt="Votre compagnon suit vos pas." loading="lazy"></a><figcaption>5. Votre compagnon suit vos pas.</figcaption></figure><figure><a href="default/fr/1320/06-feed.jpg"><img src="default/fr/1320/06-feed.jpg" alt="Chambrez. Prouvez-le à pied." loading="lazy"></a><figcaption>6. Chambrez. Prouvez-le à pied.</figcaption></figure></div></section>
+<header class="top"><div class="top-in">
+    <a class="brand" href="#top"><img src="../2026-10-16/AppIcon.png" alt=""><span>FitFight · App Store plan</span></a>
+    <nav class="nav">
+        <a href="#simulator">Simulator</a><a href="#ab">A/B test</a><a href="#pages">Custom pages</a><a href="#keywords">Keywords</a><a href="#why">Why</a><a href="#next">Next steps</a><a href="#later">Not yet</a>
+    </nav>
+</div></header>
+
+<main class="wrap" id="top">
+    <section class="hero">
+        <p class="eyebrow">Prepared 18 October 2026 · not uploaded yet</p>
+        <h1>Everything proposed for <em>the App Store.</em></h1>
+        <p class="lead">Four new versions of FitFight’s App Store page, one A/B test of the main page, and new search keywords. English and French. Everything below is the finished material, ready to upload.</p>
+        <div class="stats">
+            <div class="stat"><b>4</b><span>custom product pages</span></div>
+            <div class="stat"><b>1</b><span>A/B test on the main page</span></div>
+            <div class="stat"><b>58</b><span>screenshots, English + French</span></div>
+            <div class="stat"><b>2</b><span>sizes Apple asks for</span></div>
+            <div class="stat"><b>27</b><span>new search keywords</span></div>
+        </div>
+    </section>
+
+    <section id="simulator">
+        <p class="eyebrow">Try it like a customer</p>
+        <h2>What people see <em>in the App Store.</em></h2>
+        <p class="lead">Pick a page. Left: the search result (or, for Invited, the link a friend sent). Right: the full App Store page. Swipe the screenshots, tap one to enlarge.</p>
+        <div class="controls">
+            <div class="seg" id="variantSeg" role="group" aria-label="Page"></div>
+            <div class="seg lang" id="langSeg" role="group" aria-label="Language"><button data-lang="en" aria-pressed="true">English</button><button data-lang="fr" aria-pressed="false">Français</button></div>
+        </div>
+        <div class="sim">
+            <figure><div class="device" id="leftDevice"></div><figcaption id="leftCap"></figcaption></figure>
+            <figure><div class="device" id="rightDevice"></div><figcaption id="rightCap"></figcaption></figure>
+        </div>
+    </section>
+
+    <section id="ab">
+        <p class="eyebrow">A/B test · Product Page Optimization</p>
+        <h2>Main page: <em>today’s style vs the new one.</em></h2>
+        <p class="lead">Apple shows half of the visitors version A and the other half version B, then tells us which one gets more downloads. Only the screenshots change. The text, icon and app stay the same.</p>
+        <div class="ab">
+            <div class="ab-row"><div><span class="ab-tag">A</span><h3>Today’s style</h3><p class="muted">The 1.2.0 set: plain app captures, no captions.</p></div><div class="strip" id="abA"></div></div>
+            <div class="ab-row"><div><span class="ab-tag b">B</span><h3>New style</h3><p class="muted">A headline on every screenshot, same app screens, brand colours.</p></div><div class="strip" id="abB"></div></div>
+        </div>
+        <div class="facts">
+            <div class="fact"><div class="k">Split</div><div class="v">50% see A, 50% see B</div></div>
+            <div class="fact"><div class="k">Measure</div><div class="v">Downloads per page view (conversion rate)</div></div>
+            <div class="fact"><div class="k">Length</div><div class="v">Until Apple is 90% sure, at most 90 days</div></div>
+            <div class="fact"><div class="k">Starts</div><div class="v">After 1.2.0 is approved. Needs enough visitors; Apple estimates the time before it starts.</div></div>
+        </div>
+    </section>
+
+    <section id="pages">
+        <p class="eyebrow">Custom product pages</p>
+        <h2>Four pages, <em>each for one kind of visitor.</em></h2>
+        <p class="lead">Same app, same download. Each page has its own screenshots, promotional text and link, and three of them are shown for their own searches. Apple allows 70.</p>
+        <div class="pagecards" id="pageCards"></div>
+    </section>
+
+    <section id="keywords">
+        <p class="eyebrow">Search keywords · ship with 1.2.0</p>
+        <h2>New keyword fields, <em>no wasted letters.</em></h2>
+        <p class="lead">Apple mixes these words with the app name and subtitle. “step”, “challenge”, “compete” and “friends” are already in the name and subtitle, so repeating them wastes space.</p>
+        <div class="two" style="margin-top:26px">
+            <div class="card"><h3>English (U.S.)</h3><p class="muted" style="margin:0 0 14px">93 of 100 characters</p><div class="chips" id="kwEn"></div><p class="muted" style="margin:20px 0 8px">Today</p><div class="chips" id="kwEnOld"></div></div>
+            <div class="card"><h3>Français</h3><p class="muted" style="margin:0 0 14px">97 of 100 characters</p><div class="chips" id="kwFr"></div><p class="muted" style="margin:20px 0 8px">Aujourd’hui</p><div class="chips" id="kwFrOld"></div></div>
+        </div>
+        <p class="muted" style="margin:14px 0 0;font-size:14px"><span class="chip moss">green</span> also assigned to a custom page, so that search shows the page made for it.</p>
+        <div class="card" style="margin-top:22px">
+            <h3>Which search shows which page</h3>
+            <div class="tablewrap"><table>
+                <thead><tr><th>Search</th><th>Page shown</th><th>Words used</th></tr></thead>
+                <tbody>
+                    <tr><td>step challenge, steps with friends, step competition, pedometer, step counter</td><td>Main page (A/B test)</td><td>name, subtitle, pedometer, counter, tracker, daily, buddy, streak, 10k</td></tr>
+                    <tr><td>step pet, walking pet · animal virtuel</td><td>Step pet</td><td>pet · animal, virtuel</td></tr>
+                    <tr><td>walking challenge, walk challenge, walking competition · challenge marche</td><td>Walking challenge</td><td>walking, walk, competition · marche, challenge</td></tr>
+                    <tr><td>team step challenge, group step challenge, step race · défi en équipe</td><td>Group step challenge</td><td>team, group, race · groupe, équipe</td></tr>
+                    <tr><td>Nobody searches for it</td><td>Invited</td><td>No keywords, only invite links</td></tr>
+                </tbody>
+            </table></div>
+        </div>
+    </section>
+
+    <section id="why">
+        <p class="eyebrow">Why these searches</p>
+        <h2>Where a small app <em>can actually win.</em></h2>
+        <p class="lead">Checked on 18 October 2026 with Apple’s own search suggestions and the US App Store results.</p>
+        <div class="card" style="margin-top:26px"><div class="tablewrap"><table>
+            <thead><tr><th>Search</th><th>How often people search it</th><th>FitFight today</th><th>Who leads</th><th>Decision</th></tr></thead>
+            <tbody>
+                <tr><td>pedometer, step counter</td><td>Very often</td><td>Not in the top 180</td><td>Pedometer++, StepsApp: 134,000 to 335,000 ratings</td><td class="no">Skip, unwinnable</td></tr>
+                <tr><td>step challenges</td><td>Often</td><td>#8</td><td>StepUp (145,000 ratings)</td><td class="go">Main page</td></tr>
+                <tr><td>steps with friends</td><td>Often</td><td>#20</td><td>StepUp</td><td class="go">Main page</td></tr>
+                <tr><td>step competition</td><td>Often</td><td>#38</td><td>Stompers, StepUp</td><td class="go">Walking challenge page</td></tr>
+                <tr><td>walking challenge</td><td>Sometimes</td><td>#105</td><td>The Conqueror, StepUp, tiny apps in the top 10</td><td class="go">Walking challenge page</td></tr>
+                <tr><td>step pet, step game</td><td>Often</td><td>Not ranked yet</td><td>Most results under 20 ratings, leader 262</td><td class="go">Step pet page, our best shot</td></tr>
+                <tr><td>team / group step challenge</td><td>Rarely</td><td>Not ranked yet</td><td>Top results have 4 to 10 ratings</td><td class="go">Group page, quick to rank</td></tr>
+                <tr><td>dare, bet, office, coworkers</td><td>Often, wrong people</td><td>n/a</td><td>Party games, sports betting, office software</td><td class="no">Skip</td></tr>
+            </tbody>
+        </table></div></div>
+        <div class="list">
+            <div class="card"><h3>FTW: Step Competition</h3><p>Uses our exact subtitle, “Compete on steps with friends”. 1 rating.</p></div>
+            <div class="card"><h3>Loser Buys</h3><p>Launched 1 October 2026 with our concept: the loser pays up. Its French name is almost ours.</p></div>
+            <div class="card"><h3>Pages convert better</h3><p>Apps that use custom pages average about 6% more downloads per view (AppTweak), more when the page matches why people came.</p></div>
+        </div>
+    </section>
+
+    <section id="next">
+        <p class="eyebrow">What happens next</p>
+        <h2>Order of <em>operations.</em></h2>
+        <div class="steps">
+            <div class="step done"><div><h3>Pages, screenshots, text and keywords</h3><p>All four pages and the A/B set, English and French, both sizes. Saved in the repo.</p></div><span class="who-tag done">Done</span></div>
+            <div class="step"><div><h3>1.2.0 approved by Apple, with the new keywords</h3><p>Pages can only use keywords from an approved version, and the screenshots show 1.2.0 features.</p></div><span class="who-tag">Apple</span></div>
+            <div class="step"><div><h3>Create the four pages and submit them</h3><p>Upload screenshots and promotional text, assign keywords, send for review. Apple usually answers within a day or two.</p></div><span class="who-tag you">Needs your go</span></div>
+            <div class="step"><div><h3>Point invite links at the Invited page</h3><p>Add the page ID to the App Store link on fitfight.app invite and referral pages. Installs from invites are then counted separately.</p></div><span class="who-tag you">Needs your go</span></div>
+            <div class="step"><div><h3>Start the A/B test</h3><p>Main page A vs B. I read the results and tell you when Apple has a winner.</p></div><span class="who-tag you">Needs your go</span></div>
+        </div>
+    </section>
+
+    <section id="later">
+        <p class="eyebrow">Rules followed · and what is not made yet</p>
+        <h2>Safe for Apple review, <em>and what comes after.</em></h2>
+        <div class="list">
+            <div class="card"><h3>Real app screens</h3><p>Every phone screen comes from the app mirror with the sample people, in English and in the app’s own French.</p></div>
+            <div class="card"><h3>No fake iPhone</h3><p>Apple forbids drawing its devices, so screens sit on plain rounded panels.</p></div>
+            <div class="card"><h3>No prices, no “free”</h3><p>Paid companions carry an “In-app purchase” label. Dares cost nothing, so nothing reads like betting.</p></div>
+            <div class="card"><h3>Not made yet: iOS 27 header and search images</h3><p>Big images at the top of the page and in search, iOS 27 only. They need new high-resolution art; companion art tops out at 352 × 400.</p></div>
+            <div class="card"><h3>Not made yet: In-App Events</h3><p>Event cards in the App Store, like a November friends round. They need a real dated event in the app first.</p></div>
+            <div class="card"><h3>Not made yet: iPhone Duo screenshots</h3><p>The foldable ships 23 October. Worth doing once people own one; it earns an “optimized for iPhone Duo” badge.</p></div>
+        </div>
+        <div class="card" style="margin-top:22px">
+            <h3>App issues found while capturing</h3>
+            <ul class="muted" style="margin:10px 0 0;padding-left:20px;font-size:15px">
+                <li>The review step says “The loser will Plans our next Sunday walk.” when the action starts with a capital or a third-person verb.</li>
+                <li>The French app mixes “tu” and “vous” on the same screen and still says “Fight” in a few places.</li>
+                <li>The “-” before every standings score can read as a minus sign next to the orange losing totals.</li>
+            </ul>
+        </div>
+    </section>
+
+    <footer>Generated by <code>scripts/app-store-pages/make.sh</code> from <code>scripts/app-store-pages/pages.json</code>. Images: <code>docs/app-store/custom-product-pages/</code>.</footer>
+</main>
+
+<div class="lb" id="lb" role="dialog" aria-modal="true" aria-label="Screenshot">
+    <button class="x" id="lbX" aria-label="Close">✕</button>
+    <button class="pv" id="lbP" aria-label="Previous">‹</button>
+    <img id="lbImg" alt="">
+    <button class="nx" id="lbN" aria-label="Next">›</button>
+    <div class="cap" id="lbCap"></div>
+</div>
+
+<script>
+const DATA = {"variants": [{"id": "mainA", "label": "Main page A", "sub": "Today’s style, the 1.2.0 set", "kind": "search", "search": {"en": "step challenge", "fr": "défi de pas"}, "promo": {"en": "Join or start a step challenge with friends, let Apple Health keep score, and find out who really walks the most. Free, with no ads or tracking.", "fr": "Rejoignez ou lancez un défi de pas entre amis, laissez Santé d’Apple compter les pas et découvrez qui marche vraiment le plus. Gratuit, sans pub ni suivi."}, "shots": {"en": [{"src": "../2026-10-16/en-US/01-fights.jpg", "title": "Fights list", "eyebrow": ""}, {"src": "../2026-10-16/en-US/02-fight.jpg", "title": "Eat it, a live 1v1", "eyebrow": ""}, {"src": "../2026-10-16/en-US/03-new.jpg", "title": "New: create, join or post", "eyebrow": ""}, {"src": "../2026-10-16/en-US/04-invitation.jpg", "title": "An invitation from Sam", "eyebrow": ""}, {"src": "../2026-10-16/en-US/05-you.jpg", "title": "Profile", "eyebrow": ""}, {"src": "../2026-10-16/en-US/06-feed.jpg", "title": "Feed", "eyebrow": ""}], "fr": [{"src": "../2026-10-16/fr-FR/01-fights.jpg", "title": "Liste des défis", "eyebrow": ""}, {"src": "../2026-10-16/fr-FR/02-fight.jpg", "title": "Prends ça, un duel en direct", "eyebrow": ""}, {"src": "../2026-10-16/fr-FR/03-new.jpg", "title": "Nouveau : créer, rejoindre ou publier", "eyebrow": ""}, {"src": "../2026-10-16/fr-FR/04-invitation.jpg", "title": "Une invitation de Sam", "eyebrow": ""}, {"src": "../2026-10-16/fr-FR/05-you.jpg", "title": "Profil", "eyebrow": ""}, {"src": "../2026-10-16/fr-FR/06-feed.jpg", "title": "Fil", "eyebrow": ""}]}}, {"id": "mainB", "label": "Main page B", "sub": "New style, tested against A", "kind": "search", "search": {"en": "step challenge", "fr": "défi de pas"}, "promo": {"en": "Join or start a step challenge with friends, let Apple Health keep score, and find out who really walks the most. Free, with no ads or tracking.", "fr": "Rejoignez ou lancez un défi de pas entre amis, laissez Santé d’Apple compter les pas et découvrez qui marche vraiment le plus. Gratuit, sans pub ni suivi."}, "shots": {"en": [{"src": "default/en/1320/01-fights.jpg", "title": "Step challenges with friends.", "eyebrow": "Let friendly competition move you"}, {"src": "default/en/1320/02-weekend.jpg", "title": "Who’s ahead? See it live.", "eyebrow": "Live from Apple Health"}, {"src": "default/en/1320/03-createdetails.jpg", "title": "You set the dare.", "eyebrow": "The deal"}, {"src": "default/en/1320/04-friends.jpg", "title": "Every friend, every month.", "eyebrow": "Monthly friend fights"}, {"src": "default/en/1320/05-pickerall.jpg", "title": "Pick a companion. Watch it grow.", "eyebrow": "Choose your animal"}, {"src": "default/en/1320/06-feed.jpg", "title": "Talk trash. Walk it off.", "eyebrow": "Trash talk included"}], "fr": [{"src": "default/fr/1320/01-fights.jpg", "title": "Défis de pas entre amis.", "eyebrow": "Bougez plus grâce aux défis"}, {"src": "default/fr/1320/02-weekend.jpg", "title": "Qui mène ? Suivez la course.", "eyebrow": "En direct depuis l’app Santé"}, {"src": "default/fr/1320/03-createdetails.jpg", "title": "Vous fixez le gage.", "eyebrow": "Le gage"}, {"src": "default/fr/1320/04-friends.jpg", "title": "Chaque ami, chaque mois.", "eyebrow": "Défis mensuels entre amis"}, {"src": "default/fr/1320/05-pickerall.jpg", "title": "Votre compagnon suit vos pas.", "eyebrow": "Choisissez un animal"}, {"src": "default/fr/1320/06-feed.jpg", "title": "Chambrez. Prouvez-le à pied.", "eyebrow": "Chambrage compris"}]}}, {"id": "invite", "label": "Invited", "sub": "Only from invite links", "kind": "invite", "promo": {"en": "A friend challenged you to a step fight. Join in one tap: Apple Health counts your steps and live standings show who really walks the most.", "fr": "Un ami vous a lancé un défi de pas. Rejoignez-le en un geste : l’app Santé compte vos pas et le classement en direct montre qui marche le plus."}, "shots": {"en": [{"src": "invite/en/1320/01-invitechallenge.jpg", "title": "Your friend challenged you.", "eyebrow": "Invitation"}, {"src": "invite/en/1320/02-weekend.jpg", "title": "Who’s ahead? See it live.", "eyebrow": "Live from Apple Health"}, {"src": "invite/en/1320/03-duel.jpg", "title": "The loser takes the stairs.", "eyebrow": "The deal"}, {"src": "invite/en/1320/04-feed.jpg", "title": "Talk trash. Walk it off.", "eyebrow": "Trash talk included"}, {"src": "invite/en/1320/05-friends.jpg", "title": "Every friend, every month.", "eyebrow": "Monthly friend fights"}, {"src": "invite/en/1320/06-pickerall.jpg", "title": "Pick a companion. Watch it grow.", "eyebrow": "Choose your animal"}], "fr": [{"src": "invite/fr/1320/01-invitechallenge.jpg", "title": "Un ami vous lance un défi.", "eyebrow": "Invitation reçue"}, {"src": "invite/fr/1320/02-weekend.jpg", "title": "Qui mène ? Suivez la course.", "eyebrow": "En direct depuis l’app Santé"}, {"src": "invite/fr/1320/03-duel.jpg", "title": "Le perdant prend l’escalier.", "eyebrow": "Le gage"}, {"src": "invite/fr/1320/04-feed.jpg", "title": "Chambrez. Prouvez-le à pied.", "eyebrow": "Chambrage compris"}, {"src": "invite/fr/1320/05-friends.jpg", "title": "Chaque ami, chaque mois.", "eyebrow": "Défis mensuels entre amis"}, {"src": "invite/fr/1320/06-pickerall.jpg", "title": "Votre compagnon suit vos pas.", "eyebrow": "Choisissez un animal"}]}}, {"id": "pet", "label": "Step pet", "sub": "Search “step pet”", "kind": "search", "search": {"en": "step pet", "fr": "animal virtuel"}, "promo": {"en": "Your companion walks with you: it changes pose as your steps add up and stands in for you in every fight. Pick an animal or describe your own.", "fr": "Votre compagnon marche avec vous : il change de pose au fil de vos pas et vous représente dans chaque défi. Choisissez un animal ou inventez le vôtre."}, "shots": {"en": [{"src": "pet/en/1320/01-fightspeak.jpg", "title": "Your step pet grows as you walk.", "eyebrow": "Step pet"}, {"src": "pet/en/1320/02-duel.jpg", "title": "Tiger vs panda. Steps decide.", "eyebrow": "Pet vs pet"}, {"src": "pet/en/1320/03-pickerall.jpg", "title": "Tiger, panda or capybara?", "eyebrow": "Choose your animal"}, {"src": "pet/en/1320/04-chardescribe.jpg", "title": "Describe an animal. Get your own.", "eyebrow": "In-app purchase"}, {"src": "pet/en/1320/05-picker.jpg", "title": "Unlock the rare ones.", "eyebrow": "In-app purchase"}, {"src": "pet/en/1320/06-weekend.jpg", "title": "Your pets race too.", "eyebrow": "Race your friends"}], "fr": [{"src": "pet/fr/1320/01-fightspeak.jpg", "title": "Votre compagnon évolue à chaque pas.", "eyebrow": "Compagnon de pas"}, {"src": "pet/fr/1320/02-duel.jpg", "title": "Tigre ou panda ? Les pas décident.", "eyebrow": "Compagnon contre compagnon"}, {"src": "pet/fr/1320/03-pickerall.jpg", "title": "Tigre, panda ou capybara ?", "eyebrow": "Choisissez votre animal"}, {"src": "pet/fr/1320/04-chardescribe.jpg", "title": "Décrivez un animal. Il est à vous.", "eyebrow": "Achat intégré"}, {"src": "pet/fr/1320/05-picker.jpg", "title": "Débloquez les plus rares.", "eyebrow": "Achat intégré"}, {"src": "pet/fr/1320/06-weekend.jpg", "title": "Vos compagnons font la course.", "eyebrow": "Défiez vos amis"}]}}, {"id": "walking", "label": "Walking challenge", "sub": "Search “walking challenge”", "kind": "search", "search": {"en": "walking challenge", "fr": "challenge marche"}, "promo": {"en": "Start a walking challenge with friends in seconds. Pick 3 days to a month, agree on the loser’s dare, and Apple Health counts every step.", "fr": "Lancez un défi de marche entre amis en quelques secondes, de 3 jours à 1 mois, avec un gage pour le perdant. L’app Santé compte les pas, à vous de marcher."}, "shots": {"en": [{"src": "walking/en/1320/01-fights.jpg", "title": "Walking challenges with friends.", "eyebrow": "Challenge your friends"}, {"src": "walking/en/1320/02-weekend.jpg", "title": "Who’s ahead? See it live.", "eyebrow": "Live from Apple Health"}, {"src": "walking/en/1320/03-createduration.jpg", "title": "Quick sprint or long haul.", "eyebrow": "3 days to a month"}, {"src": "walking/en/1320/04-createdetails.jpg", "title": "You set the dare.", "eyebrow": "The deal"}, {"src": "walking/en/1320/05-friends.jpg", "title": "Every friend, every month.", "eyebrow": "Monthly friend fights"}, {"src": "walking/en/1320/06-feed.jpg", "title": "Talk trash. Walk it off.", "eyebrow": "Trash talk included"}], "fr": [{"src": "walking/fr/1320/01-fights.jpg", "title": "Défis de marche entre amis.", "eyebrow": "Défiez vos amis"}, {"src": "walking/fr/1320/02-weekend.jpg", "title": "Qui mène ? Suivez la course.", "eyebrow": "En direct depuis l’app Santé"}, {"src": "walking/fr/1320/03-createduration.jpg", "title": "Sprint ou marathon.", "eyebrow": "De 3 jours à 1 mois"}, {"src": "walking/fr/1320/04-createdetails.jpg", "title": "Vous fixez le gage.", "eyebrow": "Le gage"}, {"src": "walking/fr/1320/05-friends.jpg", "title": "Chaque ami, chaque mois.", "eyebrow": "Défis mensuels entre amis"}, {"src": "walking/fr/1320/06-feed.jpg", "title": "Chambrez. Prouvez-le à pied.", "eyebrow": "Chambrage compris"}]}}, {"id": "team", "label": "Group step challenge", "sub": "Search “team step challenge”", "kind": "search", "search": {"en": "team step challenge", "fr": "défi en équipe"}, "promo": {"en": "Run a step challenge for your office, family or group chat. One code to join, live standings for everyone, and rounds that start again on their own.", "fr": "Organisez un défi de pas au bureau, en famille ou entre amis. Un seul code pour rejoindre, un classement en direct et des manches qui s’enchaînent."}, "shots": {"en": [{"src": "team/en/1320/01-office.jpg", "title": "Your whole office, one race.", "eyebrow": "Group step challenges"}, {"src": "team/en/1320/02-officedetails.jpg", "title": "Share one code. Everyone’s in.", "eyebrow": "One code"}, {"src": "team/en/1320/03-grouphistory.jpg", "title": "Win the week. Then do it again.", "eyebrow": "Repeats when it ends"}, {"src": "team/en/1320/04-groupfeed.jpg", "title": "Photos, videos, trash talk.", "eyebrow": "A Feed for every fight"}, {"src": "team/en/1320/05-fightsoffice.jpg", "title": "Every fight, one list.", "eyebrow": "All your groups"}], "fr": [{"src": "team/fr/1320/01-office.jpg", "title": "Tout le bureau, une seule course.", "eyebrow": "Défis de groupe"}, {"src": "team/fr/1320/02-officedetails.jpg", "title": "Un seul code. Tout le monde joue.", "eyebrow": "Partagez un code"}, {"src": "team/fr/1320/03-grouphistory.jpg", "title": "Gagnez la semaine. Et recommencez.", "eyebrow": "Relance automatique"}, {"src": "team/fr/1320/04-groupfeed.jpg", "title": "Photos, vidéos, chambrage.", "eyebrow": "Un fil par défi"}, {"src": "team/fr/1320/05-fightsoffice.jpg", "title": "Tous vos défis, une seule liste.", "eyebrow": "Tous vos groupes"}]}}], "pages": [{"id": "invite", "name": "Invited", "keywords": null, "promo": {"en": "A friend challenged you to a step fight. Join in one tap: Apple Health counts your steps and live standings show who really walks the most.", "fr": "Un ami vous a lancé un défi de pas. Rejoignez-le en un geste : l’app Santé compte vos pas et le classement en direct montre qui marche le plus."}, "shots": {"en": [{"src": "invite/en/1320/01-invitechallenge.jpg", "title": "Your friend challenged you.", "eyebrow": "Invitation"}, {"src": "invite/en/1320/02-weekend.jpg", "title": "Who’s ahead? See it live.", "eyebrow": "Live from Apple Health"}, {"src": "invite/en/1320/03-duel.jpg", "title": "The loser takes the stairs.", "eyebrow": "The deal"}, {"src": "invite/en/1320/04-feed.jpg", "title": "Talk trash. Walk it off.", "eyebrow": "Trash talk included"}, {"src": "invite/en/1320/05-friends.jpg", "title": "Every friend, every month.", "eyebrow": "Monthly friend fights"}, {"src": "invite/en/1320/06-pickerall.jpg", "title": "Pick a companion. Watch it grow.", "eyebrow": "Choose your animal"}], "fr": [{"src": "invite/fr/1320/01-invitechallenge.jpg", "title": "Un ami vous lance un défi.", "eyebrow": "Invitation reçue"}, {"src": "invite/fr/1320/02-weekend.jpg", "title": "Qui mène ? Suivez la course.", "eyebrow": "En direct depuis l’app Santé"}, {"src": "invite/fr/1320/03-duel.jpg", "title": "Le perdant prend l’escalier.", "eyebrow": "Le gage"}, {"src": "invite/fr/1320/04-feed.jpg", "title": "Chambrez. Prouvez-le à pied.", "eyebrow": "Chambrage compris"}, {"src": "invite/fr/1320/05-friends.jpg", "title": "Chaque ami, chaque mois.", "eyebrow": "Défis mensuels entre amis"}, {"src": "invite/fr/1320/06-pickerall.jpg", "title": "Votre compagnon suit vos pas.", "eyebrow": "Choisissez un animal"}]}}, {"id": "pet", "name": "Step pet", "keywords": {"en": ["pet"], "fr": ["animal", "virtuel"]}, "promo": {"en": "Your companion walks with you: it changes pose as your steps add up and stands in for you in every fight. Pick an animal or describe your own.", "fr": "Votre compagnon marche avec vous : il change de pose au fil de vos pas et vous représente dans chaque défi. Choisissez un animal ou inventez le vôtre."}, "shots": {"en": [{"src": "pet/en/1320/01-fightspeak.jpg", "title": "Your step pet grows as you walk.", "eyebrow": "Step pet"}, {"src": "pet/en/1320/02-duel.jpg", "title": "Tiger vs panda. Steps decide.", "eyebrow": "Pet vs pet"}, {"src": "pet/en/1320/03-pickerall.jpg", "title": "Tiger, panda or capybara?", "eyebrow": "Choose your animal"}, {"src": "pet/en/1320/04-chardescribe.jpg", "title": "Describe an animal. Get your own.", "eyebrow": "In-app purchase"}, {"src": "pet/en/1320/05-picker.jpg", "title": "Unlock the rare ones.", "eyebrow": "In-app purchase"}, {"src": "pet/en/1320/06-weekend.jpg", "title": "Your pets race too.", "eyebrow": "Race your friends"}], "fr": [{"src": "pet/fr/1320/01-fightspeak.jpg", "title": "Votre compagnon évolue à chaque pas.", "eyebrow": "Compagnon de pas"}, {"src": "pet/fr/1320/02-duel.jpg", "title": "Tigre ou panda ? Les pas décident.", "eyebrow": "Compagnon contre compagnon"}, {"src": "pet/fr/1320/03-pickerall.jpg", "title": "Tigre, panda ou capybara ?", "eyebrow": "Choisissez votre animal"}, {"src": "pet/fr/1320/04-chardescribe.jpg", "title": "Décrivez un animal. Il est à vous.", "eyebrow": "Achat intégré"}, {"src": "pet/fr/1320/05-picker.jpg", "title": "Débloquez les plus rares.", "eyebrow": "Achat intégré"}, {"src": "pet/fr/1320/06-weekend.jpg", "title": "Vos compagnons font la course.", "eyebrow": "Défiez vos amis"}]}}, {"id": "walking", "name": "Walking challenge", "keywords": {"en": ["walking", "walk", "competition"], "fr": ["marche", "challenge"]}, "promo": {"en": "Start a walking challenge with friends in seconds. Pick 3 days to a month, agree on the loser’s dare, and Apple Health counts every step.", "fr": "Lancez un défi de marche entre amis en quelques secondes, de 3 jours à 1 mois, avec un gage pour le perdant. L’app Santé compte les pas, à vous de marcher."}, "shots": {"en": [{"src": "walking/en/1320/01-fights.jpg", "title": "Walking challenges with friends.", "eyebrow": "Challenge your friends"}, {"src": "walking/en/1320/02-weekend.jpg", "title": "Who’s ahead? See it live.", "eyebrow": "Live from Apple Health"}, {"src": "walking/en/1320/03-createduration.jpg", "title": "Quick sprint or long haul.", "eyebrow": "3 days to a month"}, {"src": "walking/en/1320/04-createdetails.jpg", "title": "You set the dare.", "eyebrow": "The deal"}, {"src": "walking/en/1320/05-friends.jpg", "title": "Every friend, every month.", "eyebrow": "Monthly friend fights"}, {"src": "walking/en/1320/06-feed.jpg", "title": "Talk trash. Walk it off.", "eyebrow": "Trash talk included"}], "fr": [{"src": "walking/fr/1320/01-fights.jpg", "title": "Défis de marche entre amis.", "eyebrow": "Défiez vos amis"}, {"src": "walking/fr/1320/02-weekend.jpg", "title": "Qui mène ? Suivez la course.", "eyebrow": "En direct depuis l’app Santé"}, {"src": "walking/fr/1320/03-createduration.jpg", "title": "Sprint ou marathon.", "eyebrow": "De 3 jours à 1 mois"}, {"src": "walking/fr/1320/04-createdetails.jpg", "title": "Vous fixez le gage.", "eyebrow": "Le gage"}, {"src": "walking/fr/1320/05-friends.jpg", "title": "Chaque ami, chaque mois.", "eyebrow": "Défis mensuels entre amis"}, {"src": "walking/fr/1320/06-feed.jpg", "title": "Chambrez. Prouvez-le à pied.", "eyebrow": "Chambrage compris"}]}}, {"id": "team", "name": "Group step challenge", "keywords": {"en": ["team", "group", "race"], "fr": ["groupe", "équipe"]}, "promo": {"en": "Run a step challenge for your office, family or group chat. One code to join, live standings for everyone, and rounds that start again on their own.", "fr": "Organisez un défi de pas au bureau, en famille ou entre amis. Un seul code pour rejoindre, un classement en direct et des manches qui s’enchaînent."}, "shots": {"en": [{"src": "team/en/1320/01-office.jpg", "title": "Your whole office, one race.", "eyebrow": "Group step challenges"}, {"src": "team/en/1320/02-officedetails.jpg", "title": "Share one code. Everyone’s in.", "eyebrow": "One code"}, {"src": "team/en/1320/03-grouphistory.jpg", "title": "Win the week. Then do it again.", "eyebrow": "Repeats when it ends"}, {"src": "team/en/1320/04-groupfeed.jpg", "title": "Photos, videos, trash talk.", "eyebrow": "A Feed for every fight"}, {"src": "team/en/1320/05-fightsoffice.jpg", "title": "Every fight, one list.", "eyebrow": "All your groups"}], "fr": [{"src": "team/fr/1320/01-office.jpg", "title": "Tout le bureau, une seule course.", "eyebrow": "Défis de groupe"}, {"src": "team/fr/1320/02-officedetails.jpg", "title": "Un seul code. Tout le monde joue.", "eyebrow": "Partagez un code"}, {"src": "team/fr/1320/03-grouphistory.jpg", "title": "Gagnez la semaine. Et recommencez.", "eyebrow": "Relance automatique"}, {"src": "team/fr/1320/04-groupfeed.jpg", "title": "Photos, vidéos, chambrage.", "eyebrow": "Un fil par défi"}, {"src": "team/fr/1320/05-fightsoffice.jpg", "title": "Tous vos défis, une seule liste.", "eyebrow": "Tous vos groupes"}]}}], "description": {"en": "STEP CHALLENGES WITH FRIENDS\n\nLet friendly competition move you.\n\nFitFight is a step challenge between you and your friends. Decide on challenge length, agree on what the winner gets or the loser does, then get some steps.\n\nHOW IT WORKS\n\nThree steps to start. One winner to finish.", "fr": "DÉFIS DE PAS ENTRE AMIS\n\nBougez plus grâce aux défis entre amis.\n\nFitFight est un défi de pas entre vous et vos amis. Choisissez la durée du défi, mettez-vous d’accord sur ce que gagne le vainqueur ou sur le gage du perdant, puis cumulez les pas.\n\nCOMMENT ÇA MARCHE\n\nTrois étapes pour se lancer. Un seul gagnant à l’arrivée."}};
+const ICON = "../2026-10-16/AppIcon.png";
+const T = {
+    en: { name: "FitFight: Step Challenges", sub: "Compete on steps with friends", cancel: "Cancel", get: "Get", iap: "In-App Purchases", back: "Search",
+          age: ["Age", "13+", "Years Old"], cat: ["Category", "Health & Fitness"], dev: ["Developer", "Marc Lamy"], lang: ["Language", "EN", "+ 1 More"], more: "more", iphone: "iPhone" },
+    fr: { name: "FitFight : Défis de pas", sub: "Défiez vos amis à pied", cancel: "Annuler", get: "Obtenir", iap: "Achats intégrés", back: "Rechercher",
+          age: ["Âge", "13+", "ans"], cat: ["Catégorie", "Forme et santé"], dev: ["Développeur", "Marc Lamy"], lang: ["Langue", "FR", "+ 1 autre"], more: "plus", iphone: "iPhone" },
+};
+const KW = {
+    en: ["pedometer", "counter", "tracker", "walking", "walk", "competition", "race", "10k", "pet", "group", "team", "daily", "buddy", "streak"],
+    fr: ["podomètre", "compteur", "marche", "challenge", "fitness", "10000", "suivi", "jour", "animal", "virtuel", "groupe", "équipe", "copains"],
+    enOld: ["step challenge", "walking", "fitness", "friends", "competition", "pedometer", "health"],
+    frOld: ["défi de pas", "marche", "fitness", "amis", "compétition", "podomètre", "santé"],
+};
+const PAGE_WORDS = { pet: ["pet", "animal", "virtuel"], walking: ["walking", "walk", "competition", "marche", "challenge"], team: ["team", "group", "race", "groupe", "équipe"] };
+const WHO = {
+    invite: "Everyone who taps a FitFight invite link (a fight code or a friend referral). Never shown in search. The first screenshot repeats the invite: your friend challenged you.",
+    pet: "People searching for a step pet or a walking pet. Leads with the companion that changes pose as you walk.",
+    walking: "People searching for a walking challenge with friends. Leads with fights, live standings and the dare.",
+    team: "People searching for a team or group step challenge: an office, a family, a group chat. Leads with an eight-person fight.",
+};
+const Q = new URLSearchParams(location.search);
+let lang = Q.get("lang") === "fr" ? "fr" : "en", variant = DATA.variants.some((v) => v.id === Q.get("v")) ? Q.get("v") : "mainB";
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+
+// Lightbox over whatever group of screenshots was tapped.
+let group = [], at = 0;
+const lb = document.getElementById("lb");
+function openLb(list, i) { group = list; at = i; showLb(); lb.classList.add("on"); }
+function showLb() {
+    const s = group[at];
+    document.getElementById("lbImg").src = s.src;
+    document.getElementById("lbCap").innerHTML = `<b>${esc(s.title)}</b> · ${esc(s.where)} · ${at + 1} / ${group.length}`;
+}
+document.getElementById("lbX").onclick = () => lb.classList.remove("on");
+document.getElementById("lbP").onclick = (e) => { e.stopPropagation(); at = (at + group.length - 1) % group.length; showLb(); };
+document.getElementById("lbN").onclick = (e) => { e.stopPropagation(); at = (at + 1) % group.length; showLb(); };
+lb.onclick = (e) => { if (e.target === lb) lb.classList.remove("on"); };
+document.addEventListener("keydown", (e) => {
+    if (!lb.classList.contains("on")) return;
+    if (e.key === "Escape") lb.classList.remove("on");
+    if (e.key === "ArrowLeft") document.getElementById("lbP").click();
+    if (e.key === "ArrowRight") document.getElementById("lbN").click();
+});
+let tx = 0;
+lb.addEventListener("touchstart", (e) => { tx = e.touches[0].clientX; }, { passive: true });
+lb.addEventListener("touchend", (e) => { const dx = e.changedTouches[0].clientX - tx; if (Math.abs(dx) > 50) document.getElementById(dx < 0 ? "lbN" : "lbP").click(); });
+const zoomables = new Map();
+function bindZoom(root, list) {
+    root.querySelectorAll("img[data-i]").forEach((img) => { img.onclick = () => openLb(list, +img.dataset.i); });
+}
+
+const statusBar = `<div class="sb"><span>9:41</span><svg viewBox="0 0 78 13"><rect x="0" y="8" width="3.2" height="4" rx="1" fill="#fff"/><rect x="4.8" y="5.5" width="3.2" height="6.5" rx="1" fill="#fff"/><rect x="9.6" y="3" width="3.2" height="9" rx="1" fill="#fff"/><rect x="14.4" y=".5" width="3.2" height="11.5" rx="1" fill="#fff"/><path d="M31 3.2a9.5 9.5 0 0 1 12.6 0M33.2 5.8a6.2 6.2 0 0 1 8.2 0M35.4 8.4a3 3 0 0 1 3.8 0" stroke="#fff" stroke-width="1.7" fill="none" stroke-linecap="round"/><circle cx="37.3" cy="11" r="1.2" fill="#fff"/><rect x="50.5" y=".8" width="24" height="11.4" rx="3.6" fill="none" stroke="rgba(255,255,255,.4)"/><rect x="52.3" y="2.6" width="20.4" height="7.8" rx="2.2" fill="#fff"/><rect x="75.6" y="4.4" width="1.6" height="4.2" rx=".8" fill="rgba(255,255,255,.4)"/></svg></div>`;
+const glass = `<svg viewBox="0 0 16 16"><circle cx="7" cy="7" r="5.5" stroke="#8E8E93" stroke-width="1.8" fill="none"/><path d="M11 11l3.5 3.5" stroke="#8E8E93" stroke-width="1.8" stroke-linecap="round"/></svg>`;
+
+function renderSim() {
+    const v = DATA.variants.find((x) => x.id === variant), t = T[lang];
+    const list = v.shots[lang].map((s) => ({ ...s, where: `${v.label} · ${lang === "en" ? "English" : "Français"}` }));
+    const left = document.getElementById("leftDevice"), right = document.getElementById("rightDevice");
+    left.classList.toggle("short", v.kind === "search");
+    if (v.kind === "invite") {
+        const msg = lang === "en"
+            ? { from: "Sam", text: "I challenged you on FitFight. Loser buys the croissants 🥐 fitfight.app/j/B4K9", eye: "JOIN A FIGHT", h: "Open this fight in FitFight", p: "Code <b style=\"color:#F0EDE1\">B4K9</b>. Open this invite link in FitFight to join, even if the fight is private. Scores stay in the app.", dl: "Download on the App Store" }
+            : { from: "Sam", text: "Je t’ai lancé un défi sur FitFight. Le perdant paie les croissants 🥐 fitfight.app/j/B4K9", eye: "REJOINDRE UN DÉFI", h: "Ouvrez ce défi dans FitFight", p: "Code <b style=\"color:#F0EDE1\">B4K9</b>. Ouvrez ce lien d’invitation dans FitFight pour rejoindre le défi, même s’il est privé. Les scores restent dans l’app.", dl: "Télécharger dans l’App Store" };
+        left.innerHTML = `<div class="web">${statusBar}<div class="url"><svg viewBox="0 0 11 13"><rect x=".5" y="5" width="10" height="7.5" rx="1.6" fill="#fff"/><path d="M2.6 5V3.6a2.9 2.9 0 0 1 5.8 0V5" stroke="#fff" stroke-width="1.3" fill="none"/></svg>fitfight.app</div><div class="body"><div class="mark"><span>FF</span>FitFight</div><div class="eye">${msg.eye}</div><h4>${esc(msg.h)}</h4><p>${msg.p}</p><span class="dl">${esc(msg.dl)}</span></div><div class="msg"><b>${esc(msg.from)}</b>${esc(msg.text)}</div></div>`;
+        document.getElementById("leftCap").innerHTML = lang === "en"
+            ? "<b>A friend’s link, not a search</b>Sam texts a fight link. It opens fitfight.app, which sends Leo to the Invited page."
+            : "<b>Le lien d’un ami, pas une recherche</b>Sam envoie un lien. Il ouvre fitfight.app, qui envoie Leo vers la page Invité.";
+    } else {
+        left.innerHTML = `<div class="as">${statusBar}<div class="sfield"><div class="box">${glass}<span>${esc(v.search[lang])}</span></div><span class="cancel">${t.cancel}</span></div><div class="res"><div class="res-row"><img class="icon" src="${ICON}" alt=""><div class="res-meta"><div class="n">${esc(t.name)}</div><div class="s">${esc(t.sub)}</div></div><div class="get"><span>${t.get}</span><small>${t.iap}</small></div></div><div class="res-shots">${list.slice(0, 3).map((s, i) => `<img data-i="${i}" src="${s.src}" alt="${esc(s.title)}">`).join("")}</div></div>${v.id === "mainA" ? `<div class="res-note"><b>${lang === "en" ? "Only 3 screenshots show in search." : "Seules 3 captures s’affichent dans la recherche."}</b> ${lang === "en" ? "With no headline, people have to guess what the app does." : "Sans titre, il faut deviner ce que fait l’app."}</div>` : ""}</div>`;
+        document.getElementById("leftCap").innerHTML = `<b>${lang === "en" ? "Search" : "Recherche"} “${esc(v.search[lang])}”</b>${lang === "en" ? "The first three screenshots are all most people see." : "Les trois premières captures, c’est tout ce que la plupart voient."}`;
+    }
+    const promo = v.promo[lang];
+    right.innerHTML = `<div class="as">${statusBar}<div class="pnav"><svg width="12" height="20" viewBox="0 0 12 20"><path d="M10 2L2 10l8 8" stroke="#0A84FF" stroke-width="2.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>${v.kind === "invite" ? "Safari" : t.back}</div><div class="phead"><img class="icon" src="${ICON}" alt=""><div style="flex:1;min-width:0"><div class="n">${esc(t.name)}</div><div class="s">${esc(t.sub)}</div><div class="row"><div><span class="getb">${t.get}</span><div class="iap">${t.iap}</div></div><svg class="share" viewBox="0 0 22 22"><path d="M11 2v12M6.5 6.5L11 2l4.5 4.5M5 10H4a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-8a1 1 0 0 0-1-1h-1" stroke="#0A84FF" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></div></div></div><div class="info"><div><div class="k">${t.age[0]}</div><div class="v">${t.age[1]}</div><div class="d">${t.age[2]}</div></div><div><div class="k">${t.cat[0]}</div><div class="v"><svg width="18" height="17" viewBox="0 0 18 17"><path d="M9 16S1.5 11.3 1.5 5.9A4 4 0 0 1 9 3.7a4 4 0 0 1 7.5 2.2C16.5 11.3 9 16 9 16z" fill="#AEAEB2"/></svg></div><div class="d">${t.cat[1]}</div></div><div><div class="k">${t.dev[0]}</div><div class="v"><svg width="18" height="18" viewBox="0 0 18 18"><circle cx="9" cy="6" r="3.4" fill="#AEAEB2"/><path d="M2.5 16c.8-3.4 3.4-5.2 6.5-5.2s5.7 1.8 6.5 5.2" fill="#AEAEB2"/></svg></div><div class="d">${t.dev[1]}</div></div><div><div class="k">${t.lang[0]}</div><div class="v">${t.lang[1]}</div><div class="d">${t.lang[2]}</div></div></div><div class="car">${list.map((s, i) => `<img data-i="${i}" src="${s.src}" alt="${esc(s.title)}" loading="lazy">`).join("")}</div><div class="dev"><svg width="9" height="14" viewBox="0 0 9 14"><rect x=".7" y=".7" width="7.6" height="12.6" rx="1.8" fill="none" stroke="#8E8E93" stroke-width="1.2"/></svg>${t.iphone}</div><div class="promo">${esc(promo)}</div><div class="desc" id="desc">${esc(DATA.description[lang])}</div><button class="more" onclick="document.getElementById('desc').classList.toggle('open')">${t.more}</button></div>`;
+    document.getElementById("rightCap").innerHTML = `<b>${esc(v.label)}</b>${esc(v.sub)}`;
+    bindZoom(left, list);
+    bindZoom(right, list);
+    document.querySelectorAll("#variantSeg button").forEach((b) => b.setAttribute("aria-pressed", b.dataset.v === variant));
+}
+
+function strip(el, items, where) {
+    const list = items.map((s) => ({ ...s, where }));
+    el.className = "strip" + (items.length === 5 ? " five" : "");
+    el.innerHTML = list.map((s, i) => `<figure><img data-i="${i}" src="${s.src}" alt="${esc(s.title)}" loading="lazy"><figcaption>${i + 1}. ${esc(s.title)}</figcaption></figure>`).join("");
+    bindZoom(el, list);
+}
+
+function renderAll() {
+    renderSim();
+    const L = lang === "en" ? "English" : "Français";
+    strip(document.getElementById("abA"), DATA.variants[0].shots[lang], `Main page A · ${L}`);
+    strip(document.getElementById("abB"), DATA.variants[1].shots[lang], `Main page B · ${L}`);
+    document.getElementById("pageCards").innerHTML = DATA.pages.map((p) => {
+        const kw = p.keywords ? [...p.keywords.en.map((w) => `<span class="chip moss">${esc(w)}</span>`), ...p.keywords.fr.map((w) => `<span class="chip">${esc(w)}</span>`)].join("") : `<span class="chip">${lang === "en" ? "No keywords: invite links only" : "Aucun mot-clé : liens d’invitation seulement"}</span>`;
+        return `<article class="card"><div class="pc-head"><div><h3>${esc(p.name)}</h3><p class="who" style="margin:0">${esc(WHO[p.id])}</p></div><button class="btn" data-open="${p.id}">Open in the simulator</button></div><dl class="kv"><dt>Keywords</dt><dd><div class="chips">${kw}</div></dd><dt>Promotional text</dt><dd>${esc(p.promo[lang])}</dd></dl><div data-strip="${p.id}"></div></article>`;
+    }).join("");
+    DATA.pages.forEach((p) => strip(document.querySelector(`[data-strip="${p.id}"]`), p.shots[lang], `${p.name} · ${L}`));
+    document.querySelectorAll("[data-open]").forEach((b) => { b.onclick = () => { variant = b.dataset.open; renderSim(); document.getElementById("simulator").scrollIntoView(); }; });
+    document.querySelectorAll("#langSeg button").forEach((b) => b.setAttribute("aria-pressed", b.dataset.lang === lang));
+}
+
+document.getElementById("variantSeg").innerHTML = DATA.variants.map((v) => `<button data-v="${v.id}" aria-pressed="false">${esc(v.label)}<small>${esc(v.sub)}</small></button>`).join("");
+document.querySelectorAll("#variantSeg button").forEach((b) => { b.onclick = () => { variant = b.dataset.v; renderSim(); }; });
+document.querySelectorAll("#langSeg button").forEach((b) => { b.onclick = () => { lang = b.dataset.lang; renderAll(); }; });
+const chips = (id, words, cls) => { document.getElementById(id).innerHTML = words.map((w) => `<span class="chip ${cls(w)}">${esc(w)}</span>`).join(""); };
+const pageWord = (w) => Object.values(PAGE_WORDS).some((ws) => ws.includes(w)) ? "moss" : "";
+chips("kwEn", KW.en, pageWord);
+chips("kwFr", KW.fr, pageWord);
+chips("kwEnOld", KW.enOld, () => "off");
+chips("kwFrOld", KW.frOld, () => "off");
+renderAll();
+</script>
 </body>
 </html>

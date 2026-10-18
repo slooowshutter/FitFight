@@ -18,4 +18,5 @@ for dir in "$work"/out/*/*; do
         for f in "$dir"/*-$size.jpg; do cp "$f" "$dest/$(basename "$f" -$size.jpg).jpg"; done
     done
 done
+python3 "$here/gallery.py" >/dev/null
 echo "Done. Untranslated French text per screen: $work/fr-missing.txt"

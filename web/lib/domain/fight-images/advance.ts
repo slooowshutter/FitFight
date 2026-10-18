@@ -1,3 +1,4 @@
+import sharp from "sharp";
 import { start as startWorkflow } from "workflow/api";
 import { readBlendWorkflowRun, startBlendWorkflow } from "@/lib/blend/client";
 import { fightImageRunners, judgeFightImage, planFightImage } from "@/lib/domain/fight-images/plan";
@@ -10,7 +11,9 @@ import {
     readBlendBlockedUntil,
     readFightImage,
     readOpenFightImageIds,
+    readUnconvertedFightImages,
     saveFightImageRun,
+    saveFightImageWebp,
     uploadFightReferenceSheet,
 } from "@/lib/supabase/queries/fight-images-supabase-query";
 import type { CompanionLabelRow } from "@/lib/types/ai/custom-character";
@@ -38,6 +41,14 @@ export const fightImageDependencies = {
     upload: uploadFightReferenceSheet,
     render: renderReferenceSheet,
     label: readCompanionLabel,
+    unconverted: readUnconvertedFightImages,
+    saveWebp: saveFightImageWebp,
+    toWebp: async (pngUrl: string) => {
+        const response = await fetch(pngUrl, { signal: AbortSignal.timeout(15_000) });
+        if (!response.ok) throw new Error(`image ${response.status}`);
+        // 1200 px fills a phone at 3x; quality 90 looks the same as the PNG at about a ninth of the size.
+        return sharp(Buffer.from(await response.arrayBuffer())).resize({ width: 1200, withoutEnlargement: true }).webp({ quality: 90 }).toBuffer();
+    },
     start: (workflowId: string, inputs: Record<string, unknown>) => startBlendWorkflow({ workflowId }, inputs),
     read: (workflowId: string, runId: string) => readBlendWorkflowRun({ workflowId, runId }),
     schedule: async (imageId: string): Promise<void> => {
@@ -140,7 +151,16 @@ export async function sweepFightImages(deps = fightImageDependencies) {
             console.error("fitfight_fight_image_sweep_start_failed", result.reason);
         }
     }
-    return { queued, started: open.length - failed, failed };
+    let converted = 0;
+    for (const source of await deps.unconverted()) {
+        try {
+            await deps.saveWebp(source.id, await deps.toWebp(source.image_url));
+            converted++;
+        } catch (error) {
+            console.error("fight image webp failed", source.id, error);
+        }
+    }
+    return { queued, started: open.length - failed, failed, converted };
 }
 
 /**
@@ -196,5 +216,13 @@ async function settleRun(job: FightImageJobRow, now: number, deps: typeof fightI
         }
     }
     await deps.finish(job.id, { runId: job.run_id, imageUrl, check, problems, pass, nextRunId });
+    if (pass && imageUrl) {
+        try {
+            await deps.saveWebp(job.id, await deps.toWebp(imageUrl));
+        } catch (error) {
+            // The PNG stays the served image; the hourly sweep converts it later.
+            console.error("fight image webp failed", job.id, error);
+        }
+    }
     return nextRunId ? new Date(now + READ_INTERVAL_MS) : null;
 }

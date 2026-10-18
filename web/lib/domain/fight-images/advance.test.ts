@@ -87,6 +87,9 @@ function harness(job: FightImageJobRow | null, overrides: Partial<typeof fightIm
         upload: async () => "https://example.supabase.co/storage/v1/object/sign/fight-group-references/sheet-1.png?token=t",
         render: async () => Buffer.from("png"),
         label: async () => ({}),
+        unconverted: async () => [],
+        saveWebp: async () => {},
+        toWebp: async () => Buffer.from("webp"),
         start: async (workflowId, inputs) => {
             starts.push({ workflowId, inputs });
             return { data: { workflowId, runId: `run-new-${starts.length}` }, rateLimit: {} };
@@ -170,12 +173,18 @@ test("a start that throws fails the image, queues the fight again and hands the 
     assert.deepEqual(enqueued, []);
 });
 
-test("a passing check makes the image ready and checks its fight for a change made while it drew", async () => {
-    const { deps, finished, enqueued } = harness(running(1));
+test("a passing check makes the image ready, serves it as WebP and checks its fight for a change made while it drew", async () => {
+    const converted: string[] = [];
+    const { deps, finished, enqueued } = harness(running(1), { saveWebp: async (id) => void converted.push(id) });
     assert.deepEqual(await advanceFightImage(jobId, deps), { next: null });
     assert.equal(finished[0].pass, true);
     assert.equal(finished[0].imageUrl, image);
+    assert.deepEqual(converted, [jobId]);
     assert.deepEqual(enqueued, [{ fightIds: [fightId] }]);
+
+    const unconvertible = harness(running(1), { toWebp: async () => Promise.reject(new Error("image 404")) });
+    assert.deepEqual(await advanceFightImage(jobId, unconvertible.deps), { next: null }, "the PNG stays served");
+    assert.equal(unconvertible.finished[0].pass, true);
 });
 
 test("a runner facing left retries with the same inputs until the third attempt fails", async () => {
@@ -270,8 +279,24 @@ test("the sweep queues every fight and starts a workflow for every open image, e
             scheduled.push(id);
         },
     });
-    assert.deepEqual(await sweepFightImages(deps), { queued: 1, started: 44, failed: 1 });
+    assert.deepEqual(await sweepFightImages(deps), { queued: 1, started: 44, failed: 1, converted: 0 });
     assert.deepEqual(enqueued, ["all"]);
     assert.equal(scheduled.length, 44);
     assert.equal(new Set(scheduled).size, 44, "each open image is started once");
+});
+
+test("the sweep gives older ready images a WebP copy, and one that cannot convert does not stop the others", async () => {
+    const broken = { id: "66666666-6666-4666-8666-666666666666", image_url: "https://supabase.tryblend.ai/gone.png" };
+    const saved: string[] = [];
+    const { deps } = harness(null, {
+        unconverted: async () => [broken, { id: jobId, image_url: image }],
+        toWebp: async (url) => {
+            if (url === broken.image_url) throw new Error("image 404");
+            return Buffer.from("webp");
+        },
+        saveWebp: async (id) => void saved.push(id),
+    });
+    const summary = await sweepFightImages(deps);
+    assert.equal(summary.converted, 1);
+    assert.deepEqual(saved, [jobId]);
 });

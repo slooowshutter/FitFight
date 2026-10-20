@@ -2,6 +2,14 @@ import type {
     fightMemberStateValues,
     fightStateValues,
 } from "@/lib/types/fights/membership-decision";
+import type {
+    FightEffortDistance,
+    FightManualActivities,
+    FightMemberScoreState,
+    FightMetricAggregation,
+    FightMetricSource,
+    FightSportGroup,
+} from "@/lib/types/fights/fight-metric";
 
 export type FightState = (typeof fightStateValues)[number];
 
@@ -38,6 +46,12 @@ export type FightRow = {
     series_id: string | null;
     host_id: string | null;
     friends: boolean;
+    metric_source: FightMetricSource;
+    metric_aggregation: FightMetricAggregation;
+    sport_group: FightSportGroup | null;
+    sport_types: string[] | null;
+    effort_distance: FightEffortDistance | null;
+    manual_activities: FightManualActivities;
 };
 
 export type FightMemberRow = {
@@ -60,6 +74,8 @@ export type FightMemberRow = {
     final_steps_complete: boolean;
     final_value: number | string | null;
     finalized_at: string | null;
+    score_state: FightMemberScoreState | null;
+    garmin_sourced: boolean;
 };
 
 export type DataSourceRow = {

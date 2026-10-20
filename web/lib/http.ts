@@ -5,6 +5,11 @@ import { ERROR_CODES, type ErrorCode } from "@/lib/types/http/error";
 import { recordApiFailure } from "@/lib/observability/server-error-log";
 import type { AiErrorContext } from "@/lib/types/ai/error";
 import {
+    CLIENT_FEATURES_HEADER,
+    clientFeatureSchema,
+    type ClientFeature,
+} from "@/lib/types/fights/fight-metric";
+import {
     requestTraceIdSchema,
     type RequestOperation,
     type RequestTiming,
@@ -62,7 +67,7 @@ export function corsHeaders(request: Request): Headers {
     );
     headers.set(
         "Access-Control-Allow-Headers",
-        "Authorization, Content-Type, Idempotency-Key, X-FitFight-Trace-ID, X-FitFight-Version, X-FitFight-Build",
+        `Authorization, Content-Type, Idempotency-Key, X-FitFight-Trace-ID, X-FitFight-Version, X-FitFight-Build, ${CLIENT_FEATURES_HEADER}`,
     );
     headers.set(
         "Access-Control-Expose-Headers",
@@ -84,6 +89,21 @@ export function applyCors(request: Request, response: Response): NextResponse {
         next.headers.set(key, value);
     });
     return next;
+}
+
+/**
+ * What the caller declared it can render, from X-FitFight-Client-Features: comma-separated names,
+ * unknown names ignored. Installed builds send none, so every response without it stays as before.
+ */
+export function clientFeatures(request: Request): ReadonlySet<ClientFeature> {
+    const features = new Set<ClientFeature>();
+    for (const name of (request.headers.get(CLIENT_FEATURES_HEADER) ?? "").split(",")) {
+        const parsed = clientFeatureSchema.safeParse(name.trim().toLowerCase());
+        if (parsed.success) {
+            features.add(parsed.data);
+        }
+    }
+    return features;
 }
 
 export function json(body: unknown, status = 200): NextResponse {

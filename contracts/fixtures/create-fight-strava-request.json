@@ -1,0 +1,23 @@
+{
+    "name": "October Ride",
+    "startsAt": "2026-10-19T22:00:00Z",
+    "endsAt": "2026-10-26T23:00:00Z",
+    "timeZone": "Europe/Paris",
+    "outcomeRule": "highest_total",
+    "goalPolicy": "shared",
+    "stakeKind": "action",
+    "actionText": "Buys the croissants",
+    "inviteHandles": [
+        "leo",
+        "nina",
+        "sam"
+    ],
+    "start": "now",
+    "visibility": "invite_only",
+    "recurring": false,
+    "metric": "distance",
+    "source": "strava",
+    "aggregation": "total",
+    "sportGroup": "rides",
+    "shareConsentVersion": 1
+}

@@ -1,0 +1,201 @@
+{
+    "fights": [
+        {
+            "id": "f0000000-0000-4000-8000-0000000000a1",
+            "owner_id": "c0000000-0000-4000-8000-000000000001",
+            "name": "October Ride",
+            "state": "live",
+            "starts_at": "2026-10-19T22:00:00Z",
+            "ends_at": "2026-10-26T23:00:00Z",
+            "time_zone": "Europe/Paris",
+            "grace_ends_at": "2026-10-27T23:00:00Z",
+            "action_text": "Buys the croissants",
+            "series_id": "f1000000-0000-4000-8000-0000000000a1",
+            "friends": false,
+            "group_image_url": null,
+            "metric": {
+                "key": "distance",
+                "source": "strava",
+                "aggregation": "total",
+                "unit": "meters",
+                "sport_group": "rides",
+                "sport_types": [
+                    "Ride",
+                    "GravelRide",
+                    "MountainBikeRide",
+                    "VirtualRide",
+                    "Velomobile",
+                    "Handcycle"
+                ],
+                "effort_distance": null,
+                "lower_wins": false,
+                "sharing": "on",
+                "garmin_data": true
+            }
+        }
+    ],
+    "members": [
+        {
+            "fight_id": "f0000000-0000-4000-8000-0000000000a1",
+            "user_id": "c0000000-0000-4000-8000-000000000001",
+            "state": "accepted",
+            "current_value": 180100,
+            "rank": 2,
+            "final_value": null,
+            "last_synced_at": "2026-10-23T09:12:00Z",
+            "final_steps_complete": false,
+            "step_checkpoints": null,
+            "value_state": "shown",
+            "metric_checkpoints": [
+                {
+                    "day": "2026-10-20",
+                    "cutoff_at": "2026-10-20T22:00:00Z",
+                    "value": 42000
+                },
+                {
+                    "day": "2026-10-21",
+                    "cutoff_at": "2026-10-21T22:00:00Z",
+                    "value": 98500
+                },
+                {
+                    "day": "2026-10-22",
+                    "cutoff_at": "2026-10-22T22:00:00Z",
+                    "value": 140200
+                },
+                {
+                    "day": "2026-10-23",
+                    "cutoff_at": "2026-10-23T09:12:00Z",
+                    "value": 180100
+                }
+            ]
+        },
+        {
+            "fight_id": "f0000000-0000-4000-8000-0000000000a1",
+            "user_id": "c0000000-0000-4000-8000-000000000002",
+            "state": "accepted",
+            "current_value": 212400,
+            "rank": 1,
+            "final_value": null,
+            "last_synced_at": "2026-10-23T09:12:00Z",
+            "final_steps_complete": false,
+            "step_checkpoints": null,
+            "value_state": "shown",
+            "metric_checkpoints": [
+                {
+                    "day": "2026-10-20",
+                    "cutoff_at": "2026-10-20T22:00:00Z",
+                    "value": 61000
+                },
+                {
+                    "day": "2026-10-21",
+                    "cutoff_at": "2026-10-21T22:00:00Z",
+                    "value": 61000
+                },
+                {
+                    "day": "2026-10-22",
+                    "cutoff_at": "2026-10-22T22:00:00Z",
+                    "value": 122400
+                },
+                {
+                    "day": "2026-10-23",
+                    "cutoff_at": "2026-10-23T09:12:00Z",
+                    "value": 212400
+                }
+            ]
+        },
+        {
+            "fight_id": "f0000000-0000-4000-8000-0000000000a1",
+            "user_id": "c0000000-0000-4000-8000-000000000003",
+            "state": "accepted",
+            "current_value": 96300,
+            "rank": 3,
+            "final_value": null,
+            "last_synced_at": "2026-10-23T09:12:00Z",
+            "final_steps_complete": false,
+            "step_checkpoints": null,
+            "value_state": "shown",
+            "metric_checkpoints": [
+                {
+                    "day": "2026-10-20",
+                    "cutoff_at": "2026-10-20T22:00:00Z",
+                    "value": 0
+                },
+                {
+                    "day": "2026-10-21",
+                    "cutoff_at": "2026-10-21T22:00:00Z",
+                    "value": 35100
+                },
+                {
+                    "day": "2026-10-22",
+                    "cutoff_at": "2026-10-22T22:00:00Z",
+                    "value": 35100
+                },
+                {
+                    "day": "2026-10-23",
+                    "cutoff_at": "2026-10-23T09:12:00Z",
+                    "value": 96300
+                }
+            ]
+        },
+        {
+            "fight_id": "f0000000-0000-4000-8000-0000000000a1",
+            "user_id": "c0000000-0000-4000-8000-000000000004",
+            "state": "accepted",
+            "current_value": null,
+            "rank": null,
+            "final_value": null,
+            "last_synced_at": null,
+            "final_steps_complete": false,
+            "step_checkpoints": null,
+            "value_state": "not_sharing",
+            "metric_checkpoints": null
+        }
+    ],
+    "profiles": [
+        {
+            "user_id": "c0000000-0000-4000-8000-000000000001",
+            "handle": "alex",
+            "display_name": "Alex",
+            "avatar": null,
+            "companion_id": "limited-tiger"
+        },
+        {
+            "user_id": "c0000000-0000-4000-8000-000000000002",
+            "handle": "leo",
+            "display_name": "Leo",
+            "avatar": null,
+            "companion_id": "limited-silverback"
+        },
+        {
+            "user_id": "c0000000-0000-4000-8000-000000000003",
+            "handle": "nina",
+            "display_name": "Nina",
+            "avatar": null,
+            "companion_id": "limited-capybara"
+        },
+        {
+            "user_id": "c0000000-0000-4000-8000-000000000004",
+            "handle": "sam",
+            "display_name": "Sam",
+            "avatar": null,
+            "companion_id": "limited-hedgehog"
+        }
+    ],
+    "series": [
+        {
+            "id": "f1000000-0000-4000-8000-0000000000a1",
+            "join_code": null,
+            "visibility": "invite_only",
+            "recurring": false,
+            "suggested": false,
+            "friend_round_length": null
+        }
+    ],
+    "step_days": [],
+    "hosted": null,
+    "friends": {
+        "rounds": 0,
+        "leading": 0,
+        "requests": 0
+    }
+}

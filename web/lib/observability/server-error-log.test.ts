@@ -224,3 +224,76 @@ test("apiRoute does not persist 4xx failures", async () => {
         setServerErrorLogWriter(null);
     }
 });
+
+test("Strava routes keep codes, names and ids, never row values or the webhook secret", () => {
+    const secret = "w".repeat(43);
+    const constraint = Object.assign(
+        new Error('duplicate key value violates unique constraint "strava_records_unique"'),
+        {
+            name: "PostgresError",
+            code: "23505",
+            schema_name: "private",
+            table_name: "strava_records",
+            constraint_name: "strava_records_unique",
+            detail: 'Failing row contains ({"name": "Morning Ride", "distance": 42195.0}).',
+            where: 'JSON data, line 1: {"name": "Morning Ride"',
+            hint: "Morning Ride",
+        },
+    );
+    const sync = serverErrorLogEntry(
+        new Error("Strava sync failed", { cause: constraint }),
+        {
+            request: new Request("https://fitfight.app/api/internal/whoop/sync"),
+            params: {},
+            status: 500,
+        },
+    );
+    const finish = serverErrorLogEntry(constraint, {
+        request: new Request("https://fitfight.app/api/v1/strava/finish", { method: "POST" }),
+        params: {},
+        status: 500,
+    });
+    const webhook = serverErrorLogEntry(
+        new SyntaxError('Unexpected token, "{"name": "Morning Ride"..." is not valid JSON'),
+        {
+            request: new Request(`https://fitfight.app/api/strava/webhook/${secret}`, { method: "POST" }),
+            params: { secret },
+            status: 500,
+        },
+    );
+    assert.ok(sync && finish && webhook);
+    assert.equal(finish.failure, "PostgresError 23505 strava_records_unique strava_records");
+    assert.deepEqual(finish.trace.postgres, {
+        code: "23505",
+        schema_name: "private",
+        table_name: "strava_records",
+        constraint_name: "strava_records_unique",
+    });
+    assert.equal(sync.failure, "Error");
+    assert.deepEqual((sync.trace.cause as { postgres: unknown }).postgres, finish.trace.postgres);
+    assert.equal(webhook.failure, "SyntaxError");
+    assert.equal(webhook.path, "/api/strava/webhook/:secret");
+    assert.deepEqual(webhook.route_params, { secret: "[redacted]" });
+    for (const row of [sync, finish, webhook]) {
+        const stored = JSON.stringify(row);
+        assert.ok(!stored.includes("Morning Ride"), `${row.path} stores a Strava value`);
+        assert.ok(!stored.includes(secret), `${row.path} stores the webhook secret`);
+    }
+});
+
+test("Strava sharing errors keep FitFight's own message and the Fight id", () => {
+    const fightId = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
+    const row = serverErrorLogEntry(
+        new ApiError(502, "internal", "Strava did not answer.", { upstream: { status: 503, body: "Morning Ride" } }),
+        {
+            request: new Request(`https://fitfight.app/api/v1/fights/${fightId}/sharing`, { method: "POST" }),
+            params: { fightID: fightId },
+            status: 502,
+        },
+    );
+    assert.ok(row);
+    assert.equal(row.failure, "Strava did not answer. (upstream 503)");
+    assert.equal(row.trace.upstream_status, 503);
+    assert.deepEqual(row.route_params, { fightID: fightId });
+    assert.ok(!JSON.stringify(row).includes("Morning Ride"));
+});

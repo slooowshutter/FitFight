@@ -21,6 +21,9 @@ const SECRET_ENV_KEYS = [
     "SUPABASE_DB_URL",
     "SUPABASE_SECRET_KEY",
     "SUPABASE_SERVICE_ROLE_KEY",
+    "STRAVA_CLIENT_SECRET",
+    "STRAVA_TOKEN_ENCRYPTION_KEY",
+    "STRAVA_WEBHOOK_SECRET",
     "WHOOP_CLIENT_SECRET",
     "WHOOP_TOKEN_ENCRYPTION_KEY",
 ] as const;
@@ -31,6 +34,14 @@ const BEARER_OR_BASIC = /\b(?:Bearer|Basic)\s+\S+/gi;
 const PEM_BLOCK =
     /-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----/g;
 const SB_SECRET = /\bsb_secret_[A-Za-z0-9]+/g;
+/**
+ * Routes that read or write Strava data, including the hourly provider sync that runs the Strava sync.
+ * Their rows keep error names, codes, statuses, ids and stack frames only: Postgres detail, where, hint
+ * and message can quote row values, and an error message can quote a Strava response.
+ */
+const STRAVA_PATHS =
+    /^\/api\/(?:v1\/strava|strava|internal\/whoop\/sync)(?:\/|$)|^\/api\/v1\/fights\/[^/]+\/sharing\/?$/;
+const POSTGRES_VALUE_FIELDS = ["detail", "where", "hint", "message"];
 
 type ServerErrorLogWriter = (row: ServerErrorLogInsert) => Promise<void>;
 
@@ -99,19 +110,30 @@ export function serverErrorLogEntry(
         api?.detail && typeof api.detail === "object"
             ? (api.detail as { upstream?: { status?: unknown } }).upstream
             : undefined;
-    const failure = (
-        postgres?.message ??
-        (api && typeof upstream?.status === "number"
-            ? `${api.message} (upstream ${upstream.status})`
-            : null) ??
-        (error instanceof Error ? error.message : String(error))
-    ).slice(0, 8000);
     let path = "/";
     try {
         path = new URL(input.request.url).pathname || "/";
     } catch {
         path = "/";
     }
+    const stravaPath = STRAVA_PATHS.test(path);
+    const failure = (
+        (stravaPath && !api
+            ? [
+                  error instanceof Error ? error.name : typeof error,
+                  postgres?.code,
+                  postgres?.constraint_name,
+                  postgres?.table_name ?? postgres?.table,
+              ]
+                  .filter(Boolean)
+                  .join(" ")
+            : null) ??
+        postgres?.message ??
+        (api && typeof upstream?.status === "number"
+            ? `${api.message} (upstream ${upstream.status})`
+            : null) ??
+        (error instanceof Error ? error.message : String(error))
+    ).slice(0, 8000);
     const method = (input.request.method || "GET").slice(0, 16);
     let actionPath = path;
     for (const [name, value] of Object.entries(input.params)
@@ -125,29 +147,63 @@ export function serverErrorLogEntry(
         input.request.headers.get("x-fitfight-trace-id"),
     );
     const cause = error instanceof Error ? error.cause : undefined;
-    const trace = redactSecrets({
-        name: error instanceof Error ? error.name : typeof error,
-        message: error instanceof Error ? error.message : String(error),
-        stack: error instanceof Error ? error.stack : undefined,
-        cause:
-            cause instanceof Error
-                ? {
-                      name: cause.name,
-                      message: cause.message,
-                      stack: cause.stack,
-                      postgres: postgresFields(cause),
-                  }
-                : cause,
-        postgres,
-        detail: api?.detail,
-        client_context: api?.clientContext,
-    });
+    const withoutValues = (fields: Record<string, string> | undefined) =>
+        fields &&
+        Object.fromEntries(
+            Object.entries(fields).filter(([key]) => !POSTGRES_VALUE_FIELDS.includes(key)),
+        );
+    // The first stack line repeats the message; the frames after it are code locations only.
+    const frames = (value: Error) => value.stack?.split("\n").slice(1).join("\n");
+    const trace = redactSecrets(
+        stravaPath
+            ? {
+                  name: error instanceof Error ? error.name : typeof error,
+                  message: api?.message,
+                  stack: error instanceof Error ? frames(error) : undefined,
+                  cause:
+                      cause instanceof Error
+                          ? {
+                                name: cause.name,
+                                stack: frames(cause),
+                                postgres: withoutValues(postgresFields(cause)),
+                            }
+                          : undefined,
+                  postgres: withoutValues(postgres),
+                  upstream_status:
+                      typeof upstream?.status === "number" ? upstream.status : undefined,
+              }
+            : {
+                  name: error instanceof Error ? error.name : typeof error,
+                  message: error instanceof Error ? error.message : String(error),
+                  stack: error instanceof Error ? error.stack : undefined,
+                  cause:
+                      cause instanceof Error
+                          ? {
+                                name: cause.name,
+                                message: cause.message,
+                                stack: cause.stack,
+                                postgres: postgresFields(cause),
+                            }
+                          : cause,
+                  postgres,
+                  detail: api?.detail,
+                  client_context: api?.clientContext,
+              },
+    );
     return serverErrorLogInsertSchema.parse({
         user_id: userIdFromAuthorization(input.request),
         method,
-        path,
+        // NOTE: the Strava webhook path carries STRAVA_WEBHOOK_SECRET, so Strava rows keep the route shape.
+        path: stravaPath ? actionPath : path,
         action: `${method} ${actionPath}`.slice(0, 512),
-        route_params: input.params,
+        route_params: stravaPath
+            ? Object.fromEntries(
+                  Object.entries(input.params).map(([name, value]) => [
+                      name,
+                      name === "secret" ? "[redacted]" : value,
+                  ]),
+              )
+            : input.params,
         status: input.status,
         error_code: api?.code ?? "internal",
         failure: failure.length > 0 ? failure : "Internal error",

@@ -1,0 +1,27 @@
+{
+    "available": true,
+    "tester": true,
+    "connected": true,
+    "athlete": {
+        "id": 12345678,
+        "name": "Alex M.",
+        "profile_url": "https://www.strava.com/athletes/12345678"
+    },
+    "scopes": [
+        "read",
+        "read_all",
+        "profile:read_all",
+        "activity:read_all"
+    ],
+    "activities_allowed": true,
+    "spots_full": false,
+    "last_synced_at": "2026-10-23T09:12:00Z",
+    "history": {
+        "state": "importing",
+        "pages_read": 2
+    },
+    "sharing": "on",
+    "hidden_stat_metrics": false,
+    "disconnected_at": null,
+    "disconnect_reason": null
+}

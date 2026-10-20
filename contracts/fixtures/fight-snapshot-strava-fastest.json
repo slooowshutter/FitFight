@@ -1,0 +1,137 @@
+{
+    "fights": [
+        {
+            "id": "f0000000-0000-4000-8000-0000000000a2",
+            "owner_id": "c0000000-0000-4000-8000-000000000002",
+            "name": "Fastest 5k",
+            "state": "final",
+            "starts_at": "2026-10-12T22:00:00Z",
+            "ends_at": "2026-10-19T22:00:00Z",
+            "time_zone": "Europe/Paris",
+            "grace_ends_at": "2026-10-20T22:00:00Z",
+            "action_text": null,
+            "series_id": "f1000000-0000-4000-8000-0000000000a2",
+            "friends": false,
+            "group_image_url": null,
+            "metric": {
+                "key": "best_effort",
+                "source": "strava",
+                "aggregation": "fastest",
+                "unit": "seconds",
+                "sport_group": "runs",
+                "sport_types": [
+                    "Run",
+                    "TrailRun",
+                    "VirtualRun"
+                ],
+                "effort_distance": "5k",
+                "lower_wins": true,
+                "sharing": "on",
+                "garmin_data": false
+            }
+        }
+    ],
+    "members": [
+        {
+            "fight_id": "f0000000-0000-4000-8000-0000000000a2",
+            "user_id": "c0000000-0000-4000-8000-000000000001",
+            "state": "accepted",
+            "current_value": 1499,
+            "rank": 2,
+            "final_value": 1499,
+            "last_synced_at": "2026-10-20T07:40:00Z",
+            "final_steps_complete": false,
+            "step_checkpoints": null,
+            "value_state": "shown",
+            "metric_checkpoints": [
+                {
+                    "day": "2026-10-13",
+                    "cutoff_at": "2026-10-13T22:00:00Z",
+                    "value": 1560
+                },
+                {
+                    "day": "2026-10-15",
+                    "cutoff_at": "2026-10-15T22:00:00Z",
+                    "value": 1499
+                }
+            ]
+        },
+        {
+            "fight_id": "f0000000-0000-4000-8000-0000000000a2",
+            "user_id": "c0000000-0000-4000-8000-000000000002",
+            "state": "accepted",
+            "current_value": 1388,
+            "rank": 1,
+            "final_value": 1388,
+            "last_synced_at": "2026-10-20T08:05:00Z",
+            "final_steps_complete": false,
+            "step_checkpoints": null,
+            "value_state": "shown",
+            "metric_checkpoints": [
+                {
+                    "day": "2026-10-13",
+                    "cutoff_at": "2026-10-13T22:00:00Z",
+                    "value": 1388
+                },
+                {
+                    "day": "2026-10-15",
+                    "cutoff_at": "2026-10-15T22:00:00Z",
+                    "value": 1388
+                }
+            ]
+        },
+        {
+            "fight_id": "f0000000-0000-4000-8000-0000000000a2",
+            "user_id": "c0000000-0000-4000-8000-000000000003",
+            "state": "accepted",
+            "current_value": null,
+            "rank": null,
+            "final_value": null,
+            "last_synced_at": "2026-10-20T06:55:00Z",
+            "final_steps_complete": false,
+            "step_checkpoints": null,
+            "value_state": "shown",
+            "metric_checkpoints": null
+        }
+    ],
+    "profiles": [
+        {
+            "user_id": "c0000000-0000-4000-8000-000000000001",
+            "handle": "alex",
+            "display_name": "Alex",
+            "avatar": null,
+            "companion_id": "limited-tiger"
+        },
+        {
+            "user_id": "c0000000-0000-4000-8000-000000000002",
+            "handle": "leo",
+            "display_name": "Leo",
+            "avatar": null,
+            "companion_id": "limited-silverback"
+        },
+        {
+            "user_id": "c0000000-0000-4000-8000-000000000003",
+            "handle": "nina",
+            "display_name": "Nina",
+            "avatar": null,
+            "companion_id": "limited-capybara"
+        }
+    ],
+    "series": [
+        {
+            "id": "f1000000-0000-4000-8000-0000000000a2",
+            "join_code": null,
+            "visibility": "invite_only",
+            "recurring": false,
+            "suggested": false,
+            "friend_round_length": null
+        }
+    ],
+    "step_days": [],
+    "hosted": null,
+    "friends": {
+        "rounds": 0,
+        "leading": 0,
+        "requests": 0
+    }
+}

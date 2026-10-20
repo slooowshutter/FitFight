@@ -1695,10 +1695,15 @@ paths:
             description: >
                 Private Realtime fights_changed events prompt this read. Uses the same
                 snapshot contract and access rules as /fights/refresh. Response is never cached.
+                Without X-FitFight-Client-Features fight-metrics the response holds Steps Fights only and is
+                byte-identical to responses before 21 Oct 2026. With it, Fights that count Strava or Apple
+                Health distance are included, with fights[].metric, members[].value_state and
+                members[].metric_checkpoints (added 21 Oct 2026). /fights/refresh follows the same rule.
             security: [{ bearerAuth: [] }]
             parameters:
                 - { $ref: "#/components/parameters/AppVersion" }
                 - { $ref: "#/components/parameters/AppBuild" }
+                - { $ref: "#/components/parameters/ClientFeatures" }
             requestBody:
                 required: true
                 content:
@@ -1989,6 +1994,130 @@ paths:
                                     connected: { type: boolean }
                                     last_synced_at: { type: [string, "null"], format: date-time }
                                     history_synced_at: { type: [string, "null"], format: date-time }
+    /strava/connect:
+        post:
+            operationId: connectStrava
+            summary: Start Strava OAuth for the authenticated User. Empty body. Added 21 Oct 2026.
+            description: >
+                Open the returned Strava sign-in URL (oauth/mobile/authorize) in a browser session. Strava
+                redirects to /api/strava/callback, which redirects to fitfight://strava?code=...&state=...&scope=...
+                (or fitfight://strava?status=denied). The app then posts them to /strava/finish.
+            security: [{ bearerAuth: [] }]
+            parameters:
+                - { $ref: "#/components/parameters/AppVersion" }
+                - { $ref: "#/components/parameters/AppBuild" }
+            responses:
+                "200":
+                    description: Strava authorization URL
+                    content:
+                        application/json:
+                            schema:
+                                type: object
+                                required: [url]
+                                properties:
+                                    url: { type: string, format: uri }
+                "403":
+                    description: code strava_unavailable. Connecting is off on this server, the Strava app is not set up yet, or the caller is not in the Strava test.
+                    content:
+                        application/json:
+                            schema: { $ref: "#/components/schemas/ApiError" }
+                "409":
+                    description: code strava_full. Every Strava test spot is taken.
+                    content:
+                        application/json:
+                            schema: { $ref: "#/components/schemas/ApiError" }
+    /strava/finish:
+        post:
+            operationId: finishStrava
+            summary: Save the Strava connection for the authenticated User. Added 21 Oct 2026.
+            description: >
+                Exchanges the code from the Strava redirect. The state must be one this User started with
+                /strava/connect in the last ten minutes, and works once. The history import starts after the response.
+            security: [{ bearerAuth: [] }]
+            parameters:
+                - { $ref: "#/components/parameters/AppVersion" }
+                - { $ref: "#/components/parameters/AppBuild" }
+            requestBody:
+                required: true
+                content:
+                    application/json:
+                        schema:
+                            type: object
+                            additionalProperties: false
+                            required: [code, state]
+                            properties:
+                                code: { type: string, minLength: 1, maxLength: 200 }
+                                state: { type: string, minLength: 43, maxLength: 43 }
+                                scope:
+                                    type: string
+                                    maxLength: 300
+                                    description: The callback's comma-separated granted scopes.
+            responses:
+                "200":
+                    description: Connected
+                    content:
+                        application/json:
+                            schema: { $ref: "#/components/schemas/StravaConnection" }
+                "400": { description: code validation }
+                "409":
+                    description: code conflict (the sign-in expired or belongs to another account, or Strava refused the code) or strava_full.
+                    content:
+                        application/json:
+                            schema: { $ref: "#/components/schemas/ApiError" }
+    /strava/connection:
+        get:
+            operationId: getStravaConnection
+            summary: Read the authenticated User's Strava connection. Added 21 Oct 2026.
+            security: [{ bearerAuth: [] }]
+            parameters:
+                - { $ref: "#/components/parameters/AppVersion" }
+                - { $ref: "#/components/parameters/AppBuild" }
+            responses:
+                "200":
+                    description: Connection state
+                    content:
+                        application/json:
+                            schema: { $ref: "#/components/schemas/StravaConnection" }
+    /strava/disconnect:
+        post:
+            operationId: disconnectStrava
+            summary: Stop FitFight reading Strava for the authenticated User. Empty body. Added 21 Oct 2026.
+            description: >
+                Revokes FitFight's access at Strava and forgets the tokens. What FitFight already copied stays
+                in the account until the account is deleted. In live and awaiting Strava Fights the member's
+                value stops counting (score_state disconnected); finished Fights stay as they are.
+            security: [{ bearerAuth: [] }]
+            parameters:
+                - { $ref: "#/components/parameters/AppVersion" }
+                - { $ref: "#/components/parameters/AppBuild" }
+            responses:
+                "200":
+                    description: Disconnected
+                    content:
+                        application/json:
+                            schema: { $ref: "#/components/schemas/StravaConnection" }
+    /strava/activities:
+        get:
+            operationId: listStravaActivities
+            summary: The caller's own Strava activities, never anyone else's. Added 21 Oct 2026.
+            description: >
+                With fight_id, the activities around that Fight with whether each counts and why not, and the
+                caller's total. Without it, the last 30 days, with counted, reason, unit and total null.
+            security: [{ bearerAuth: [] }]
+            parameters:
+                - { $ref: "#/components/parameters/AppVersion" }
+                - { $ref: "#/components/parameters/AppBuild" }
+                - in: query
+                  name: fight_id
+                  required: false
+                  schema: { type: string, format: uuid }
+            responses:
+                "200":
+                    description: The caller's activities
+                    content:
+                        application/json:
+                            schema: { $ref: "#/components/schemas/StravaActivities" }
+                "404": { description: The caller is not a member of this Strava Fight. }
     /provider-uploads:
         post:
             operationId: createProviderUpload
@@ -2362,6 +2491,73 @@ paths:
                 "400": { description: Invalid signature, payload or deployment environment. }
                 "404": { description: Unknown environment. }
                 "503": { description: Verification temporarily unavailable. }
+    /api/strava/callback:
+        servers: [{ url: / }]
+        get:
+            operationId: stravaCallback
+            summary: Strava's OAuth redirect. Forwards code, state and scope to fitfight://strava. Added 21 Oct 2026.
+            description: On error=access_denied it forwards to fitfight://strava?status=denied.
+            parameters:
+                - { in: query, name: code, required: false, schema: { type: string } }
+                - { in: query, name: state, required: false, schema: { type: string } }
+                - { in: query, name: scope, required: false, schema: { type: string } }
+                - { in: query, name: error, required: false, schema: { type: string } }
+            responses:
+                "302": { description: Redirect to fitfight://strava }
+    /api/strava/webhook/{secret}:
+        servers: [{ url: / }]
+        parameters:
+            - name: secret
+              in: path
+              required: true
+              description: STRAVA_WEBHOOK_SECRET. Any other value answers 404.
+              schema: { type: string }
+        get:
+            operationId: verifyStravaWebhook
+            summary: Strava's push subscription handshake. Added 21 Oct 2026.
+            parameters:
+                - { in: query, name: hub.mode, required: true, schema: { type: string, const: subscribe } }
+                - { in: query, name: hub.challenge, required: true, schema: { type: string } }
+                - { in: query, name: hub.verify_token, required: true, schema: { type: string } }
+            responses:
+                "200":
+                    description: The challenge, echoed within 2 seconds.
+                    content:
+                        application/json:
+                            schema:
+                                type: object
+                                required: [hub.challenge]
+                                properties:
+                                    hub.challenge: { type: string }
+                "403": { description: Wrong verify token. }
+                "404": { description: Wrong path secret. }
+        post:
+            operationId: receiveStravaWebhook
+            summary: One Strava push event. Answers 200 at once and processes after the response. Added 21 Oct 2026.
+            description: >
+                Events for another subscription or an athlete who is not connected are dropped with 200 and
+                nothing stored. Repeats of the same event are stored once.
+            requestBody:
+                required: true
+                content:
+                    application/json:
+                        schema:
+                            type: object
+                            required: [object_type, object_id, aspect_type, owner_id, subscription_id, event_time]
+                            properties:
+                                object_type: { type: string, enum: [activity, athlete] }
+                                object_id: { type: integer }
+                                aspect_type: { type: string, enum: [create, update, delete] }
+                                updates:
+                                    type: object
+                                    additionalProperties: true
+                                    description: 'String values, for example {"authorized": "false"} or {"private": "true"}.'
+                                owner_id: { type: integer }
+                                subscription_id: { type: integer }
+                                event_time: { type: integer }
+            responses:
+                "200": { description: Received }
+                "404": { description: Wrong path secret. }
     /me:
         get:
             operationId: readProfile
@@ -2527,6 +2723,10 @@ paths:
                             type: object
                             properties:
                                 personalTarget: { type: number }
+                                shareConsentVersion:
+                                    type: integer
+                                    minimum: 1
+                                    description: Strava Fights only, added 21 Oct 2026. Same rules and errors as /fights/{fightID}/accept.
             responses:
                 "200":
                     description: Accepted
@@ -2542,10 +2742,16 @@ paths:
             parameters:
                 - { $ref: "#/components/parameters/AppVersion" }
                 - { $ref: "#/components/parameters/AppBuild" }
+                - { $ref: "#/components/parameters/ClientFeatures" }
                 - in: path
                   name: fightID
                   required: true
                   schema: { type: string, format: uuid }
+            requestBody:
+                required: false
+                content:
+                    application/json:
+                        schema: { $ref: "#/components/schemas/ShareConsent" }
             responses:
                 "200":
                     description: Accepted
@@ -2553,6 +2759,50 @@ paths:
                         application/json:
                             schema:
                                 { $ref: "#/components/schemas/FightSummary" }
+                "403": { description: "Strava Fights: code strava_unavailable (not in the Strava test, or sharing is off)." }
+                "409": { description: "Strava Fights: code strava_required (no fight-metrics header or no Strava connection) or strava_consent_required." }
+    /fights/{fightID}/sharing:
+        post:
+            operationId: setStravaSharing
+            summary: Share or stop sharing the caller's total in a Strava Fight. Added 21 Oct 2026.
+            description: >
+                Strava Fights only. share true needs shareConsentVersion equal to the current consent version and
+                sets score_state counting. share false sets not_sharing, removes the caller's value and place, and
+                recalculates; the caller stays a member, cannot win, and can share again.
+            security: [{ bearerAuth: [] }]
+            parameters:
+                - { $ref: "#/components/parameters/AppVersion" }
+                - { $ref: "#/components/parameters/AppBuild" }
+                - { $ref: "#/components/parameters/ClientFeatures" }
+                - in: path
+                  name: fightID
+                  required: true
+                  schema: { type: string, format: uuid }
+            requestBody:
+                required: true
+                content:
+                    application/json:
+                        schema:
+                            type: object
+                            additionalProperties: false
+                            required: [share]
+                            properties:
+                                share: { type: boolean }
+                                shareConsentVersion: { type: integer, minimum: 1 }
+            responses:
+                "200":
+                    description: The caller's new state
+                    content:
+                        application/json:
+                            schema:
+                                type: object
+                                required: [fight_id, score_state]
+                                properties:
+                                    fight_id: { type: string, format: uuid }
+                                    score_state: { type: string, enum: [counting, not_sharing, disconnected, removed] }
+                "403": { description: code strava_unavailable }
+                "404": { description: Not a Strava Fight the caller joined. }
+                "409": { description: code strava_consent_required or strava_required }
     /fights/{fightID}/decline:
         post:
             operationId: declineFight
@@ -2629,6 +2879,15 @@ components:
             name: X-FitFight-Build
             required: true
             schema: { type: string, pattern: '^[1-9]\d*$' }
+        ClientFeatures:
+            in: header
+            name: X-FitFight-Client-Features
+            required: false
+            description: >
+                Comma-separated features the client renders. fight-metrics (added 21 Oct 2026) promises to render
+                the units steps, meters, seconds, count and kilocalories, and to tolerate unknown value_state
+                strings. Only these clients receive or can join Fights that count something other than Steps.
+            schema: { type: string, example: fight-metrics }
         UploadID:
             in: path
             name: uploadID
@@ -3733,6 +3992,9 @@ components:
                                 type: [string, "null"]
                                 format: uri
                                 description: The fight's newest group image, a transparent PNG of every runner's companion on supabase.tryblend.ai. Null until one is ready; absent from older responses.
+                            metric:
+                                $ref: "#/components/schemas/FightMetric"
+                                description: Sent only with X-FitFight-Client-Features fight-metrics, for every Fight, Steps included. Absent means Steps.
                 members:
                     type: array
                     items:
@@ -3777,6 +4039,18 @@ components:
                                     {
                                         $ref: "#/components/schemas/FightStepCheckpoint",
                                     }
+                            value_state:
+                                type: string
+                                enum: [shown, hidden, not_sharing, disconnected, removed]
+                                description: >
+                                    Sent only with fight-metrics. Clients must tolerate unknown values. In a Strava Fight,
+                                    another member's current_value, final_value, rank and metric_checkpoints are null unless
+                                    the caller joined (state accepted), sharing is on, and that member shares (shown).
+                                    The caller always sees their own value; their own rank is null when sharing is off.
+                            metric_checkpoints:
+                                type: [array, "null"]
+                                description: Sent only with fight-metrics. Chart history for Fights other than Steps, in the metric's base unit; step_checkpoints stays null for them.
+                                items: { $ref: "#/components/schemas/FightMetricCheckpoint" }
                 profiles:
                     type: array
                     items:
@@ -4169,6 +4443,115 @@ components:
                         maximum: 2147483647,
                         description: Cumulative steps from the Fight start through cutoff_at.,
                     }
+        FightMetric:
+            type: object
+            additionalProperties: false
+            required: [key, source, aggregation, unit, sport_group, sport_types, effort_distance, lower_wins, sharing, garmin_data]
+            properties:
+                key: { type: string, enum: [steps, distance, moving_time, elevation_gain, activity_count, calories, best_effort] }
+                source: { type: string, enum: [apple_health, strava] }
+                aggregation: { type: string, enum: [total, longest, fastest] }
+                unit: { type: string, enum: [steps, meters, seconds, count, kilocalories] }
+                sport_group:
+                    type: [string, "null"]
+                    enum: [rides, ebike_rides, runs, walks_hikes, swims, water, winter, skating, gym_other, all, runs_walks, null]
+                sport_types:
+                    type: [array, "null"]
+                    description: Strava sport_type values frozen at creation. Null for All sports and Apple Health.
+                    items: { type: string }
+                effort_distance:
+                    type: [string, "null"]
+                    enum: ["1k", "1mile", "5k", "10k", half_marathon, marathon, null]
+                lower_wins: { type: boolean, description: True for fastest Fights. }
+                sharing:
+                    type: string
+                    enum: ["on", own_only]
+                    description: own_only when the Strava switch is off; every other member is hidden.
+                garmin_data:
+                    type: boolean
+                    description: A total this caller sees includes Garmin data. Show "Includes data from Garmin devices".
+        FightMetricCheckpoint:
+            type: object
+            additionalProperties: false
+            required: [day, cutoff_at, value]
+            properties:
+                day: { type: string, format: date, description: Calendar day in the Fight time zone. }
+                cutoff_at: { type: string, format: date-time }
+                value:
+                    type: number
+                    minimum: 0
+                    description: The value from the Fight start through cutoff_at in the metric's base unit (running max for longest, running min for fastest).
+        ShareConsent:
+            type: object
+            properties:
+                shareConsentVersion:
+                    type: integer
+                    minimum: 1
+                    description: Strava Fights only, added 21 Oct 2026. The member tapped Share and join under the consent words of this version.
+        StravaConnection:
+            type: object
+            additionalProperties: false
+            required:
+                [available, tester, connected, athlete, scopes, activities_allowed, spots_full, last_synced_at, history, sharing, hidden_stat_metrics, disconnected_at, disconnect_reason]
+            properties:
+                available: { type: boolean, description: This server shows Strava. Hide the Strava row when false. }
+                tester: { type: boolean, description: The caller may connect now. False with available true is the closed-test state. }
+                connected: { type: boolean }
+                athlete:
+                    type: [object, "null"]
+                    required: [id, name, profile_url]
+                    properties:
+                        id: { type: integer }
+                        name: { type: string, description: First name and last initial. }
+                        profile_url: { type: string, format: uri }
+                scopes: { type: array, items: { type: string } }
+                activities_allowed: { type: boolean }
+                spots_full: { type: boolean }
+                last_synced_at: { type: [string, "null"], format: date-time }
+                history:
+                    type: object
+                    required: [state, pages_read]
+                    properties:
+                        state: { type: string, enum: [pending, importing, done] }
+                        pages_read: { type: integer, minimum: 0 }
+                sharing: { type: string, enum: ["on", own_only] }
+                hidden_stat_metrics: { type: boolean, description: Most calories and fastest run can be picked. }
+                disconnected_at: { type: [string, "null"], format: date-time }
+                disconnect_reason:
+                    type: [string, "null"]
+                    enum: [user_disconnect, strava_deauthorized, refresh_refused, moved_to_another_account, null]
+        StravaActivities:
+            type: object
+            additionalProperties: false
+            required: [unit, total, activities]
+            properties:
+                unit:
+                    type: [string, "null"]
+                    enum: [steps, meters, seconds, count, kilocalories, null]
+                total: { type: [number, "null"], minimum: 0 }
+                activities:
+                    type: array
+                    items:
+                        type: object
+                        additionalProperties: false
+                        required:
+                            [id, name, sport_type, start_date_local, distance_m, moving_time_s, elevation_gain_m, calories, counted, reason, device_name, garmin, strava_url]
+                        properties:
+                            id: { type: integer }
+                            name: { type: [string, "null"] }
+                            sport_type: { type: string }
+                            start_date_local: { type: string, description: Local wall-clock time without a zone. }
+                            distance_m: { type: number, minimum: 0 }
+                            moving_time_s: { type: integer, minimum: 0 }
+                            elevation_gain_m: { type: number, minimum: 0 }
+                            calories: { type: [number, "null"], minimum: 0 }
+                            counted: { type: [boolean, "null"] }
+                            reason:
+                                type: [string, "null"]
+                                enum: [manual, flagged, private, sport, outside_window, duplicate, too_short, hidden_stat, null]
+                            device_name: { type: [string, "null"] }
+                            garmin: { type: boolean }
+                            strava_url: { type: string, format: uri, description: Shown as "View on Strava". }
         HealthKitActivityDay:
             type: object
             additionalProperties: false
@@ -4403,6 +4786,29 @@ components:
                     type: string
                     enum: [now, scheduled]
                     default: now
+                metric:
+                    type: string
+                    enum: [steps, distance, moving_time, elevation_gain, activity_count, calories, best_effort]
+                    default: steps
+                    description: Added 21 Oct 2026. Anything other than steps also needs source. The combination must be in the catalog (web/lib/domain/fights/fight-metrics.ts).
+                source: { type: string, enum: [apple_health, strava], default: apple_health }
+                aggregation: { type: string, enum: [total, longest, fastest], default: total }
+                sportGroup:
+                    type: string
+                    enum: [rides, ebike_rides, runs, walks_hikes, swims, water, winter, skating, gym_other, all, runs_walks]
+                effortDistance:
+                    type: string
+                    enum: ["1k", "1mile", "5k", "10k", half_marathon, marathon]
+                    description: Fastest Fights only.
+                shareConsentVersion:
+                    type: integer
+                    minimum: 1
+                    description: >
+                        Required for a Strava Fight: the creator tapped Share and start under the consent words of
+                        this version. A Strava Fight also needs visibility invite_only, recurring false, outcomeRule
+                        highest_total and a stakeKind other than money. Errors: 400 invalid_metric, 403
+                        strava_unavailable, 409 strava_required, strava_consent_required, or
+                        strava_invitee_not_eligible (body adds handles).
         FightSummary:
             type: object
             required: [id, state]

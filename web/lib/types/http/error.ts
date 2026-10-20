@@ -50,6 +50,11 @@ export const ERROR_CODES = {
     db_error: "db_error",
     config: "config",
     release_unavailable: "release_unavailable",
+    strava_required: "strava_required",
+    strava_consent_required: "strava_consent_required",
+    strava_unavailable: "strava_unavailable",
+    strava_full: "strava_full",
+    strava_invitee_not_eligible: "strava_invitee_not_eligible",
     internal: "internal",
 } as const;
 

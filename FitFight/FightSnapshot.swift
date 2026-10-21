@@ -11,6 +11,47 @@ struct FightStepCheckpoint: Codable, Equatable {
     }
 }
 
+/// `fights[].metric`, sent only to clients with the fight-metrics feature header. Every field is a
+/// String, so a key, unit or state added later still decodes. AppModel maps it to `FightMetric`.
+struct FightMetricRow: Decodable {
+    let key: String
+    let source: String
+    let aggregation: String
+    /// steps, meters, seconds, count or kilocalories: the base unit of every value in this Fight.
+    let unit: String
+    let sportGroup: String?
+    let sportTypes: [String]?
+    let effortDistance: String?
+    /// Fastest Fights: the lowest time wins.
+    let lowerWins: Bool
+    /// "on", or "own_only" while Strava sharing is off and every other member is hidden.
+    let sharing: String
+    /// A total this person sees includes Garmin data, so the Garmin line shows.
+    let garminData: Bool
+
+    enum CodingKeys: String, CodingKey {
+        case key, source, aggregation, unit, sharing
+        case sportGroup = "sport_group"
+        case sportTypes = "sport_types"
+        case effortDistance = "effort_distance"
+        case lowerWins = "lower_wins"
+        case garminData = "garmin_data"
+    }
+}
+
+/// One point of `members[].metric_checkpoints`: the value from the Fight start through `cutoff_at`,
+/// in the metric's base unit (running max for longest, running min for fastest).
+struct FightMetricCheckpoint: Codable, Equatable {
+    let day: String
+    let cutoffAt: String
+    let value: Double
+
+    enum CodingKeys: String, CodingKey {
+        case day, value
+        case cutoffAt = "cutoff_at"
+    }
+}
+
 struct FitFightSnapshot: Decodable {
     /// One card for everything the caller hosts, such as Fight Marc. nil for everyone who hosts
     /// nothing, and from servers before 14 Oct 2026.
@@ -86,6 +127,8 @@ struct FightRow: Decodable {
     /// The fight's newest group image. A String so a malformed link never fails the whole snapshot;
     /// nil until one is ready and from servers before 16 Oct 2026.
     let groupImageUrl: String?
+    /// What the Fight counts. nil from servers before 21 Oct 2026 and without the feature header: Steps.
+    let metric: FightMetricRow?
 
     enum CodingKeys: String, CodingKey {
         case id
@@ -100,6 +143,7 @@ struct FightRow: Decodable {
         case timeZone = "time_zone"
         case friends
         case groupImageUrl = "group_image_url"
+        case metric
     }
 
     var startsAtDate: Date { parseServerDate(startsAt) ?? Date() }
@@ -117,6 +161,10 @@ struct MemberRow: Decodable {
     let lastSyncedAt: Date?
     let finalStepsComplete: Bool?
     let stepCheckpoints: [FightStepCheckpoint]?
+    /// shown, hidden, not_sharing, disconnected or removed. A String so a later state decodes; nil means shown.
+    let valueState: String?
+    /// Chart history for Fights other than Steps, in the metric's base unit.
+    let metricCheckpoints: [FightMetricCheckpoint]?
 
     enum CodingKeys: String, CodingKey {
         case fightId = "fight_id"
@@ -128,6 +176,8 @@ struct MemberRow: Decodable {
         case lastSyncedAt = "last_synced_at"
         case finalStepsComplete = "final_steps_complete"
         case stepCheckpoints = "step_checkpoints"
+        case valueState = "value_state"
+        case metricCheckpoints = "metric_checkpoints"
     }
 
     init(from decoder: Decoder) throws {
@@ -140,6 +190,8 @@ struct MemberRow: Decodable {
         finalValue = Self.number(container, .finalValue)
         finalStepsComplete = try container.decodeIfPresent(Bool.self, forKey: .finalStepsComplete)
         stepCheckpoints = try container.decodeIfPresent([FightStepCheckpoint].self, forKey: .stepCheckpoints)
+        valueState = try container.decodeIfPresent(String.self, forKey: .valueState)
+        metricCheckpoints = try container.decodeIfPresent([FightMetricCheckpoint].self, forKey: .metricCheckpoints)
         if let date = try? container.decode(Date.self, forKey: .lastSyncedAt) {
             lastSyncedAt = date
         } else if let raw = try container.decodeIfPresent(String.self, forKey: .lastSyncedAt) {
@@ -362,4 +414,99 @@ struct FitFightFounderFights: Decodable {
     }
 
     let challengers: [Challenger]
+}
+
+/// `GET /api/v1/strava/connection`, also returned by finish and disconnect. Declared here, like the
+/// admin dashboard, because tests/APIContractTests.swift compiles this file.
+struct FitFightStravaConnection: Decodable, Equatable {
+    struct Athlete: Decodable, Equatable {
+        let id: Int64
+        /// First name and last initial.
+        let name: String
+        let profileURL: URL?
+
+        enum CodingKeys: String, CodingKey {
+            case id, name
+            case profileURL = "profile_url"
+        }
+    }
+
+    struct History: Decodable, Equatable {
+        /// pending, importing or done.
+        let state: String
+        let pagesRead: Int
+
+        enum CodingKeys: String, CodingKey {
+            case state
+            case pagesRead = "pages_read"
+        }
+    }
+
+    /// This server shows Strava. False hides the Strava row.
+    let available: Bool
+    /// The caller may connect now. False with `available` is the closed test.
+    let tester: Bool
+    let connected: Bool
+    let athlete: Athlete?
+    let scopes: [String]
+    let activitiesAllowed: Bool
+    let spotsFull: Bool
+    let lastSyncedAt: Date?
+    let history: History
+    /// "on", or "own_only" while sharing is off.
+    let sharing: String
+    /// Most calories and fastest run can be picked.
+    let hiddenStatMetrics: Bool
+    let disconnectedAt: Date?
+    /// user_disconnect, strava_deauthorized, refresh_refused or moved_to_another_account.
+    let disconnectReason: String?
+
+    enum CodingKeys: String, CodingKey {
+        case available, tester, connected, athlete, scopes, history, sharing
+        case activitiesAllowed = "activities_allowed"
+        case spotsFull = "spots_full"
+        case lastSyncedAt = "last_synced_at"
+        case hiddenStatMetrics = "hidden_stat_metrics"
+        case disconnectedAt = "disconnected_at"
+        case disconnectReason = "disconnect_reason"
+    }
+}
+
+/// `GET /api/v1/strava/activities`: the caller's own activities only, never anyone else's.
+struct FitFightStravaActivities: Decodable {
+    struct Activity: Decodable, Identifiable {
+        let id: Int64
+        let name: String?
+        let sportType: String
+        /// Local wall-clock time without a zone, such as 2026-10-20T07:30:00.
+        let startDateLocal: String
+        let distanceM: Double
+        let movingTimeS: Int
+        let elevationGainM: Double
+        let calories: Double?
+        /// Nil without a Fight.
+        let counted: Bool?
+        /// Why it does not count: manual, flagged, private, sport, outside_window, duplicate, too_short or hidden_stat.
+        let reason: String?
+        let deviceName: String?
+        let garmin: Bool
+        let stravaURL: URL
+
+        enum CodingKeys: String, CodingKey {
+            case id, name, calories, counted, reason, garmin
+            case sportType = "sport_type"
+            case startDateLocal = "start_date_local"
+            case distanceM = "distance_m"
+            case movingTimeS = "moving_time_s"
+            case elevationGainM = "elevation_gain_m"
+            case deviceName = "device_name"
+            case stravaURL = "strava_url"
+        }
+    }
+
+    /// The Fight's unit, nil without a Fight.
+    let unit: String?
+    /// The caller's Fight value, nil without a Fight or before a qualifying activity.
+    let total: Double?
+    let activities: [Activity]
 }

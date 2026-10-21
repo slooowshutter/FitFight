@@ -2,8 +2,125 @@ import Foundation
 import SwiftUI
 import UIKit
 
+/// What a Fight's values count. A key this build doesn't know decodes as `.other` and shows as a number.
 enum MetricKind: String, Codable, Hashable {
     case steps
+    case distance
+    case movingTime = "moving_time"
+    case elevationGain = "elevation_gain"
+    case activityCount = "activity_count"
+    case calories
+    case bestEffort = "best_effort"
+    case other
+
+    init(from decoder: Decoder) throws {
+        self = MetricKind(rawValue: try decoder.singleValueContainer().decode(String.self)) ?? .other
+    }
+}
+
+/// What a Fight counts, from where, in which unit, and whose values this person sees. `FightMetricRow`
+/// is the same on the wire. Cached Fights from builds before 1.3.0 stored the bare string "steps".
+struct FightMetric: Codable, Hashable {
+    var key: MetricKind
+    /// apple_health or strava.
+    var source: String
+    /// total, longest or fastest.
+    var aggregation: String
+    /// steps, meters, seconds, count or kilocalories: the base unit of every value.
+    var unit: String
+    var sportGroup: String? = nil
+    /// Strava sport types frozen when the Fight was made. Nil for All sports and Apple Health.
+    var sportTypes: [String]? = nil
+    var effortDistance: String? = nil
+    /// Fastest Fights: the lowest time wins.
+    var lowerWins: Bool = false
+    /// "on", or "own_only" while Strava sharing is off and every other member is hidden.
+    var sharing: String = "on"
+    /// A total this person sees includes Garmin data, so the Garmin line shows.
+    var garminData: Bool = false
+
+    static let steps = FightMetric(key: .steps, source: "apple_health", aggregation: "total", unit: "steps")
+
+    enum CodingKeys: String, CodingKey {
+        case key, source, aggregation, unit, sharing
+        case sportGroup = "sport_group"
+        case sportTypes = "sport_types"
+        case effortDistance = "effort_distance"
+        case lowerWins = "lower_wins"
+        case garminData = "garmin_data"
+    }
+
+    var isSteps: Bool { key == .steps }
+    var isStrava: Bool { source == "strava" }
+    /// Longest and fastest rank one activity, so their daily line is the best so far, not a sum.
+    var isBestSoFar: Bool { aggregation == "longest" || aggregation == "fastest" }
+    /// Strava sharing is off: this person sees only their own value.
+    var ownOnly: Bool { sharing == "own_only" }
+
+    /// Distance shows in miles in the United States, Liberia, Myanmar and the United Kingdom.
+    static var usesMiles: Bool {
+        ["US", "LR", "MM", "GB"].contains(AppLocalization.locale.region?.identifier ?? "")
+    }
+
+    /// One value in this Fight's unit: "180.1 km", "12h 30m", "24:59", "12 activities", "2,346 kcal".
+    /// `compact` leaves out the word for counts, for chart scales. Steps keep `AppModel.formatScore`.
+    func format(_ value: Double, compact: Bool = false) -> String {
+        let locale = AppLocalization.locale
+        switch (unit, key) {
+        case ("meters", .elevationGain):
+            // Feet only where people measure height in feet: the United States, Liberia and Myanmar.
+            let feet = ["US", "LR", "MM"].contains(locale.region?.identifier ?? "")
+            return Measurement(value: value, unit: UnitLength.meters).converted(to: feet ? .feet : .meters)
+                .formatted(Measurement<UnitLength>.FormatStyle(
+                    width: .abbreviated, locale: locale, usage: .asProvided,
+                    numberFormatStyle: .number.precision(.fractionLength(0))
+                ))
+        case ("meters", _):
+            let distance = Measurement(value: value, unit: UnitLength.meters).converted(to: Self.usesMiles ? .miles : .kilometers)
+            return distance.formatted(Measurement<UnitLength>.FormatStyle(
+                width: .abbreviated, locale: locale, usage: .asProvided,
+                numberFormatStyle: .number.precision(.fractionLength(compact && distance.value >= 100 ? 0 : 1))
+            ))
+        case ("seconds", .bestEffort):
+            let seconds = Int64(value.rounded())
+            return Duration.seconds(seconds)
+                .formatted(.time(pattern: seconds >= 3_600 ? .hourMinuteSecond : .minuteSecond).locale(locale))
+        case ("seconds", _):
+            return Duration.seconds(Int64((value / 60).rounded()) * 60)
+                .formatted(.units(allowed: [.hours, .minutes], width: .narrow).locale(locale))
+        case ("kilocalories", _):
+            return Measurement(value: value, unit: UnitEnergy.kilocalories).formatted(Measurement<UnitEnergy>.FormatStyle(
+                width: .abbreviated, locale: locale, usage: .asProvided,
+                numberFormatStyle: .number.precision(.fractionLength(0))
+            ))
+        case ("count", .activityCount) where !compact:
+            let count = Int(value.rounded())
+            return String(appLocalized: "metric.activity-count", defaultValue: "\(count) activities")
+        default:
+            return value.formatted(.number.precision(.fractionLength(0...1)).locale(locale))
+        }
+    }
+}
+
+extension FightMetric {
+    init(from decoder: Decoder) throws {
+        if let legacy = try? decoder.singleValueContainer().decode(String.self) {
+            let key = MetricKind(rawValue: legacy) ?? .other
+            self = key == .steps ? .steps : FightMetric(key: key, source: "apple_health", aggregation: "total", unit: "count")
+            return
+        }
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        key = try container.decode(MetricKind.self, forKey: .key)
+        source = try container.decode(String.self, forKey: .source)
+        aggregation = try container.decode(String.self, forKey: .aggregation)
+        unit = try container.decode(String.self, forKey: .unit)
+        sportGroup = try container.decodeIfPresent(String.self, forKey: .sportGroup)
+        sportTypes = try container.decodeIfPresent([String].self, forKey: .sportTypes)
+        effortDistance = try container.decodeIfPresent(String.self, forKey: .effortDistance)
+        lowerWins = try container.decode(Bool.self, forKey: .lowerWins)
+        sharing = try container.decode(String.self, forKey: .sharing)
+        garminData = try container.decode(Bool.self, forKey: .garminData)
+    }
 }
 
 enum FightStatus: String, Codable, Hashable {
@@ -63,8 +180,16 @@ struct Standing: Codable, Identifiable, Hashable {
     var lastSyncedAt: Date? = nil
     var finalStepsComplete: Bool? = nil
     var rank: Int? = nil
+    /// shown, hidden, not_sharing, disconnected or removed, or a later state. Nil means shown: Steps
+    /// Fights, caches from earlier builds and servers before 21 Oct 2026.
+    var valueState: String? = nil
+    /// The server sent no value, such as a longest or fastest Fight before a qualifying activity.
+    var noValue: Bool? = nil
 
     var id: String { person.id }
+
+    /// The number is on screen: shown, with a value.
+    var showsValue: Bool { (valueState ?? "shown") == "shown" && noValue != true }
 }
 
 struct DayScore: Codable, Identifiable, Hashable {
@@ -87,7 +212,7 @@ struct FightDay: Codable, Identifiable, Hashable {
 struct Fight: Codable, Identifiable, Hashable {
     var id: String
     var name: String
-    var metric: MetricKind
+    var metric: FightMetric
     var lengthDays: Int
     var daysLeft: Int? = nil
     var endedLabel: String? = nil
@@ -145,6 +270,12 @@ struct Fight: Codable, Identifiable, Hashable {
 
     var isTiedForFirst: Bool {
         standings.filter { !$0.invited && !$0.deferred && $0.rank == 1 }.count > 1
+    }
+
+    /// A finished Strava Fight that ended while sharing was off: nobody has a place, so nobody won.
+    var hasNoWinner: Bool {
+        metric.isStrava && serverState == "final"
+            && !standings.contains { !$0.invited && !$0.deferred && $0.rank != nil }
     }
 
     var durationLabel: String {
@@ -433,7 +564,7 @@ final class AppModel: ObservableObject {
         if let state = fight.serverState, state != "final", state != "cancelled" {
             return .pending
         }
-        if fight.isTiedForFirst {
+        if fight.isTiedForFirst || fight.hasNoWinner {
             return .draw
         }
         return fight.rank == 1 ? .win : .loss
@@ -480,8 +611,10 @@ final class AppModel: ObservableObject {
         fight.standings.first { $0.person.isYou }
     }
 
-    func formatScore(_ value: Double, metric _: MetricKind) -> String {
-        value.formatted(
+    /// Steps stay compact ("12.4K"); every other metric shows its unit ("180.1 km", "24:59").
+    func formatScore(_ value: Double, metric: FightMetric) -> String {
+        guard metric.isSteps else { return metric.format(value) }
+        return value.formatted(
             .number
                 .notation(.compactName)
                 .precision(.fractionLength(value >= 1_000 ? 0...1 : 0...0))
@@ -505,7 +638,13 @@ final class AppModel: ObservableObject {
     }
 
     func formatStandingFreshness(_ standing: Standing, fight: Fight, now: Date) -> String {
-        guard fight.windowEnd <= now else { return formatLastSync(standing.lastSyncedAt, now: now) }
+        // Strava totals update on their own, and Apple Health distance has no final-steps sync.
+        if fight.metric.isStrava {
+            return standing.lastSyncedAt == nil
+                ? String(appLocalized: "No Strava update yet")
+                : formatLastSync(standing.lastSyncedAt, now: now)
+        }
+        guard fight.windowEnd <= now, fight.metric.isSteps else { return formatLastSync(standing.lastSyncedAt, now: now) }
         if standing.finalStepsComplete == true {
             guard let lastSyncedAt = standing.lastSyncedAt else {
                 return String(appLocalized: "Final steps synced")
@@ -816,7 +955,7 @@ final class AppModel: ObservableObject {
                 series: row.seriesId.flatMap { series[$0] }, userId: userId, formatScore: formatScore
             ) else { return nil }
             fight.days = Self.dayCards(
-                from: members[row.id] ?? [], standings: fight.standings
+                from: members[row.id] ?? [], standings: fight.standings, metric: fight.metric
             )
             return fight
         }
@@ -865,7 +1004,8 @@ final class AppModel: ObservableObject {
         inviteHandles: [String],
         visibility: String = "invite_only",
         recurring: Bool = true,
-        scheduled: Bool = false
+        scheduled: Bool = false,
+        metric: FightMetricChoice = .steps
     ) async {
         guard !CompanionPreview.isEnabled else { createError = CompanionPreview.writeUnavailable; return }
         if !isCreatingFight {
@@ -920,7 +1060,15 @@ final class AppModel: ObservableObject {
             inviteHandles: handles.isEmpty ? nil : handles,
             start: scheduled ? "scheduled" : "now",
             visibility: visibility,
-            recurring: recurring
+            recurring: recurring,
+            // Steps sends none of these, so the request matches what earlier servers accept.
+            metric: metric.isSteps ? nil : metric.key.rawValue,
+            source: metric.isSteps ? nil : metric.source,
+            aggregation: metric.isSteps ? nil : metric.aggregation,
+            sportGroup: metric.sportGroup,
+            effortDistance: metric.effortDistance,
+            // Sliding Share and start under the consent words is the creator's consent.
+            shareConsentVersion: metric.isStrava ? StravaConsent.version : nil
         )
 
         do {
@@ -1072,14 +1220,59 @@ final class AppModel: ObservableObject {
             createError = String(appLocalized: "Sign in to accept this fight.")
             return
         }
+        // Tapping Share and join under the consent words is the member's consent for a Strava Fight.
+        let strava = fight(id: id)?.metric.isStrava == true
         do {
             let token = try await session.freshAccessToken()
-            _ = try await api.acceptFight(fightID: fightID, accessToken: token, start: start)
+            _ = try await api.acceptFight(
+                fightID: fightID, accessToken: token, start: start,
+                shareConsentVersion: strava ? StravaConsent.version : nil
+            )
             joined.insert(id)
             await syncStepsAfterMembershipChange(session: session)
         } catch {
-            createError = String(appLocalized: "Couldn’t accept.")
+            createError = strava
+                ? (error as? FitFightAPIError)?.errorDescription ?? String(appLocalized: "Couldn’t accept.")
+                : String(appLocalized: "Couldn’t accept.")
         }
+    }
+
+    /// Share or stop sharing your total in a Strava Fight. Stop sharing keeps you in the Fight with no
+    /// number and no place, and the others see "Not sharing". Sharing again needs the consent words.
+    func setStravaSharing(id: String, share: Bool) async -> Bool {
+        guard !CompanionPreview.isEnabled else { createError = CompanionPreview.writeUnavailable; return false }
+        createError = nil
+        guard let session, session.authSession != nil, let fightID = UUID(uuidString: id) else {
+            createError = String(appLocalized: "Sign in to change sharing.")
+            return false
+        }
+        do {
+            _ = try await api.setStravaSharing(fightID: fightID, share: share, accessToken: try await session.freshAccessToken())
+            await refreshFromServer()
+            return true
+        } catch {
+            createError = (error as? FitFightAPIError)?.errorDescription ?? String(appLocalized: "Couldn’t change sharing.")
+            return false
+        }
+    }
+
+    /// While Strava sharing is off: the same Fight, with the same people and length, counting Apple
+    /// Health distance from now. Each person is invited by username again.
+    func restartOnAppleHealth(_ fight: Fight, metric: FightMetricChoice) async {
+        let length = fight.windowEnd.timeIntervalSince(fight.windowStart)
+        let timeZone = fight.timeZone.flatMap(TimeZone.init(identifier:)) ?? .current
+        let start = Date()
+        guard beginCreateFight() else { return }
+        await createAndStartFight(
+            name: fight.name,
+            startsAt: start,
+            endsAt: start.addingTimeInterval(length),
+            timeZone: timeZone,
+            actionText: fight.actionText,
+            inviteHandles: fight.standings.filter { !$0.person.isYou }.map(\.person.handle),
+            recurring: false,
+            metric: metric
+        )
     }
 
     func declineFight(id: String) async {
@@ -1461,10 +1654,17 @@ final class AppModel: ObservableObject {
         let lengthDays = max(1, Calendar.current.dateComponents([.day], from: starts, to: ends).day ?? 1)
         let lengthHours = max(1, Int((ends.timeIntervalSince(starts) / 3_600).rounded()))
         let remaining = RemainingTime.phrase(until: ends)
+        let metric = payload.metric.map { key in
+            FightMetricChoice(
+                source: payload.source ?? "apple_health", key: MetricKind(rawValue: key) ?? .other,
+                aggregation: payload.aggregation ?? "total", sportGroup: payload.sportGroup,
+                effortDistance: payload.effortDistance
+            ).metric
+        } ?? .steps
         return Fight(
             id: created.id.uuidString,
             name: payload.name,
-            metric: .steps,
+            metric: metric,
             lengthDays: lengthDays,
             daysLeft: max(1, Calendar.current.dateComponents([.day], from: Date(), to: ends).day ?? 1),
             actionText: payload.actionText ?? "",
@@ -1534,14 +1734,19 @@ final class AppModel: ObservableObject {
 
     private static func dayCards(
         from members: [MemberRow],
-        standings: [Standing]
+        standings: [Standing],
+        metric: FightMetric = .steps
     ) -> [FightDay] {
-        let racers = standings.filter { !$0.invited && !$0.deferred }
-        var histories: [String: [FightStepCheckpoint]] = [:]
+        let racers = standings.filter { !$0.invited && !$0.deferred && $0.showsValue }
+        var histories: [String: [(day: String, value: Double)]] = [:]
         for row in racers {
             guard let personID = UUID(uuidString: row.person.id),
-                  let points = members.first(where: { $0.userId == personID })?.stepCheckpoints,
-                  let last = points.last, Double(last.steps) == row.score else { continue }
+                  let member = members.first(where: { $0.userId == personID }) else { continue }
+            // Steps keep their whole-number checkpoints; every other metric sends its own, in its base unit.
+            let points = metric.isSteps
+                ? member.stepCheckpoints?.map { (day: $0.day, value: Double($0.steps)) }
+                : member.metricCheckpoints?.map { (day: $0.day, value: $0.value) }
+            guard let points, let last = points.last, last.value == row.score else { continue }
             histories[row.person.id] = points
         }
         guard !histories.isEmpty else { return [] }
@@ -1556,15 +1761,20 @@ final class AppModel: ObservableObject {
         label.timeZone = formatter.timeZone
         label.locale = AppLocalization.locale
         label.setLocalizedDateFormatFromTemplate("EEEdMMM")
-        var previous: [String: Int] = [:]
+        var previous: [String: Double] = [:]
         return days.map { day in
             let scores = racers.map { row in
                 guard let point = histories[row.person.id]?.first(where: { $0.day == day }) else {
+                    // A best so far holds on a day without a better activity.
+                    if metric.isBestSoFar, let best = previous[row.person.id] {
+                        return DayScore(person: row.person, value: best)
+                    }
                     return DayScore(person: row.person, value: 0, hasData: false)
                 }
-                let value = point.steps - (previous[row.person.id] ?? 0)
-                previous[row.person.id] = point.steps
-                return DayScore(person: row.person, value: Double(value))
+                // Longest and fastest plot the best so far itself; totals plot what each day added.
+                let value = metric.isBestSoFar ? point.value : point.value - (previous[row.person.id] ?? 0)
+                previous[row.person.id] = point.value
+                return DayScore(person: row.person, value: value)
             }
             let date = formatter.date(from: day) ?? Date()
             return FightDay(label: label.string(from: date), scores: scores, day: day)
@@ -1727,10 +1937,19 @@ final class AppModel: ObservableObject {
         profiles: [UUID: FitFightProfile],
         series: SeriesRow?,
         userId: UUID,
-        formatScore: (Double, MetricKind) -> String
+        formatScore: (Double, FightMetric) -> String
     ) -> Fight? {
         if row.state == "draft" || mine?.state == "declined" || mine?.state == "withdrawn" { return nil }
 
+        // Servers before 21 Oct 2026, and Steps Fights, send no metric.
+        let metric = row.metric.map { wire in
+            FightMetric(
+                key: MetricKind(rawValue: wire.key) ?? .other, source: wire.source, aggregation: wire.aggregation,
+                unit: wire.unit, sportGroup: wire.sportGroup, sportTypes: wire.sportTypes,
+                effortDistance: wire.effortDistance, lowerWins: wire.lowerWins, sharing: wire.sharing,
+                garminData: wire.garminData
+            )
+        } ?? .steps
         let starts = row.startsAtDate
         let ends = row.endsAtDate
         let lengthDays = max(1, Calendar.current.dateComponents([.day], from: starts, to: ends).day ?? 1)
@@ -1779,22 +1998,28 @@ final class AppModel: ObservableObject {
                     isYou: member.userId == userId
                 )
             }
-            let score = member.currentValue ?? member.finalValue ?? 0
+            let value = member.currentValue ?? member.finalValue
             return Standing(
                 person: person,
-                score: member.state == "deferred" ? 0 : score,
+                score: member.state == "deferred" ? 0 : value ?? 0,
                 invited: member.state == "invited",
                 deferred: member.state == "deferred",
                 lastSyncedAt: member.lastSyncedAt,
                 finalStepsComplete: member.finalStepsComplete,
-                rank: member.rank
+                rank: member.rank,
+                valueState: metric.isSteps ? nil : member.valueState,
+                noValue: metric.isSteps || value != nil ? nil : true
             )
         }
-        let people = orderedStandings(peopleUnsorted, status: status)
+        let people = orderedStandings(peopleUnsorted, status: status, lowerWins: metric.lowerWins)
 
         let joined = people.filter { !$0.invited && !$0.deferred }
         let youRow = people.first { $0.person.isYou }
-        let listRank = youRow.flatMap { row in joined.firstIndex { $0.person.id == row.person.id }.map { $0 + 1 } }
+        // With values hidden or not shared, a place in the list is not a place in the Fight.
+        let ranked = joined.filter(\.showsValue)
+        let listRank = youRow.flatMap { row in
+            row.showsValue && !metric.ownOnly ? ranked.firstIndex { $0.person.id == row.person.id }.map { $0 + 1 } : nil
+        }
             ?? mine?.rank
             ?? 0
         let rank = (status == .finished ? mine?.rank : nil) ?? listRank
@@ -1807,7 +2032,7 @@ final class AppModel: ObservableObject {
         var fight = Fight(
             id: row.id.uuidString,
             name: row.name,
-            metric: .steps,
+            metric: metric,
             lengthDays: lengthDays,
             daysLeft: daysLeft,
             actionText: action,
@@ -1840,13 +2065,22 @@ final class AppModel: ObservableObject {
     }
 
     // Rebuild only app-owned copy from confirmed Fight data, including when refreshes fail.
-    private static func localizeFight(_ fight: inout Fight, formatScore: (Double, MetricKind) -> String) {
+    private static func localizeFight(_ fight: inout Fight, formatScore: (Double, FightMetric) -> String) {
         let status = fight.status
         let ends = fight.windowEnd
         let durationLabel = fight.durationLabel
         let remainingLabel = RemainingTime.phrase(until: ends)
         let people = fight.standings
         let joined = people.filter { !$0.invited && !$0.deferred }
+        // Only shown values race: hidden, not sharing and no-activity rows have no number to beat.
+        let racing = joined.filter(\.showsValue)
+        let metric = fight.metric
+        // Steps keep "12.4K steps"; other metrics already carry their unit, as "32.3 km" or "1:51".
+        func gapText(_ gap: Double) -> String {
+            metric.isSteps
+                ? String(appLocalized: "fight.steps-value", defaultValue: "\(formatScore(gap, metric)) steps")
+                : formatScore(gap, metric)
+        }
         let waiting = people.filter(\.deferred)
         let youRow = people.first { $0.person.isYou }
         let rank = fight.rank
@@ -1877,6 +2111,16 @@ final class AppModel: ObservableObject {
             if youRow?.deferred == true {
                 fight.listSubtitle = fight.endedLabel ?? String(appLocalized: "Ended")
                 fight.kickerEmphasis = String(appLocalized: "Started next round")
+            } else if fight.hasNoWinner {
+                fight.listSubtitle = String(
+                    appLocalized: "fight.finished-no-winner",
+                    defaultValue: "\(fight.endedLabel ?? String(appLocalized: "Ended")) · No winner"
+                )
+                fight.kickerEmphasis = String(appLocalized: "No winner")
+            } else if rank == 0 {
+                // Your number left the Fight, by Stop sharing or a disconnect, so you have no place.
+                fight.listSubtitle = fight.endedLabel ?? String(appLocalized: "Ended")
+                fight.kickerEmphasis = String(appLocalized: "No place")
             } else if fight.serverState == "final" && tiedForFirst {
                 fight.listSubtitle = String(
                     appLocalized: "fight.finished-tied",
@@ -1899,7 +2143,15 @@ final class AppModel: ObservableObject {
                 appLocalized: "fight.pending-ended-on",
                 defaultValue: "Pending · Ended \(Fight.deadlineStamp(ends))"
             )
-            if youRow?.deferred == true {
+            if metric.isStrava {
+                // Strava totals can still change: late uploads count for 24 hours after the end.
+                let deadline = Fight.deadlineStamp(fight.graceEndsAt ?? ends.addingTimeInterval(86_400))
+                fight.kickerEmphasis = String(appLocalized: "Fight over")
+                fight.listSubtitle = String(
+                    appLocalized: "fight.strava-late-uploads",
+                    defaultValue: "Late Strava uploads count until \(deadline)"
+                )
+            } else if youRow?.deferred == true {
                 fight.kickerEmphasis = String(appLocalized: "Started next round")
             } else if let youRow, youRow.finalStepsComplete == true {
                 // A missing final sync keeps its last synced total, so it can already be ahead.
@@ -1918,15 +2170,18 @@ final class AppModel: ObservableObject {
             } else if youRow?.deferred == true {
                 fight.kickerEmphasis = String(appLocalized: "Starts next round")
                 fight.listSubtitle = fight.kickerEmphasis
-            } else if let youRow, let leader = joined.first, !youRow.invited {
-                if youRow.person.id == leader.person.id, let runnerUp = joined.dropFirst().first {
-                    let gap = leader.score - runnerUp.score
+            } else if metric.ownOnly {
+                fight.kickerEmphasis = String(
+                    appLocalized: "fight.time-left",
+                    defaultValue: "\(remainingLabel) left"
+                )
+                fight.listSubtitle = String(appLocalized: "Only you see your Strava numbers")
+            } else if let youRow, youRow.showsValue, let leader = racing.first, !youRow.invited {
+                if youRow.person.id == leader.person.id, let runnerUp = racing.dropFirst().first {
+                    let gap = abs(leader.score - runnerUp.score)
                     fight.kickerEmphasis = gap == 0
                         ? String(appLocalized: "Tied")
-                        : String(
-                            appLocalized: "fight.steps-value",
-                            defaultValue: "\(formatScore(gap, .steps)) steps"
-                        )
+                        : gapText(gap)
                     fight.listSubtitle = gap == 0
                         ? String(
                             appLocalized: "fight.tied-time-to-go",
@@ -1943,13 +2198,10 @@ final class AppModel: ObservableObject {
                     )
                     fight.listSubtitle = fight.kickerEmphasis
                 } else {
-                    let gap = leader.score - youRow.score
+                    let gap = abs(leader.score - youRow.score)
                     fight.kickerEmphasis = gap == 0
                         ? String(appLocalized: "Tied")
-                        : String(
-                            appLocalized: "fight.steps-value",
-                            defaultValue: "\(formatScore(gap, .steps)) steps"
-                        )
+                        : gapText(gap)
                     fight.listSubtitle = gap == 0
                         ? String(appLocalized: "Tied")
                         : String(
@@ -2003,7 +2255,8 @@ final class AppModel: ObservableObject {
         return formatter.string(from: NSNumber(value: value)) ?? value.formatted()
     }
 
-    private static func orderedStandings(_ standings: [Standing], status: FightStatus) -> [Standing] {
+    /// `lowerWins` sorts fastest Fights by the lowest time. Hidden values and missing ones go last.
+    private static func orderedStandings(_ standings: [Standing], status: FightStatus, lowerWins: Bool = false) -> [Standing] {
         standings.sorted { lhs, rhs in
             if status == .pending {
                 let lhsOpen = !lhs.invited && !lhs.deferred && lhs.finalStepsComplete != true
@@ -2012,11 +2265,12 @@ final class AppModel: ObservableObject {
             }
             if lhs.invited != rhs.invited { return !lhs.invited && rhs.invited }
             if lhs.deferred != rhs.deferred { return !lhs.deferred && rhs.deferred }
+            if lhs.showsValue != rhs.showsValue { return lhs.showsValue }
             if status == .finished, let lhsRank = lhs.rank, let rhsRank = rhs.rank, lhsRank != rhsRank {
                 return lhsRank < rhsRank
             }
             if lhs.score == rhs.score { return lhs.person.name < rhs.person.name }
-            return lhs.score > rhs.score
+            return lowerWins ? lhs.score < rhs.score : lhs.score > rhs.score
         }
     }
 }

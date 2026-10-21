@@ -230,6 +230,68 @@ struct APIContractTests {
                      && Set(history.fights.map(\.seriesId)).count == 1,
                      "Every ended round of a friend pair comes with the live one, for History")
 
+        // Fights that count Strava or Apple Health distance come only with X-FitFight-Client-Features (21 Oct 2026).
+        precondition(snapshot.fights[0].metric == nil && snapshot.members[0].valueState == nil
+                     && snapshot.members[0].metricCheckpoints == nil, "Snapshots without the feature header stay Steps only")
+        let strava = try decoder.decode(FitFightSnapshot.self,
+            from: Data(contentsOf: fixtures.appendingPathComponent("fight-snapshot-strava.json")))
+        let ride = strava.fights[0].metric
+        precondition(ride?.key == "distance" && ride?.source == "strava" && ride?.aggregation == "total"
+                     && ride?.unit == "meters" && ride?.sportGroup == "rides" && ride?.sportTypes?.count == 6)
+        precondition(ride?.effortDistance == nil && ride?.lowerWins == false && ride?.sharing == "on" && ride?.garminData == true)
+        precondition(strava.members.map(\.valueState) == ["shown", "shown", "shown", "not_sharing"])
+        precondition(strava.members[1].currentValue == 212_400 && strava.members[1].rank == 1)
+        precondition(strava.members[0].metricCheckpoints?.last?.value == 180_100 && strava.members[0].stepCheckpoints == nil,
+                     "Strava history comes in metric_checkpoints, never as steps")
+        precondition(strava.members[3].currentValue == nil && strava.members[3].rank == nil
+                     && strava.members[3].metricCheckpoints == nil, "Not sharing shows no number and no place")
+        precondition(strava.series[0].joinCode == nil, "A Strava Fight offers no code and no link")
+        let sharingOff = try decoder.decode(FitFightSnapshot.self,
+            from: Data(contentsOf: fixtures.appendingPathComponent("fight-snapshot-strava-hidden.json")))
+        precondition(sharingOff.fights[0].metric?.sharing == "own_only" && sharingOff.fights[0].metric?.garminData == false)
+        precondition(sharingOff.members[0].currentValue == 180_100 && sharingOff.members[0].rank == nil,
+                     "With sharing off you keep your own number without a place")
+        precondition(sharingOff.members.dropFirst().allSatisfy { $0.valueState == "hidden" && $0.currentValue == nil && $0.rank == nil })
+        let invitee = try decoder.decode(FitFightSnapshot.self,
+            from: Data(contentsOf: fixtures.appendingPathComponent("fight-snapshot-strava-invitee.json")))
+        precondition(invitee.members[2].state == "invited" && invitee.members[2].valueState == "shown"
+                     && invitee.members[2].currentValue == nil, "An invitee sees names only")
+        precondition(invitee.members.filter { $0.state == "accepted" }.allSatisfy { $0.valueState == "hidden" && $0.currentValue == nil })
+        let fastest = try decoder.decode(FitFightSnapshot.self,
+            from: Data(contentsOf: fixtures.appendingPathComponent("fight-snapshot-strava-fastest.json")))
+        let fiveK = fastest.fights[0].metric
+        precondition(fiveK?.key == "best_effort" && fiveK?.aggregation == "fastest" && fiveK?.lowerWins == true
+                     && fiveK?.effortDistance == "5k" && fiveK?.unit == "seconds")
+        precondition(fastest.members.map(\.finalValue) == [1_499, 1_388, nil] && fastest.members.map(\.rank) == [2, 1, nil],
+                     "The lowest time wins, and no run means no time and no place")
+        guard var laterState = try JSONSerialization.jsonObject(
+            with: Data(contentsOf: fixtures.appendingPathComponent("fight-snapshot-strava.json"))) as? [String: Any] else {
+            preconditionFailure("Strava snapshot fixture must be a JSON object")
+        }
+        var laterMembers = laterState["members"] as! [[String: Any]]
+        laterMembers[3]["value_state"] = "paused"
+        laterState["members"] = laterMembers
+        let later = try decoder.decode(FitFightSnapshot.self, from: JSONSerialization.data(withJSONObject: laterState))
+        precondition(later.members[3].valueState == "paused", "A value state added later still decodes")
+
+        let connection = try decoder.decode(FitFightStravaConnection.self,
+            from: Data(contentsOf: fixtures.appendingPathComponent("strava-connection.json")))
+        precondition(connection.available && connection.tester && connection.connected && connection.activitiesAllowed)
+        precondition(connection.athlete?.id == 12_345_678 && connection.athlete?.name == "Alex M."
+                     && connection.athlete?.profileURL?.host == "www.strava.com")
+        precondition(connection.scopes.contains("activity:read_all") && !connection.spotsFull && connection.lastSyncedAt != nil)
+        precondition(connection.history.state == "importing" && connection.history.pagesRead == 2 && connection.sharing == "on")
+        precondition(!connection.hiddenStatMetrics && connection.disconnectedAt == nil && connection.disconnectReason == nil)
+        let activities = try decoder.decode(FitFightStravaActivities.self,
+            from: Data(contentsOf: fixtures.appendingPathComponent("strava-activities.json")))
+        precondition(activities.unit == "meters" && activities.total == 180_100 && activities.activities.count == 6)
+        precondition(activities.activities.filter { $0.counted == true }.reduce(0) { $0 + $1.distanceM } == 180_100,
+                     "The counted rides add up to the Fight total")
+        precondition(activities.activities.map(\.reason) == [nil, nil, nil, nil, "manual", "sport"])
+        precondition(activities.activities[0].garmin && activities.activities[0].deviceName == "Garmin Edge 1030"
+                     && activities.activities[4].deviceName == nil && activities.activities[1].calories == nil)
+        precondition(activities.activities[0].stravaURL.absoluteString == "https://www.strava.com/activities/90000000001")
+
         // Same date handling as FitFightAPI.decoder: generated_at carries milliseconds.
         let serverDecoder = JSONDecoder()
         serverDecoder.dateDecodingStrategy = .custom { decoder in
@@ -259,6 +321,12 @@ struct APIContractTests {
         precondition(!dashboard.charts[0].series[0].previous && dashboard.charts[0].series[1].previous)
         precondition(dashboard.charts[1].xKind == "label" && dashboard.charts[1].cells.isEmpty)
         precondition(dashboard.charts[2].kind == "heatmap" && dashboard.charts[2].cells.count == 6)
+        let stravaCard = try serverDecoder.decode(FitFightAdminDashboard.Card.self, from: Data(#"""
+            {"id": "strava_connections", "title": "Strava connections", "value": 3, "previous": null, "unit": "count",
+             "higher_is_better": null, "note": "Out of 10 test spots", "definition": null, "example": null}
+            """#.utf8))
+        precondition(stravaCard.value == 3 && stravaCard.unit == "count" && stravaCard.note == "Out of 10 test spots",
+                     "The Strava connections card is a server-defined card the iPhone dashboard already draws")
         let usersTable = dashboard.tables?.first
         precondition(usersTable?.id == "newest_users" && usersTable?.pageSize == 20 && usersTable?.total == 123
                      && usersTable?.columns.count == 3 && usersTable?.columns[2].definition == nil,
@@ -283,7 +351,7 @@ struct APIContractTests {
             "buttons":[{"title":"Go","action":"open_store","url":null,"primary":true}]}]}
             """#.utf8))
         precondition(laterAction.alerts[0].buttons[0].action == "open_store", "A newer server's action still decodes")
-        print("API contracts: comment likes, profile, onboarding, cached profiles, extra fields, Fight snapshot, admin dashboard, founder fights, in-app alerts passed")
+        print("API contracts: comment likes, profile, onboarding, cached profiles, extra fields, Fight snapshot, Strava Fights, Strava connection and activities, admin dashboard, founder fights, in-app alerts passed")
     }
 }
 

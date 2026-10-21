@@ -18,13 +18,13 @@
                 "en": {
                     "stringUnit": {
                         "state": "translated",
-                        "value": "FitFight reads your Apple Health steps and other movement: energy, distance, exercise, stand, flights, and workouts. Steps fights share only your step totals with accepted participants. Other activity stays on your account until a future challenge type uses it."
+                        "value": "FitFight reads your Apple Health steps and other movement: energy, distance, exercise, stand, flights, and workouts. Steps fights share only your step totals, and distance fights only your distance totals, with accepted participants. Other activity stays on your account until a future challenge type uses it."
                     }
                 },
                 "fr": {
                     "stringUnit": {
                         "state": "translated",
-                        "value": "FitFight lit tes pas Santé d’Apple et d’autres mouvements : énergie, distance, exercice, debout, étages et entraînements. Les défis de pas partagent seulement tes totaux de pas avec les participants acceptés. Le reste reste sur ton compte jusqu’à un futur type de défi."
+                        "value": "FitFight lit tes pas Santé d’Apple et d’autres mouvements : énergie, distance, exercice, debout, étages et entraînements. Les défis de pas partagent seulement tes totaux de pas, et les défis de distance seulement tes totaux de distance, avec les participants acceptés. Le reste reste sur ton compte jusqu’à un futur type de défi."
                     }
                 }
             }

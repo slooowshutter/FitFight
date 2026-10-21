@@ -4,6 +4,9 @@ private final class AppModel {
     var profileChallenge: ProfileChallengeDraft?
 }
 
+/// What counts in New; a profile rematch is always Steps.
+private enum FightMetricChoice { case steps, stravaRides }
+
 private final class Composer {
     let model = AppModel()
     var opening = NewFightOpening.choose
@@ -15,6 +18,7 @@ private final class Composer {
     var customStart = Date()
     var customEnd = Date()
     var recurring = false
+    var metric = FightMetricChoice.stravaRides
     var fightTitle = "An earlier draft"
     var visibilityJoinable = true
     var inviteHandles = ["someone_else"]
@@ -43,6 +47,7 @@ private final class Composer {
             precondition(composer.inviteHandles == ["opponent"] && composer.actionText == "Make coffee")
             precondition(composer.opening == .create && composer.step == 0 && !composer.customSchedule)
             precondition(!composer.visibilityJoinable && composer.fightTitle.isEmpty && composer.recurring)
+            precondition(composer.metric == .steps, "A rematch from a profile is a Steps Fight, whatever New showed before")
             precondition(composer.model.profileChallenge == nil, "The draft is consumed once")
         }
         for days in [3, 7, 14, 30] {

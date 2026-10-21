@@ -61,6 +61,9 @@ enum FightComposer {
     var customStart = Date()
     var customEnd = Date()
     var recurring = true
+    /// What counts in New; a rematch from a profile is always Steps.
+    enum FightMetricChoice { case steps, stravaRides }
+    var metric = FightMetricChoice.stravaRides
     var fightTitle = ""
     var visibilityJoinable = false
     var inviteHandles: [String] = []

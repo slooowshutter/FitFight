@@ -6,12 +6,15 @@ struct SharedProfileIdentity: Codable, Equatable, Identifiable {
     let displayName: String
     let companionId: String?
     let avatarUrl: URL?
+    /// Username search only, from servers since 21 Oct 2026: whether this person can join a Strava Fight.
+    var stravaCanJoin: Bool? = nil
     var id: UUID { userId }
     var initials: String { String(displayName.prefix(2)).uppercased() }
 
     enum CodingKeys: String, CodingKey {
         case userId = "user_id", handle, displayName = "display_name"
         case companionId = "companion_id", avatarUrl = "avatar_url"
+        case stravaCanJoin = "strava_can_join"
     }
 }
 

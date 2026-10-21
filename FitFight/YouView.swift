@@ -27,8 +27,10 @@ struct YouView: View {
     @State private var showingBroadcastCompose = false
     @State private var showingAppleHealth = false
     @State private var connector: Connector?
+    @State private var showingStrava = false
     @State private var showingCompanionPreviewControls = false
     @StateObject private var whoop = WhoopConnectionStore()
+    @ObservedObject private var strava = StravaConnectionStore.shared
     static let profileCachePrefix = "fitfight.you."
 
     var body: some View {
@@ -268,8 +270,17 @@ struct YouView: View {
                                 ? String(appLocalized: "Connected · Updates every hour") : nil
                         ) { self.connector = connector }
                     }
+                    // Only servers that show Strava, or where this account once connected it.
+                    if let connection = strava.connection(for: session), connection.available {
+                        FFDivider()
+                        StravaConnectorRow(state: strava.state(for: session), connection: connection) {
+                            showingStrava = true
+                        }
+                    }
                 }
-                Text(String(appLocalized: "FitFight reads Apple Health. Connect your watch or app to Apple Health and it counts here too."))
+                Text(strava.connection(for: session)?.available == true
+                     ? String(appLocalized: "FitFight reads Apple Health. Connect your watch or app to Apple Health and it counts here too. Strava connects directly, for Strava Fights.")
+                     : String(appLocalized: "FitFight reads Apple Health. Connect your watch or app to Apple Health and it counts here too."))
                     .ffType(.caption)
                     .foregroundStyle(theme.textSecondary)
                     .padding(.horizontal, 16)
@@ -303,7 +314,9 @@ struct YouView: View {
         }
         .navigationTitle(String(appLocalized: "Settings"))
         .task {
-            if !staticRender { await whoop.refresh(session: session) }
+            guard !staticRender else { return }
+            await whoop.refresh(session: session)
+            await strava.refresh(session: session)
         }
         .sheet(isPresented: $showingAppleHealth) {
             health
@@ -312,6 +325,11 @@ struct YouView: View {
         }
         .sheet(item: $connector) { connector in
             ConnectorGuideSheet(connector: connector, whoop: whoop, privacy: sitePage("privacy"))
+                .fitFightTheme(themeStore.theme)
+                .presentationBackground(themeStore.theme.bg)
+        }
+        .sheet(isPresented: $showingStrava) {
+            StravaSheet(privacy: sitePage("privacy"), terms: sitePage("terms"))
                 .fitFightTheme(themeStore.theme)
                 .presentationBackground(themeStore.theme.bg)
         }
@@ -405,6 +423,8 @@ struct YouView: View {
             FFDivider()
             linkRow(String(appLocalized: "Privacy"), destination: sitePage("privacy"))
             FFDivider()
+            linkRow(String(appLocalized: "Terms"), destination: sitePage("terms"))
+            FFDivider()
             linkRow(String(appLocalized: "Support"), destination: sitePage("support"))
             FFDivider()
             navRow(String(appLocalized: "Versions")) { model.showingVersions = true }
@@ -463,11 +483,13 @@ struct YouView: View {
         }
     }
 
-    private var siteURL: URL {
-        URL(string: AppVersion.backend == "prod" ? "https://fitfight.app" : "https://staging.fitfight.app")!
+    private func sitePage(_ path: String) -> URL {
+        Self.sitePage(path)
     }
 
-    private func sitePage(_ path: String) -> URL {
+    /// A fitfight.app page in the app's language, on the website of this build's backend.
+    static func sitePage(_ path: String) -> URL {
+        let siteURL = URL(string: AppVersion.backend == "prod" ? "https://fitfight.app" : "https://staging.fitfight.app")!
         let root = AppLocalization.languageCode == "fr"
             ? siteURL.appending(path: "fr")
             : siteURL

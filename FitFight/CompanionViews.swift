@@ -967,9 +967,31 @@ struct CompanionFightSummary: View {
     private var racing: [Standing] { fight.standings.filter { !$0.invited && !$0.deferred } }
     private var mine: Standing? { racing.first { $0.person.isYou } }
     private var rival: Standing? { racing.first { !$0.person.isYou } }
+    /// Your lead over the best rival: positive is ahead, in a fastest Fight too. Only shown numbers count.
     private var gap: Double? {
-        guard !fight.isUpcoming, let mine, let best = racing.filter({ !$0.person.isYou }).map(\.score).max() else { return nil }
-        return mine.score - best
+        let rivals = racing.filter { !$0.person.isYou && $0.showsValue }.map(\.score)
+        guard !fight.isUpcoming, !fight.metric.ownOnly, let mine, mine.showsValue,
+              let best = fight.metric.lowerWins ? rivals.min() : rivals.max() else { return nil }
+        return fight.metric.lowerWins ? best - mine.score : mine.score - best
+    }
+
+    /// Your number: whole steps, or the metric with its unit ("180.1 km", "24:59").
+    private var total: String {
+        guard let mine, mine.showsValue else { return "-" }
+        return fight.metric.isSteps
+            ? mine.score.formatted(.number.precision(.fractionLength(0)))
+            : fight.metric.format(mine.score)
+    }
+
+    private var place: String {
+        if fight.isUpcoming { return String(appLocalized: "Scheduled") }
+        if fight.metric.ownOnly { return String(appLocalized: "Only you see your Strava numbers") }
+        if fight.hasNoWinner { return String(appLocalized: "No winner") }
+        if fight.isTiedForFirst && mine?.rank == 1 { return String(appLocalized: "Tied") }
+        if fight.rank == 0, !fight.metric.isSteps { return String(appLocalized: "No place yet") }
+        return fight.status == .finished
+            ? String(appLocalized: "fight.finished-rank", defaultValue: "Finished #\(fight.rank)")
+            : String(appLocalized: "fight.rank-of-count", defaultValue: "#\(fight.rank) of \(racing.count)")
     }
 
     var body: some View {
@@ -1020,11 +1042,9 @@ struct CompanionFightSummary: View {
             }
 
             HStack(alignment: .firstTextBaseline, spacing: 12) {
-                Text(fight.isUpcoming ? String(appLocalized: "Scheduled") : fight.isTiedForFirst && mine?.rank == 1 ? String(appLocalized: "Tied") : fight.status == .finished
-                     ? String(appLocalized: "fight.finished-rank", defaultValue: "Finished #\(fight.rank)")
-                     : String(appLocalized: "fight.rank-of-count", defaultValue: "#\(fight.rank) of \(racing.count)"))
+                Text(place)
                     .ffType(.label)
-                    .foregroundStyle(!fight.isUpcoming && fight.rank == 1 ? theme.mossText : theme.textSecondary)
+                    .foregroundStyle(!fight.isUpcoming && fight.rank == 1 && !fight.metric.ownOnly ? theme.mossText : theme.textSecondary)
                 Spacer(minLength: 0)
                 TimelineView(.periodic(from: .now, by: 30)) { _ in
                     Text(fight.timeLeftLabel)
@@ -1039,11 +1059,15 @@ struct CompanionFightSummary: View {
                 : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 12))
             layout {
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(mine.map { $0.score.formatted(.number.precision(.fractionLength(0))) } ?? "-")
+                    Text(total)
                         .font(.custom("Nunito-ExtraBold", size: 34, relativeTo: .largeTitle))
                         .monospacedDigit()
                         .foregroundStyle(theme.text)
-                    Text(String(appLocalized: "companion.fight-total", defaultValue: "Your steps · \(fight.durationLabel)"))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.6)
+                    Text(fight.metric.isSteps
+                         ? String(appLocalized: "companion.fight-total", defaultValue: "Your steps · \(fight.durationLabel)")
+                         : "\(fight.metric.yourLabel) · \(fight.durationLabel)")
                         .ffType(.caption)
                         .foregroundStyle(theme.textSecondary)
                 }
@@ -1051,11 +1075,13 @@ struct CompanionFightSummary: View {
                 if let gap {
                     VStack(alignment: typeSize.isAccessibilitySize ? .leading : .trailing, spacing: 3) {
                         Text(gap == 0 ? String(appLocalized: "Tied")
-                             : "\(gap > 0 ? "+" : "−")\(abs(gap).formatted(.number.precision(.fractionLength(0))))")
+                             : "\(gap > 0 ? "+" : "−")\(fight.metric.isSteps ? abs(gap).formatted(.number.precision(.fractionLength(0))) : fight.metric.format(abs(gap)))")
                             .font(.custom("Nunito-ExtraBold", size: 22, relativeTo: .title2))
                             .monospacedDigit()
                         if gap != 0 {
-                            Text(gap > 0 ? String(appLocalized: "steps ahead") : String(appLocalized: "steps behind"))
+                            Text(fight.metric.isSteps
+                                 ? (gap > 0 ? String(appLocalized: "steps ahead") : String(appLocalized: "steps behind"))
+                                 : (gap > 0 ? String(appLocalized: "ahead") : String(appLocalized: "behind")))
                                 .ffType(.caption)
                         }
                     }

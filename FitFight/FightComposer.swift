@@ -58,30 +58,155 @@ enum FightComposer {
 }
 
 struct FightComposerMetricPage: View {
+    // What counts?: the measure first, then the sport.
+    @Binding var choice: FightMetricChoice
+    /// Strava measures show only to people in the Strava test while sharing is on; someone in the
+    /// test who isn't connected gets Connect.
+    var strava: FitFightStravaConnection? = nil
+    /// Edit: what counts can't change once a Fight exists.
+    var locked = false
+    var onConnectStrava: () -> Void = {}
+
     @Environment(\.ffTheme) private var theme
+    @State private var showsMoreSports = false
+
+    private var measure: FightMeasure { FightMeasure(choice) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             VStack(alignment: .leading, spacing: 6) {
-                Text("What are you competing on?")
+                Text(String(appLocalized: "What counts?"))
                     .ffType(.heading)
                     .foregroundStyle(theme.text)
-                Text("Every fight tracks one metric. Steps is the only metric available right now.")
+                Text(locked
+                     ? String(appLocalized: "What a Fight counts can’t change after it is created.")
+                     : String(appLocalized: "Pick what everyone measures, then the sport."))
                     .ffType(.body)
                     .foregroundStyle(theme.textSecondary)
                     .lineSpacing(2)
             }
 
-            FFGroupedRows {
-                FFGroupedRow(
-                    title: String(appLocalized: "Steps"),
-                    subtitle: String(appLocalized: "Highest total wins · Apple Health"),
-                    systemImage: "figure.walk",
-                    subtitleTone: .moss,
-                    trailing: AnyView(Image(systemName: "checkmark").foregroundStyle(theme.mossText))
-                )
+            if locked {
+                FFGroupedRows {
+                    FFGroupedRow(
+                        title: choice.label,
+                        subtitle: choice.summary,
+                        systemImage: measure.systemImage,
+                        subtitleTone: .neutral,
+                        trailing: AnyView(Image(systemName: "lock").foregroundStyle(theme.textSecondary))
+                    )
+                }
+            } else {
+                FFSection(title: String(appLocalized: "Apple Health"), extraTop: false) {
+                    FFGroupedRows {
+                        measureRow(.steps)
+                        FFDivider()
+                        measureRow(.appleHealthDistance)
+                    }
+                }
+                if let strava, strava.available, strava.tester, !strava.ownOnly {
+                    FFSection(title: "Strava") {
+                        FFGroupedRows {
+                            if strava.connected && strava.activitiesAllowed {
+                                let measures = FightMeasure.strava(hiddenStatMetrics: strava.hiddenStatMetrics)
+                                ForEach(Array(measures.enumerated()), id: \.element.id) { index, item in
+                                    if index > 0 { FFDivider() }
+                                    measureRow(item)
+                                }
+                            } else {
+                                FFGroupedRow(
+                                    title: String(appLocalized: "Connect Strava"),
+                                    subtitle: strava.connected
+                                        ? String(appLocalized: "FitFight can’t see your activities yet. Connect again to count them.")
+                                        : String(appLocalized: "Count rides, runs and more from Strava"),
+                                    systemImage: "link",
+                                    subtitleTone: .neutral,
+                                    trailing: AnyView(FFPill(String(appLocalized: "Connect"), style: .solidMoss)),
+                                    action: onConnectStrava
+                                )
+                            }
+                        }
+                    }
+                }
+                if measure.needsSport {
+                    sportSection
+                } else if choice.aggregation == "fastest" {
+                    FFSection(title: String(appLocalized: "Distance")) {
+                        FFGroupedRows {
+                            ForEach(Array(FightMetricChoice.effortDistances.enumerated()), id: \.element) { index, effort in
+                                if index > 0 { FFDivider() }
+                                option(
+                                    title: FightSport.effortLabel(effort),
+                                    subtitle: nil,
+                                    selected: choice.effortDistance == effort,
+                                    enabled: true
+                                ) {
+                                    choice = measure.choice(sportGroup: "runs", effortDistance: effort)
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
+    }
+
+    private var sportSection: some View {
+        let groups = choice.source == "apple_health"
+            ? FightMetricChoice.appleHealthGroups
+            : FightMetricChoice.stravaGroups + (showsMoreSports || FightMetricChoice.moreStravaGroups.contains(choice.sportGroup ?? "")
+                ? FightMetricChoice.moreStravaGroups : [])
+        return FFSection(title: String(appLocalized: "Sport")) {
+            FFGroupedRows {
+                ForEach(Array(groups.enumerated()), id: \.element) { index, group in
+                    if index > 0 { FFDivider() }
+                    let candidate = FightMetricChoice(source: choice.source, key: choice.key, aggregation: choice.aggregation, sportGroup: group)
+                    option(
+                        title: FightSport.label(group),
+                        subtitle: FightSport.detail(group),
+                        selected: choice.sportGroup == group,
+                        enabled: candidate.allowed(hiddenStatMetrics: true)
+                    ) {
+                        choice = candidate
+                    }
+                }
+            }
+            if choice.isStrava, !showsMoreSports, !FightMetricChoice.moreStravaGroups.contains(choice.sportGroup ?? "") {
+                Button {
+                    showsMoreSports = true
+                } label: {
+                    Text(String(appLocalized: "More sports"))
+                        .ffType(.label)
+                        .foregroundStyle(theme.mossText)
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                }
+                .buttonStyle(FFHapticPlainStyle())
+            }
+        }
+    }
+
+    private func measureRow(_ item: FightMeasure) -> some View {
+        option(title: item.title, subtitle: item.subtitle, systemImage: item.systemImage,
+               selected: measure == item, enabled: true) {
+            guard measure != item else { return }
+            choice = item.choice(sportGroup: choice.sportGroup, effortDistance: choice.effortDistance)
+        }
+    }
+
+    private func option(
+        title: String, subtitle: String?, systemImage: String? = nil, selected: Bool, enabled: Bool,
+        action: @escaping () -> Void
+    ) -> some View {
+        FFGroupedRow(
+            title: title,
+            subtitle: subtitle,
+            systemImage: systemImage,
+            enabled: enabled,
+            subtitleTone: selected ? .moss : .neutral,
+            trailing: selected ? AnyView(Image(systemName: "checkmark").foregroundStyle(theme.mossText)) : nil,
+            action: enabled ? action : nil
+        )
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }
 
@@ -96,11 +221,34 @@ struct FightComposerDurationPage: View {
     var startsImmediately: Bool
     var constrainEnd: Bool
     var scheduleError: String?
+    var metric: FightMetricChoice = .steps
 
     @Environment(\.ffTheme) private var theme
 
     private var duration: String {
         FightComposer.durationLabel(days: durationDays, customSchedule: customSchedule)
+    }
+
+    private var windowRule: String {
+        if metric.isStrava {
+            return customSchedule
+                ? String(appLocalized: "Choose the exact start and end. Only activities that start inside this window count.")
+                : startsImmediately
+                    ? String(appLocalized: "It starts immediately. Activities that start after the exact end time do not count.")
+                    : String(appLocalized: "Activities that start after the exact end time do not count.")
+        }
+        if !metric.isSteps {
+            return customSchedule
+                ? String(appLocalized: "Choose the exact start and end. Only distance inside this window counts.")
+                : startsImmediately
+                    ? String(appLocalized: "It starts immediately. Distance after the exact end time does not count.")
+                    : String(appLocalized: "Distance after the exact end time does not count.")
+        }
+        return customSchedule
+            ? String(appLocalized: "Choose the exact start and end. Only steps inside this window count.")
+            : startsImmediately
+                ? String(appLocalized: "It starts immediately. Steps after the exact end time do not count.")
+                : String(appLocalized: "Steps after the exact end time do not count.")
     }
 
     var body: some View {
@@ -109,11 +257,7 @@ struct FightComposerDurationPage: View {
                 Text("How long will the fight last?")
                     .ffType(.heading)
                     .foregroundStyle(theme.text)
-                Text(customSchedule
-                     ? String(appLocalized: "Choose the exact start and end. Only steps inside this window count.")
-                     : startsImmediately
-                        ? String(appLocalized: "It starts immediately. Steps after the exact end time do not count.")
-                        : String(appLocalized: "Steps after the exact end time do not count."))
+                Text(windowRule)
                     .ffType(.body)
                     .foregroundStyle(theme.textSecondary)
                     .lineSpacing(2)
@@ -186,18 +330,22 @@ struct FightComposerDurationPage: View {
                 }
             }
 
-            FFGroupedRows {
-                FFGroupedRow(
-                    title: String(appLocalized: "Repeat when it ends"),
-                    subtitle: String(appLocalized: "The next window starts when this one ends"),
-                    systemImage: "arrow.clockwise",
-                    subtitleTone: recurring ? .moss : .neutral,
-                    trailing: AnyView(
-                        Toggle("", isOn: $recurring)
-                            .labelsHidden()
-                            .tint(theme.mossFill)
+            // Only Steps repeat. A Strava series would keep a history of everyone's Strava totals, and
+            // History counts steps.
+            if metric.isSteps {
+                FFGroupedRows {
+                    FFGroupedRow(
+                        title: String(appLocalized: "Repeat when it ends"),
+                        subtitle: String(appLocalized: "The next window starts when this one ends"),
+                        systemImage: "arrow.clockwise",
+                        subtitleTone: recurring ? .moss : .neutral,
+                        trailing: AnyView(
+                            Toggle("", isOn: $recurring)
+                                .labelsHidden()
+                                .tint(theme.mossFill)
+                        )
                     )
-                )
+                }
             }
         }
     }
@@ -211,6 +359,10 @@ struct FightComposerPeoplePage: View {
     var usernameFocused: FocusState<Bool>.Binding
     var createMode: Bool
     var onAdd: () -> Void
+    /// A Strava Fight: invite by username only, and mark anyone outside the Strava test.
+    var strava = false
+    /// Lowercased username to whether they can join a Strava Fight, from the username search.
+    @Binding var stravaEligibility: [String: Bool]
 
     @EnvironmentObject private var session: SessionStore
     @Environment(\.ffTheme) private var theme
@@ -241,37 +393,41 @@ struct FightComposerPeoplePage: View {
                     .ffType(.heading)
                     .foregroundStyle(theme.text)
                 Text(
-                    visibilityJoinable
-                        ? String(appLocalized: "Listed on Join. Anyone with the code or invite link can join. Usernames are optional.")
-                        : String(appLocalized: "New fights start private. People still join with the code or invite link. Usernames are optional.")
+                    strava
+                        ? String(appLocalized: "Only the people you add by username can join a Strava Fight. It has no code and no link.")
+                        : visibilityJoinable
+                            ? String(appLocalized: "Listed on Join. Anyone with the code or invite link can join. Usernames are optional.")
+                            : String(appLocalized: "New fights start private. People still join with the code or invite link. Usernames are optional.")
                 )
                     .ffType(.body)
                     .foregroundStyle(theme.textSecondary)
                     .lineSpacing(2)
             }
 
-            FFGroupedRows {
-                FFGroupedRow(
-                    title: String(appLocalized: "Private"),
-                    subtitle: String(appLocalized: "Default · code or invite link"),
-                    systemImage: "lock",
-                    subtitleTone: visibilityJoinable ? .neutral : .moss,
-                    trailing: visibilityJoinable
-                        ? nil
-                        : AnyView(Image(systemName: "checkmark").foregroundStyle(theme.mossText)),
-                    action: { visibilityJoinable = false }
-                )
-                FFDivider()
-                FFGroupedRow(
-                    title: String(appLocalized: "Public"),
-                    subtitle: String(appLocalized: "Listed on Join"),
-                    systemImage: "link",
-                    subtitleTone: visibilityJoinable ? .moss : .neutral,
-                    trailing: visibilityJoinable
-                        ? AnyView(Image(systemName: "checkmark").foregroundStyle(theme.mossText))
-                        : nil,
-                    action: { visibilityJoinable = true }
-                )
+            if !strava {
+                FFGroupedRows {
+                    FFGroupedRow(
+                        title: String(appLocalized: "Private"),
+                        subtitle: String(appLocalized: "Default · code or invite link"),
+                        systemImage: "lock",
+                        subtitleTone: visibilityJoinable ? .neutral : .moss,
+                        trailing: visibilityJoinable
+                            ? nil
+                            : AnyView(Image(systemName: "checkmark").foregroundStyle(theme.mossText)),
+                        action: { visibilityJoinable = false }
+                    )
+                    FFDivider()
+                    FFGroupedRow(
+                        title: String(appLocalized: "Public"),
+                        subtitle: String(appLocalized: "Listed on Join"),
+                        systemImage: "link",
+                        subtitleTone: visibilityJoinable ? .moss : .neutral,
+                        trailing: visibilityJoinable
+                            ? AnyView(Image(systemName: "checkmark").foregroundStyle(theme.mossText))
+                            : nil,
+                        action: { visibilityJoinable = true }
+                    )
+                }
             }
 
             VStack(alignment: .leading, spacing: 8) {
@@ -342,9 +498,15 @@ struct FightComposerPeoplePage: View {
                                         Text(verbatim: person.displayName)
                                             .ffType(.rowTitle)
                                             .foregroundStyle(theme.text)
-                                        Text(verbatim: "@\(person.handle)")
-                                            .ffType(.caption)
-                                            .foregroundStyle(theme.textSecondary)
+                                        if strava && person.stravaCanJoin == false {
+                                            Text(notInStravaTest(person.displayName))
+                                                .ffType(.caption)
+                                                .foregroundStyle(theme.emberText)
+                                        } else {
+                                            Text(verbatim: "@\(person.handle)")
+                                                .ffType(.caption)
+                                                .foregroundStyle(theme.textSecondary)
+                                        }
                                     }
                                     Spacer(minLength: 8)
                                     Image(systemName: "plus")
@@ -386,9 +548,15 @@ struct FightComposerPeoplePage: View {
                                         Text(verbatim: person.name)
                                             .ffType(.rowTitle)
                                             .foregroundStyle(theme.text)
-                                        Text(person.subtitle(createMode: createMode))
-                                            .ffType(.caption)
-                                            .foregroundStyle(person.isOwner ? theme.mossText : (createMode || person.pendingAdd ? theme.mossText : theme.textSecondary))
+                                        if strava && person.pendingAdd && stravaEligibility[person.handle.lowercased()] == false {
+                                            Text(notInStravaTest(person.name))
+                                                .ffType(.caption)
+                                                .foregroundStyle(theme.emberText)
+                                        } else {
+                                            Text(person.subtitle(createMode: createMode))
+                                                .ffType(.caption)
+                                                .foregroundStyle(person.isOwner ? theme.mossText : (createMode || person.pendingAdd ? theme.mossText : theme.textSecondary))
+                                        }
                                     }
                                 }
                             }
@@ -426,12 +594,19 @@ struct FightComposerPeoplePage: View {
         String(appLocalized: "fight.no-such-handle", defaultValue: "No one has the username @\(query).")
     }
 
+    private func notInStravaTest(_ name: String) -> String {
+        String(appLocalized: "strava.not-in-test", defaultValue: "\(name) isn’t in the Strava test yet")
+    }
+
     private func search(_ handle: String) async {
         guard let token = try? await session.freshAccessToken(),
               let found = try? await FitFightAPI().searchProfiles(query: handle, accessToken: token),
               handle == query else { return }
         results = found.people
         searchedQuery = handle
+        for person in found.people {
+            if let canJoin = person.stravaCanJoin { stravaEligibility[person.handle.lowercased()] = canJoin }
+        }
     }
 
     /// A username the search didn't find is refused. Tapping Add before it answers waits for it.
@@ -461,6 +636,7 @@ struct FightComposerDetailsPage: View {
     @Binding var actionText: String
     var titleFocused: FocusState<Bool>.Binding
     var actionFocused: FocusState<Bool>.Binding
+    var titlePlaceholder = String(appLocalized: "Weekend walk-off")
 
     @Environment(\.ffTheme) private var theme
 
@@ -478,7 +654,7 @@ struct FightComposerDetailsPage: View {
 
             FightComposerLimitedField(
                 label: String(appLocalized: "Title"),
-                placeholder: String(appLocalized: "Weekend walk-off"),
+                placeholder: titlePlaceholder,
                 text: $fightTitle,
                 focus: titleFocused,
                 submitLabel: .next,
@@ -569,20 +745,30 @@ struct FightComposerReviewPage: View {
     var healthBusy: Bool
     var onChange: (FightComposerStep) -> Void
     var onConnectHealth: () -> Void
+    var metric: FightMetricChoice = .steps
+    /// Edit: what counts can't change.
+    var metricLocked = false
+    var strava: FitFightStravaConnection? = nil
+    /// Usernames outside the Strava test, which the server refuses for a Strava Fight.
+    var ineligibleHandles: [String] = []
+    var onConnectStrava: () -> Void = {}
 
     @Environment(\.ffTheme) private var theme
 
     var body: some View {
         let title = fightTitle.trimmingCharacters(in: .whitespacesAndNewlines)
         let action = actionText.trimmingCharacters(in: .whitespacesAndNewlines)
-        let listing = visibilityJoinable
-            ? String(appLocalized: "Listed on Join")
-            : String(appLocalized: "Join with code or invite link")
+        let listing = metric.isStrava
+            ? String(appLocalized: "Only people you invite by username")
+            : visibilityJoinable
+                ? String(appLocalized: "Listed on Join")
+                : String(appLocalized: "Join with code or invite link")
         let opponents = opponentHandles.map { "@\($0)" }.formatted(.list(type: .and).locale(AppLocalization.locale))
         let matchup = opponents.isEmpty ? String(appLocalized: "people who join") : opponents
         let privacy = opponents.isEmpty
             ? listing
             : "\(listing) · \(opponents)"
+        let stravaReady = strava?.connected == true && strava?.activitiesAllowed == true
         let windowEnd = customSchedule
             ? customEnd
             : FightComposer.endDate(from: durationStart, days: durationDays, timeZone: timeZone)
@@ -603,12 +789,12 @@ struct FightComposerReviewPage: View {
 
             FFGroupedRows {
                 FFGroupedRow(
-                    title: String(appLocalized: "Metric"),
-                    subtitle: String(appLocalized: "Steps · highest total wins"),
-                    systemImage: "figure.walk",
+                    title: metric.isSteps ? String(appLocalized: "Metric") : String(appLocalized: "What counts"),
+                    subtitle: metric.isSteps ? String(appLocalized: "Steps · highest total wins") : metric.summary,
+                    systemImage: FightMeasure(metric).systemImage,
                     subtitleTone: .neutral,
-                    trailing: AnyView(Text("Change").ffType(.caption).foregroundStyle(theme.mossText)),
-                    action: { onChange(.metric) }
+                    trailing: metricLocked ? nil : AnyView(Text("Change").ffType(.caption).foregroundStyle(theme.mossText)),
+                    action: metricLocked ? nil : { onChange(.metric) }
                 )
                 FFDivider()
                 FFGroupedRow(
@@ -627,9 +813,10 @@ struct FightComposerReviewPage: View {
                 )
                 FFDivider()
                 FFGroupedRow(
-                    title: visibilityJoinable ? String(appLocalized: "Public") : String(appLocalized: "Private"),
+                    title: metric.isStrava ? String(appLocalized: "Invite only")
+                        : visibilityJoinable ? String(appLocalized: "Public") : String(appLocalized: "Private"),
                     subtitle: privacy,
-                    systemImage: visibilityJoinable ? "link" : "lock",
+                    systemImage: visibilityJoinable && !metric.isStrava ? "link" : "lock",
                     subtitleTone: .neutral,
                     trailing: AnyView(Text("Change").ffType(.caption).foregroundStyle(theme.mossText)),
                     action: { onChange(.people) }
@@ -653,23 +840,52 @@ struct FightComposerReviewPage: View {
                     action: { onChange(.details) }
                 )
                 FFDivider()
-                FFGroupedRow(
-                    title: String(appLocalized: "Apple Health Steps"),
-                    subtitle: CompanionPreview.isEnabled ? String(appLocalized: "Sample steps · preview") : healthConnected
-                        ? String(appLocalized: "Ready to score this fight")
-                        : String(appLocalized: "Connect to score this fight"),
-                    systemImage: "heart",
-                    enabled: !healthBusy,
-                    subtitleTone: healthConnected ? .moss : .ember,
-                    trailing: AnyView(
-                        FFPill(
-                            healthConnected ? String(appLocalized: "Connected") : String(appLocalized: "Connect"),
-                            style: healthConnected ? .softMoss : .solidMoss
-                        )
-                    ),
-                    action: healthConnected ? nil : onConnectHealth
+                if metric.isStrava {
+                    FFGroupedRow(
+                        title: "Strava",
+                        subtitle: stravaReady
+                            ? String(appLocalized: "strava.connected-as", defaultValue: "Connected as \(strava?.athlete?.name ?? "Strava")")
+                            : String(appLocalized: "Connect Strava to start this Fight"),
+                        systemImage: "figure.outdoor.cycle",
+                        subtitleTone: stravaReady ? .moss : .ember,
+                        trailing: AnyView(
+                            FFPill(
+                                stravaReady ? String(appLocalized: "Connected") : String(appLocalized: "Connect"),
+                                style: stravaReady ? .softMoss : .solidMoss
+                            )
+                        ),
+                        action: stravaReady ? nil : onConnectStrava
+                    )
+                } else {
+                    FFGroupedRow(
+                        title: metric.isSteps ? String(appLocalized: "Apple Health Steps") : String(appLocalized: "Apple Health distance"),
+                        subtitle: CompanionPreview.isEnabled ? String(appLocalized: "Sample steps · preview") : healthConnected
+                            ? String(appLocalized: "Ready to score this fight")
+                            : String(appLocalized: "Connect to score this fight"),
+                        systemImage: "heart",
+                        enabled: !healthBusy,
+                        subtitleTone: healthConnected ? .moss : .ember,
+                        trailing: AnyView(
+                            FFPill(
+                                healthConnected ? String(appLocalized: "Connected") : String(appLocalized: "Connect"),
+                                style: healthConnected ? .softMoss : .solidMoss
+                            )
+                        ),
+                        action: healthConnected ? nil : onConnectHealth
+                    )
+                    .disabled(healthBusy)
+                }
+            }
+
+            if !ineligibleHandles.isEmpty {
+                let names = ineligibleHandles.map { "@\($0)" }.formatted(.list(type: .and).locale(AppLocalization.locale))
+                FFNotice(
+                    text: String(appLocalized: "strava.invitees-not-eligible", defaultValue: "Not in the Strava test yet: \(names). Remove them to start."),
+                    tone: .ember,
+                    systemImage: "person.crop.circle.badge.xmark",
+                    actionTitle: String(appLocalized: "Change"),
+                    action: { onChange(.people) }
                 )
-                .disabled(healthBusy)
             }
 
             FFCard(fill: theme.mossWash, stroke: theme.mossText.opacity(0.18)) {
@@ -683,14 +899,23 @@ struct FightComposerReviewPage: View {
                         .ffType(.rowTitle)
                         .foregroundStyle(theme.text)
                     Text(
-                        customSchedule ? String(appLocalized: "Most Steps inside the selected window wins.") : String(
-                            appLocalized: "fight.winner-after-duration",
-                            defaultValue: "Most Steps wins after \(duration.lowercased())."
-                        )
+                        !metric.isSteps
+                            ? customSchedule
+                                ? String(appLocalized: "fight.rule-in-window", defaultValue: "\(metric.winRule) inside the selected window.")
+                                : String(appLocalized: "fight.rule-after-duration", defaultValue: "\(metric.winRule) after \(duration.lowercased()).")
+                            : customSchedule ? String(appLocalized: "Most Steps inside the selected window wins.") : String(
+                                appLocalized: "fight.winner-after-duration",
+                                defaultValue: "Most Steps wins after \(duration.lowercased())."
+                            )
                     )
                         .ffType(.body)
                         .foregroundStyle(theme.textSecondary)
-                    if recurring {
+                    ForEach(metric.countingRules, id: \.self) { rule in
+                        Text(rule)
+                            .ffType(.body)
+                            .foregroundStyle(theme.textSecondary)
+                    }
+                    if recurring && metric.isSteps {
                         Text("When it ends, the next window starts automatically.")
                             .ffType(.body)
                             .foregroundStyle(theme.textSecondary)

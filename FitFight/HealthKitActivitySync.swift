@@ -25,7 +25,10 @@ enum HealthKitActivitySync {
         }
     }
 
-    /// Uploads daily Steps only. Other activity stays in Apple Health; Profile reads it on the phone.
+    /// Daily totals the server keeps: Steps, and the three distances Apple Health distance Fights count.
+    private static let uploadedMetrics = ["steps", "walking_running_distance", "cycling_distance", "swimming_distance"]
+
+    /// Uploads daily Steps and distances. Other activity stays in Apple Health; Profile reads it on the phone.
     static func synchronize(
         store: HKHealthStore,
         api: FitFightAPI,
@@ -35,8 +38,8 @@ enum HealthKitActivitySync {
         timeZone: TimeZone,
         trace: HealthKitSyncTrace
     ) async throws -> Bool {
-        guard let kind = HealthKitActivityAggregates.totalKinds.first(where: { $0.metric == "steps" }) else {
-            return true
+        let kinds = uploadedMetrics.compactMap { name in
+            HealthKitActivityAggregates.totalKinds.first { $0.metric == name }
         }
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = timeZone
@@ -49,33 +52,37 @@ enum HealthKitActivitySync {
         if progress.timeZoneIdentifier != timeZone.identifier {
             progress = Progress(timeZoneIdentifier: timeZone.identifier)
         }
-        var metric = progress.metrics[kind.metric] ?? MetricProgress()
-        // A week before the last upload, so a phone that missed syncs for days leaves no gap.
-        let recentStart = min(
-            calendar.date(byAdding: .day, value: 1 - recentDayCount, to: today) ?? today,
-            metric.acknowledgedThrough.flatMap {
-                calendar.date(byAdding: .day, value: -recentDayCount, to: calendar.startOfDay(for: $0))
-            } ?? today
-        )
         var processingComplete = true
 
-        // Current readings lead the upload, so an initial history import never delays live totals.
-        let recent = try await HealthKitActivityAggregates.mergedDays(
-            store: store, kind: kind, start: recentStart, end: cutoff,
-            calendar: calendar, zeroDays: []
-        )
-        for offset in stride(from: 0, to: recent.count, by: 1_000) {
-            let pageProcessed = try await upload(
-                totals: Array(recent[offset..<min(offset + 1_000, recent.count)]), cutoff: cutoff,
-                timeZone: timeZone, api: api, session: session, trace: trace, userId: userId
+        // Current readings of every metric lead the upload, so an initial history import never delays live totals.
+        for kind in kinds {
+            var metric = progress.metrics[kind.metric] ?? MetricProgress()
+            // A week before the last upload, so a phone that missed syncs for days leaves no gap.
+            let recentStart = min(
+                calendar.date(byAdding: .day, value: 1 - recentDayCount, to: today) ?? today,
+                metric.acknowledgedThrough.flatMap {
+                    calendar.date(byAdding: .day, value: -recentDayCount, to: calendar.startOfDay(for: $0))
+                } ?? today
             )
-            processingComplete = pageProcessed && processingComplete
+            let recent = try await HealthKitActivityAggregates.mergedDays(
+                store: store, kind: kind, start: recentStart, end: cutoff,
+                calendar: calendar, zeroDays: []
+            )
+            for offset in stride(from: 0, to: recent.count, by: 1_000) {
+                let pageProcessed = try await upload(
+                    totals: Array(recent[offset..<min(offset + 1_000, recent.count)]), cutoff: cutoff,
+                    timeZone: timeZone, api: api, session: session, trace: trace, userId: userId
+                )
+                processingComplete = pageProcessed && processingComplete
+            }
+            metric.acknowledgedThrough = cutoff
+            progress.metrics[kind.metric] = metric
+            try save(progress, key: key)
         }
-        metric.acknowledgedThrough = cutoff
-        progress.metrics[kind.metric] = metric
-        try save(progress, key: key)
 
-        if !metric.historyComplete {
+        for kind in kinds {
+            var metric = progress.metrics[kind.metric] ?? MetricProgress()
+            guard !metric.historyComplete else { continue }
             if metric.historyCursor == nil {
                 metric.historyCursor = try await earliestSample(store: store, type: kind.type)
                     .map { calendar.startOfDay(for: $0) }

@@ -142,6 +142,8 @@ struct FightsListView: View {
         .task(id: filter) {
             if filter == .invited { await model.loadFightDiscovery(session: session) }
         }
+        // A Strava Fight's card shows Strava numbers, which never go to session replay.
+        .pausesReplay(model.fights.contains { $0.metric.isStrava })
         .sheet(isPresented: $showingSort) {
             FightsSortSheet(sort: $sort)
                 .fitFightTheme(theme)
@@ -183,13 +185,17 @@ struct FightsListView: View {
     // ponytail: Fight has no created_at on the client, so "Recently started" uses windowStart.
     private func sorted(_ fights: [Fight]) -> [Fight] {
         let now = Date()
-        // Your steps minus the best rival's. Fights without a score yet sink to the bottom.
+        // Your lead over the best rival as a share of the leader's number, so a 30 km lead and a
+        // 3,000-step lead compare. Fights without a score yet, or with hidden numbers, sink to the bottom.
         func lead(_ fight: Fight) -> Double {
-            guard !fight.isUpcoming,
-                  let me = model.youStanding(in: fight), !me.deferred,
-                  let best = fight.standings.filter({ !$0.person.isYou && !$0.invited && !$0.deferred }).map(\.score).max()
+            let rivals = fight.standings.filter { !$0.person.isYou && !$0.invited && !$0.deferred && $0.showsValue }.map(\.score)
+            guard !fight.isUpcoming, !fight.metric.ownOnly,
+                  let me = model.youStanding(in: fight), !me.deferred, me.showsValue,
+                  let best = fight.metric.lowerWins ? rivals.min() : rivals.max()
             else { return .nan }
-            return me.score - best
+            let gap = fight.metric.lowerWins ? best - me.score : me.score - best
+            let leader = fight.metric.lowerWins ? min(best, me.score) : max(best, me.score)
+            return leader > 0 ? gap / leader : gap
         }
         return fights.sorted { lhs, rhs in
             switch sort {
@@ -246,12 +252,17 @@ struct LiveFightCard: View {
                         halfBody: true
                     )
                     // Joined for the next round: no place this round.
-                    if !fight.isUpcoming, fight.standings.contains(where: { $0.person.isYou && !$0.deferred }) {
+                    if fight.metric.ownOnly {
+                        Text(String(appLocalized: "Only you see your Strava numbers"))
+                    } else if !fight.isUpcoming, fight.rank > 0, fight.standings.contains(where: { $0.person.isYou && !$0.deferred }) {
                         Text(String(appLocalized: "fight.rank-of", defaultValue: "\(AppModel.ordinal(fight.rank)) of \(fight.of)"))
                     }
                 }
                 .ffType(.caption)
                 .foregroundStyle(theme.textSecondary)
+                if fight.metric.garminData {
+                    GarminAttributionLine()
+                }
                 FFProgressBar(value: fight.isUpcoming ? 0 : elapsed / total, height: 5, fill: theme.gold)
                     .padding(.top, 2)
                 HStack {
@@ -284,20 +295,24 @@ struct LiveFightCard: View {
         if model.youStanding(in: fight)?.deferred == true {
             return (String(appLocalized: "Next round"), true, false)
         }
-        let rivals = fight.standings.filter { !$0.person.isYou && !$0.invited && !$0.deferred }.map(\.score)
-        guard let mine = model.youStanding(in: fight)?.score else {
-            guard let leader = rivals.max() else { return ("-", true, false) }
-            return (stepCount(leader), true, false)
+        // Hidden and not-sharing members have no number to race against.
+        let rivals = fight.standings.filter { !$0.person.isYou && !$0.invited && !$0.deferred && $0.showsValue }.map(\.score)
+        let best = fight.metric.lowerWins ? rivals.min() : rivals.max()
+        guard let you = model.youStanding(in: fight), you.showsValue else {
+            guard let best else { return ("-", true, false) }
+            return (stepCount(best, in: fight), true, false)
         }
-        guard let best = rivals.max() else { return (stepCount(mine), true, false) }
-        let gap = mine - best
+        let mine = you.score
+        guard let best else { return (stepCount(mine, in: fight), true, false) }
+        let gap = fight.metric.lowerWins ? best - mine : mine - best
         guard gap != 0 else { return (String(appLocalized: "Tied"), true, false) }
-        return ("\(gap < 0 ? "−" : "+")\(stepCount(abs(gap)))", gap > 0, true)
+        return ("\(gap < 0 ? "−" : "+")\(stepCount(abs(gap), in: fight))", gap > 0, true)
     }
 
-    /// Whole steps with the locale's grouping. A gap of 840 must not read "0.8k".
-    private func stepCount(_ value: Double) -> String {
-        value.formatted(.number.precision(.fractionLength(0)))
+    /// Whole steps with the locale's grouping, so a gap of 840 never reads "0.8k". Other metrics carry
+    /// their unit: "+32.3 km", "−1:51".
+    private func stepCount(_ value: Double, in fight: Fight) -> String {
+        fight.metric.isSteps ? value.formatted(.number.precision(.fractionLength(0))) : fight.metric.format(value)
     }
 }
 

@@ -1,5 +1,6 @@
 import Foundation
 import PostHog
+import SwiftUI
 
 @MainActor
 enum Analytics {
@@ -56,5 +57,54 @@ enum Analytics {
     static func reset() {
         guard started else { return }
         PostHogSDK.shared.reset()
+    }
+
+    /// Screens open that show Strava data. Strava data never goes to analytics, and screenshot mode
+    /// masks text but not drawn bars, so replay stops while any of them is on screen.
+    private static var stravaScreens = 0
+    private static var replayWasActive = false
+    private static var lastStravaScreen: Date?
+
+    /// A Strava screen is open or closed in the last 15 minutes, so a bug report or screenshot sent
+    /// now can hold Strava data. Such feedback never goes to the automatic fix agent.
+    static var recentStravaScreen: Bool {
+        stravaScreens > 0 || lastStravaScreen.map { Date().timeIntervalSince($0) < 15 * 60 } == true
+    }
+
+    static func pauseReplay() {
+        stravaScreens += 1
+        lastStravaScreen = Date()
+        guard started, stravaScreens == 1 else { return }
+        replayWasActive = PostHogSDK.shared.isSessionReplayActive()
+        PostHogSDK.shared.stopSessionRecording()
+    }
+
+    static func resumeReplay() {
+        guard stravaScreens > 0 else { return }
+        stravaScreens -= 1
+        lastStravaScreen = Date()
+        guard started, stravaScreens == 0, replayWasActive else { return }
+        PostHogSDK.shared.startSessionRecording(resumeCurrent: true)
+    }
+}
+
+/// Stops session replay while this view is on screen and `active` is true: any screen that shows
+/// a Strava Fight, the Strava sheet, or Your activities.
+struct StravaReplayPause: ViewModifier {
+    let active: Bool
+
+    func body(content: Content) -> some View {
+        content
+            .onAppear { if active { Analytics.pauseReplay() } }
+            .onDisappear { if active { Analytics.resumeReplay() } }
+            .onChange(of: active) { _, now in
+                if now { Analytics.pauseReplay() } else { Analytics.resumeReplay() }
+            }
+    }
+}
+
+extension View {
+    func pausesReplay(_ active: Bool = true) -> some View {
+        modifier(StravaReplayPause(active: active))
     }
 }

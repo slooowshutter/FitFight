@@ -86,6 +86,12 @@ struct FitFightApp: App {
                 switch ProcessInfo.processInfo.environment["FF_SHOT"] {
                 case "fight": model.openFightID = CompanionPreview.duelID
                 case "invitation": model.openFightID = CompanionPreview.invitationID
+                case "ride", "minutes", "fast5k":
+                    // The Strava sample Fights, which the app mirror opens as #fights/fight?id=ride.
+                    let shot = ProcessInfo.processInfo.environment["FF_SHOT"] ?? ""
+                    let fights = CompanionPreview.stravaFights()
+                    model.fights += fights.filter { fight in !model.fights.contains { $0.id == fight.id } }
+                    model.openFightID = CompanionPreview.stravaIDs[shot]
                 case "new": model.tab = .newFight
                 case "feed": model.tab = .feed
                 case "you": model.tab = .you
@@ -213,6 +219,7 @@ struct FitFightApp: App {
                         model.showingActivity = false
                         model.showingPreferences = false
                         model.forgetInAppAlerts()
+                        StravaConnectionStore.shared.forget()
                         return
                     }
                     Analytics.identify(userId: userId)

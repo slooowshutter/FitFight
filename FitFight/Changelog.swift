@@ -28,8 +28,15 @@ enum Changelog {
             version: "1.3.0",
             year: 2026,
             month: 10,
-            day: 20,
-            notes: "Version 1.3.0 starts here. This build changes nothing you can see yet."
+            day: 21,
+            notes: "Settings has a Strava connection for a small test group, and their Fights can count Strava activities. It opens to more people later."
+        ),
+        ReleaseNote(
+            version: "1.3.0",
+            year: 2026,
+            month: 10,
+            day: 21,
+            notes: "New can start a distance Fight from Apple Health: rides, runs and walks, or swims. Distances show in kilometres or miles, as your iPhone uses."
         ),
         ReleaseNote(
             version: "1.2.1",

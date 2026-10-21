@@ -5,10 +5,19 @@ struct Standing {
     var person: Person; var score: Double
     var invited = false; var deferred = false
     var finalStepsComplete: Bool? = nil; var rank: Int? = nil
+    var valueState: String? = nil; var noValue: Bool? = nil
+    var showsValue: Bool { (valueState ?? "shown") == "shown" && noValue != true }
 }
 // DAY_SCORE
 struct FightDay { var label: String; var scores: [DayScore]; var day: String? = nil }
-struct MemberRow { var userId: UUID; var stepCheckpoints: [FightStepCheckpoint]? }
+struct MemberRow {
+    var userId: UUID; var stepCheckpoints: [FightStepCheckpoint]?
+    var metricCheckpoints: [FightMetricCheckpoint]? = nil
+}
+struct FightMetric {
+    var isSteps = true; var isBestSoFar = false
+    static let steps = FightMetric()
+}
 enum FightStatus { case live, pending, finished }
 enum Color { case unused }
 struct Theme {
@@ -100,7 +109,54 @@ enum AppModel {
         ], status: .finished)
         model = FightDayChartModel(days: dayCards(from: members, standings: final), standings: final, theme: Theme())
         precondition(model.series.first?.person.id == b.id, "Final forfeits keep the official ranking")
-        print("Fight charts: matching totals, noon-start regression, legacy data, stale data, late sync, corrections, and final ranks passed")
+
+        // A Strava ride Fight: totals in metres from metric checkpoints, and a member who hides theirs.
+        let c = Person(id: UUID().uuidString, name: "C")
+        let ride = FightMetric(isSteps: false, isBestSoFar: false)
+        let rideStandings = orderedStandings([
+            Standing(person: a, score: 180_100), Standing(person: b, score: 212_400),
+            Standing(person: c, score: 0, valueState: "not_sharing", noValue: true),
+        ], status: .live)
+        precondition(rideStandings.map(\.person.id) == [b.id, a.id, c.id], "Hidden numbers rank after every shown one")
+        let rideMembers = [
+            MemberRow(userId: UUID(uuidString: a.id)!, stepCheckpoints: nil, metricCheckpoints: [
+                FightMetricCheckpoint(day: "2026-10-20", cutoffAt: "2026-10-20T22:00:00Z", value: 42_000),
+                FightMetricCheckpoint(day: "2026-10-21", cutoffAt: "2026-10-21T22:00:00Z", value: 180_100),
+            ]),
+            MemberRow(userId: UUID(uuidString: b.id)!, stepCheckpoints: nil, metricCheckpoints: [
+                FightMetricCheckpoint(day: "2026-10-20", cutoffAt: "2026-10-20T22:00:00Z", value: 61_000),
+                FightMetricCheckpoint(day: "2026-10-21", cutoffAt: "2026-10-21T22:00:00Z", value: 212_400),
+            ]),
+        ]
+        let rideDays = dayCards(from: rideMembers, standings: rideStandings, metric: ride)
+        precondition(rideDays.first?.scores.count == 2, "A member who doesn't share has no curve")
+        model = FightDayChartModel(days: rideDays, standings: rideStandings.filter(\.showsValue), theme: Theme())
+        precondition(model.series.map(\.daily) == [[61_000, 151_400], [42_000, 138_100]], "Ride days plot what each day added")
+        precondition(model.series.map { $0.cumulative.last! } == [212_400, 180_100])
+
+        // A fastest 5k: the lowest time ranks first and every point is the best so far, never a sum.
+        let fastest = FightMetric(isSteps: false, isBestSoFar: true)
+        let raceStandings = orderedStandings([
+            Standing(person: a, score: 1_499), Standing(person: b, score: 1_388),
+            Standing(person: c, score: 0, noValue: true),
+        ], status: .live, lowerWins: true)
+        precondition(raceStandings.map(\.person.id) == [b.id, a.id, c.id], "The lowest time leads and no run goes last")
+        let raceMembers = [
+            MemberRow(userId: UUID(uuidString: a.id)!, stepCheckpoints: nil, metricCheckpoints: [
+                FightMetricCheckpoint(day: "2026-10-13", cutoffAt: "2026-10-13T22:00:00Z", value: 1_560),
+                FightMetricCheckpoint(day: "2026-10-15", cutoffAt: "2026-10-15T22:00:00Z", value: 1_499),
+            ]),
+            MemberRow(userId: UUID(uuidString: b.id)!, stepCheckpoints: nil, metricCheckpoints: [
+                FightMetricCheckpoint(day: "2026-10-13", cutoffAt: "2026-10-13T22:00:00Z", value: 1_388),
+            ]),
+        ]
+        let raceDays = dayCards(from: raceMembers, standings: raceStandings, metric: fastest)
+        model = FightDayChartModel(
+            days: raceDays, standings: raceStandings.filter(\.showsValue), theme: Theme(), bestSoFar: true, lowerWins: true
+        )
+        precondition(model.series.map(\.daily) == [[1_388, 1_388], [1_560, 1_499]], "A best so far holds on days without a better run")
+        precondition(model.series.map(\.cumulative) == model.series.map(\.daily), "Best so far is never summed")
+        print("Fight charts: matching totals, noon-start regression, legacy data, stale data, late sync, corrections, final ranks, Strava totals, hidden members and fastest runs passed")
     }
 }
 

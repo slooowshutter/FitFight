@@ -174,7 +174,7 @@ export async function createFight(
         .map((handle) => handle.trim())
         .filter((handle) => handle.length > 0);
     const inviteeIds = new Set<string>();
-    const ineligible: string[] = [];
+    const ineligible = new Set<string>();
     for (const handle of handles) {
         const invitee = await lookupProfileByHandle(admin, handle);
         if (invitee.user_id === userId) {
@@ -185,12 +185,12 @@ export async function createFight(
             );
         }
         if (strava && !stravaMayJoinFights(invitee.handle, access)) {
-            ineligible.push(invitee.handle);
+            ineligible.add(invitee.handle);
         }
         inviteeIds.add(invitee.user_id);
     }
-    if (ineligible.length > 0) {
-        throw new StravaInviteeError(ineligible);
+    if (ineligible.size > 0) {
+        throw new StravaInviteeError([...ineligible]);
     }
     const invitees = [...inviteeIds];
     const state = input.start === "now" ? "live" : "scheduled";

@@ -10,10 +10,7 @@ import {
 import { APPLE_HEALTH_DISTANCE_METRICS } from "@/lib/domain/fights/fight-metrics";
 import { scoreFight } from "@/lib/scoring/score-fight";
 import { createDatabaseClient } from "@/lib/supabase/postgres";
-import {
-    appleHealthSportGroupValues,
-    type AppleHealthSportGroup,
-} from "@/lib/types/fights/fight-metric";
+import { appleHealthSportGroupValues } from "@/lib/types/fights/fight-metric";
 import {
     activityMeasurementSchema,
     activityRawIdSchema,
@@ -581,7 +578,7 @@ export async function publishCivilDayScores(
     userId: string,
     sourceId: string,
     fightId: string | null = null,
-    metric: "steps" | (typeof APPLE_HEALTH_DISTANCE_METRICS)[AppleHealthSportGroup] = "steps",
+    metric = "steps",
 ): Promise<void> {
     const group = appleHealthSportGroupValues.find((value) => APPLE_HEALTH_DISTANCE_METRICS[value] === metric);
     const totals = fightScoreTotalSchema.array().parse(await sql`

@@ -62,6 +62,8 @@ for theme in night day; do
     capture "$theme-fights" "#fights" "theme=$theme" FF_SHOOT=1 FF_SHOT=fights FF_COMPANION_THEME=$theme
     capture "$theme-fight" "#fights/fight?id=duel" "theme=$theme" FF_SHOOT=1 FF_SHOT=fight FF_COMPANION_THEME=$theme
     capture "$theme-invitation" "#fights/fight?id=invite" "theme=$theme" FF_SHOOT=1 FF_SHOT=invitation FF_COMPANION_THEME=$theme
+    # October Ride, the Strava Fight. The app runs in en_US, so its distances read in miles; so does the mirror.
+    capture "$theme-ride" "#fights/fight?id=ride" "theme=$theme&units=imperial" FF_SHOOT=1 FF_SHOT=ride FF_COMPANION_THEME=$theme
     capture "$theme-new" "#newFight" "theme=$theme" FF_SHOOT=1 FF_SHOT=new FF_COMPANION_THEME=$theme
     capture "$theme-feed" "#feed" "theme=$theme" FF_SHOOT=1 FF_SHOT=feed FF_COMPANION_THEME=$theme
     capture "$theme-you" "#you" "theme=$theme" FF_SHOOT=1 FF_SHOT=you FF_COMPANION_THEME=$theme

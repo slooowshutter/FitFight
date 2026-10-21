@@ -18,6 +18,7 @@ import { readAdminDashboard } from "./admin-dashboard-supabase-query";
 import { administerFight } from "./administer-fight-supabase-query";
 import { closeDueFightsForUser } from "./close-due-fights-supabase-query";
 import { createFight } from "./create-fight-supabase-query";
+import { createInvite } from "./create-invite-supabase-query";
 import { readDailyStatusRecap } from "./daily-status-supabase-query";
 import { declineMembership } from "./decline-membership-supabase-query";
 import { readFightSnapshot } from "./fight-snapshot-supabase-query";
@@ -202,6 +203,11 @@ test("only connected testers who agreed to share start a Strava Fight, and only 
         select action, consent_version from private.strava_share_consents where fight_id = ${created.id}
     `;
     assert.deepEqual(consents.map((row) => ({ ...row })), [{ action: "share", consent_version: 1 }]);
+    await assert.rejects(
+        createInvite(alex.id, created.id, theo.handle, undefined, undefined, testers),
+        (error: unknown) => error instanceof StravaInviteeError && error.handles.join() === theo.handle,
+        "a later invite also needs someone in the Strava test",
+    );
     const [unnamed] = await database`
         select name from public.fights where id = ${(await createFight(
             alex.id, { ...body, name: undefined, startsAt: new Date(Date.now() - 2 * DAY).toISOString() }, database, testers,
@@ -431,6 +437,11 @@ test("a Strava Fight waits a day for late uploads, sends no final-sync pushes, a
 
     const facts = await database.begin((sql) => loadProfileFightFacts(sql, alex.id));
     assert.ok(!facts.some((fact) => fact.id === fightId), "profiles and rivalries never count a Strava Fight");
+    const winners = (await readAdminDashboard("fights", 30, "staging", database)).charts
+        .find((chart) => chart.id === "top_winners");
+    assert.ok(winners, "the admin dashboard still reads its winners");
+    assert.ok(!winners.series.some((line) => line.points.some((point) => point.x === `@${leo.handle}`)),
+        "admin charts never rank a Strava winner");
 });
 
 test("a disconnect stops counting in live Strava Fights only, and sharing off ranks nobody", async (t) => {

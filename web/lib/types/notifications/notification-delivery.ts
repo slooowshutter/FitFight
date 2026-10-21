@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { fightMetricRowSchema } from "@/lib/types/fights/fight-metric";
 import { pendingNotificationIntentSchema } from "./notification-intent";
 import { notificationPreferencesSchema } from "./notification-preferences";
 
@@ -16,6 +17,10 @@ export const notificationDeliveryRowSchema = pendingNotificationIntentSchema.ext
     member_state: z.string().nullable(),
     final_steps_complete: z.boolean().nullable(),
     preferences: notificationPreferencesSchema.partial().nullable(),
+    /** What the Fight counts; null when the intent has no Fight. */
+    fight_metric: fightMetricRowSchema
+        .pick({ metric: true, metric_source: true, metric_aggregation: true, sport_group: true, effort_distance: true })
+        .nullable(),
 });
 export const notificationPostContextSchema = z.object({
     kind: z.string(),

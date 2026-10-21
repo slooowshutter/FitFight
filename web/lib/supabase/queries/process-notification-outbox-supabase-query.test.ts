@@ -29,6 +29,13 @@ test("friend rounds drop per-fight pushes at send time and gate their batched pu
         member_state: "accepted",
         final_steps_complete: false,
         preferences: defaultNotificationPreferences,
+        fight_metric: {
+            metric: "steps",
+            metric_source: "apple_health",
+            metric_aggregation: "total",
+            sport_group: null,
+            effort_distance: null,
+        },
     };
     const perFightKinds = ["fight_ended", "final_sync", "ending_24h", "ending_week", "fight_finalized", "daily_status"];
     const rows = [

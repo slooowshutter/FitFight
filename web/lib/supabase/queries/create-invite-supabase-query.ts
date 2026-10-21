@@ -1,9 +1,15 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Sql } from "postgres";
+import {
+    StravaInviteeError,
+    stravaFightAccess,
+    stravaMayJoinFights,
+} from "@/lib/domain/fights/strava-fight-access";
 import { newInviteToken, normalizeHandle } from "@/lib/domain/invites/token";
 import { ApiError, ERROR_CODES } from "@/lib/http";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { FightMemberRow, ProfileRow } from "@/lib/types/database";
+import type { StravaFightAccess } from "@/lib/types/fights/strava-score";
 import { loadOwnedFight } from "./fight-access-supabase-query";
 import { enqueueFightInviteNotifications } from "./notification-intents-supabase-query";
 
@@ -47,6 +53,7 @@ export async function createInvite(
     rawHandle: string,
     admin: SupabaseClient = createAdminClient(),
     sql?: Sql,
+    access: StravaFightAccess = stravaFightAccess(),
 ) {
     const fight = await loadOwnedFight(fightId, ownerId, admin);
 
@@ -72,6 +79,9 @@ export async function createInvite(
             ERROR_CODES.validation,
             "Cannot invite yourself",
         );
+    }
+    if (fight.metric_source === "strava" && !stravaMayJoinFights(profile.handle, access)) {
+        throw new StravaInviteeError([profile.handle]);
     }
 
     const { data: existingMember, error: memberLookupError } = await admin

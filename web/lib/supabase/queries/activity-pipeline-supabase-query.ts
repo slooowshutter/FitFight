@@ -7,8 +7,10 @@ import {
     workoutDayMeasurements,
     workoutDayMetricValues,
 } from "@/lib/domain/activity/activity-measurements";
+import { APPLE_HEALTH_DISTANCE_METRICS } from "@/lib/domain/fights/fight-metrics";
 import { scoreFight } from "@/lib/scoring/score-fight";
 import { createDatabaseClient } from "@/lib/supabase/postgres";
+import { appleHealthSportGroupValues } from "@/lib/types/fights/fight-metric";
 import {
     activityMeasurementSchema,
     activityRawIdSchema,
@@ -493,6 +495,11 @@ async function resolveActivity(
         `;
         await publishCivilDayScores(sql, userId, sourceId);
     }
+    for (const metric of Object.values(APPLE_HEALTH_DISTANCE_METRICS)) {
+        if (measurements.some((measurement) => measurement.scope === "day" && measurement.metric === metric)) {
+            await publishCivilDayScores(sql, userId, sourceId, null, metric);
+        }
+    }
     await mirrorLegacyStepDays(sql, userId, sourceId, selected);
 
     await sql`
@@ -562,13 +569,18 @@ async function saveMeasurements(
  * score is the sum of their stored daily Steps for the round's dates, published through the same
  * path as a phone upload. Dates, not instants, so each person's own local days count and a day
  * still counts while the phone is in another zone; the round is complete once its last date is.
+ * Apple Health distance Fights score every member this way from the daily distance `metric`
+ * (rides: cycling_distance, runs and walks: walking_running_distance, swims: swimming_distance),
+ * in whole meters.
  */
 export async function publishCivilDayScores(
     sql: TransactionSql,
     userId: string,
     sourceId: string,
     fightId: string | null = null,
+    metric = "steps",
 ): Promise<void> {
+    const group = appleHealthSportGroupValues.find((value) => APPLE_HEALTH_DISTANCE_METRICS[value] === metric);
     const totals = fightScoreTotalSchema.array().parse(await sql`
         with days as (
             select fight.id as fight_id, day.day, day.value, day.observed_through, day.updated_at,
@@ -581,10 +593,13 @@ export async function publishCivilDayScores(
                 on member.fight_id = fight.id and member.user_id = ${userId}
             join private.activity_metrics as day
                 on day.source_id = member.selected_source_id and day.scope = 'day'
-                and day.metric = 'steps'
+                and day.metric = ${metric}
                 and day.day >= (fight.starts_at at time zone fight.time_zone)::date
                 and day.day < (fight.ends_at at time zone fight.time_zone)::date
-            where (fight.host_id = ${userId} or fight.friends)
+            where ${group === undefined
+                ? sql`fight.metric = 'steps' and (fight.host_id = ${userId} or fight.friends)`
+                : sql`fight.metric = 'distance' and fight.metric_source = 'apple_health'
+                    and fight.sport_group = ${group}`}
                 and fight.state in ('live', 'awaiting_final_sync')
                 and member.state = 'accepted'
                 and member.finalized_at is null
@@ -599,7 +614,7 @@ export async function publishCivilDayScores(
             -- A date without Steps stores no day, so a stored later date also proves the last one ended.
             (case when bool_or(days.completes_round) or exists (
                     select 1 from private.activity_metrics as later
-                    where later.source_id = ${sourceId} and later.scope = 'day' and later.metric = 'steps'
+                    where later.source_id = ${sourceId} and later.scope = 'day' and later.metric = ${metric}
                         and later.day >= (fight.ends_at at time zone fight.time_zone)::date
                 ) then fight.ends_at
                 else least(fight.ends_at - interval '1 millisecond', max(days.observed_through)) end)::text as cutoff_at,
@@ -615,19 +630,33 @@ export async function publishCivilDayScores(
         group by fight.id
     `);
     if (totals.length > 0) {
-        await publishFightScores(sql, userId, sourceId, totals);
+        await publishFightScores(sql, userId, sourceId, totals, group !== undefined);
+    }
+}
+
+/** A new member of an Apple Health distance Fight scores the days their phone already sent. */
+export async function publishDistanceFightScores(
+    sql: TransactionSql,
+    userId: string,
+    sourceId: string,
+    fightId: string,
+): Promise<void> {
+    for (const metric of Object.values(APPLE_HEALTH_DISTANCE_METRICS)) {
+        await publishCivilDayScores(sql, userId, sourceId, fightId, metric);
     }
 }
 
 /**
  * Publish exact-window totals as the member's newest score revisions, then rescore.
  * Final or changed Fights are skipped: their frozen result follows the finalization policy.
+ * `distance`: Apple Health distance totals in meters, charted with metric checkpoints, never Steps.
  */
 async function publishFightScores(
     sql: TransactionSql,
     userId: string,
     sourceId: string,
     totals: FightScoreTotal[],
+    distance = false,
 ): Promise<void> {
     const fights = healthKitAggregateFightSchema.array().parse(
         await sql`
@@ -642,6 +671,7 @@ async function publishFightScores(
                 and member.state = 'accepted'
                 and member.finalized_at is null
                 and fight.state in ('live', 'awaiting_final_sync')
+                and fight.metric = ${distance ? "distance" : "steps"}
                 and fight.id = any(${sql.array(totals.map((total) => total.fight_id))}::uuid[])
             order by fight.id
             for update of fight, member
@@ -661,7 +691,14 @@ async function publishFightScores(
                 fight_id: total.fight_id,
                 cutoff_at: total.cutoff_at,
                 value: total.steps,
-                step_checkpoints: total.step_checkpoints,
+                step_checkpoints: distance ? null : total.step_checkpoints,
+                metric_checkpoints: distance
+                    ? (total.step_checkpoints ?? []).map((point) => ({
+                          day: point.day,
+                          cutoff_at: point.cutoff_at,
+                          value: point.steps,
+                      }))
+                    : null,
                 input_hash: total.input_hash,
                 final_steps_complete:
                     Date.parse(total.cutoff_at) >= Date.parse(fight.ends_at),
@@ -675,12 +712,14 @@ async function publishFightScores(
     await sql`
         insert into private.fight_score_snapshots (
             fight_id, user_id, source_id, cutoff_at, value,
-            input_hash, calculation_version, is_final, created_at, step_checkpoints
+            input_hash, calculation_version, is_final, created_at, step_checkpoints, metric_checkpoints
         )
         select snapshot.fight_id, ${userId}, ${sourceId}, snapshot.cutoff_at,
-            snapshot.value, snapshot.input_hash, 1, false, clock_timestamp(), snapshot.step_checkpoints
+            snapshot.value, snapshot.input_hash, 1, false, clock_timestamp(), snapshot.step_checkpoints,
+            snapshot.metric_checkpoints
         from jsonb_to_recordset(${sql.json(snapshots)}::jsonb) as snapshot (
-            fight_id uuid, cutoff_at timestamptz, value numeric, input_hash text, step_checkpoints jsonb
+            fight_id uuid, cutoff_at timestamptz, value numeric, input_hash text, step_checkpoints jsonb,
+            metric_checkpoints jsonb
         )
         on conflict (fight_id, user_id, cutoff_at, input_hash) do nothing
     `;

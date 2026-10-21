@@ -7,6 +7,13 @@ import {
 } from "./membership-decision";
 import { fightVisibilityValues } from "./fight-visibility";
 import { fightStepCheckpointSchema } from "./fight-step-checkpoint";
+import {
+    fightMemberScoreStateSchema,
+    fightMetricCheckpointSchema,
+    fightMetricRowSchema,
+    fightSnapshotMetricFightFieldsSchema,
+    fightSnapshotMetricMemberFieldsSchema,
+} from "./fight-metric";
 import { friendRoundLengthSchema } from "./friend-fight";
 
 const timestampSchema = z.string().datetime({ offset: true });
@@ -120,6 +127,47 @@ export const fightSnapshotSchema = z.object({
         .optional(),
 });
 
+/** The snapshot for clients that send the fight-metrics feature: every Fight names its metric. */
+export const fightMetricSnapshotSchema = fightSnapshotSchema.extend({
+    fights: z.array(
+        fightSnapshotSchema.shape.fights.element.merge(
+            fightSnapshotMetricFightFieldsSchema,
+        ),
+    ),
+    members: z.array(
+        fightSnapshotSchema.shape.members.element.merge(
+            fightSnapshotMetricMemberFieldsSchema,
+        ),
+    ),
+});
+
+/** The snapshot query's rows, before the viewer rule and the client's features shape the response. */
+export const fightSnapshotRowSchema = fightSnapshotSchema.extend({
+    fights: z.array(
+        fightSnapshotSchema.shape.fights.element
+            .extend({ friends: z.boolean() })
+            .merge(fightMetricRowSchema.omit({ manual_activities: true })),
+    ),
+    members: z.array(
+        fightSnapshotSchema.shape.members.element.extend({
+            score_state: fightMemberScoreStateSchema.nullable(),
+            garmin_sourced: z.boolean(),
+            metric_checkpoints: z.array(fightMetricCheckpointSchema).nullable(),
+        }),
+    ),
+    friends: fightSnapshotSchema.shape.friends.unwrap(),
+    profiles: z.array(
+        z.object({
+            user_id: z.string().uuid(),
+            handle: z.string(),
+            display_name: z.string(),
+            avatar_media_id: z.string().uuid().nullable().optional(),
+            companion_id: companionIdSchema.nullable().default(null),
+            companion_image_url: z.string().url().nullish(),
+        }),
+    ),
+});
+
 /** The caller's friendships as GET /friends shows them: blocked and deleted people left out. */
 export const snapshotFriendshipsRowSchema = z.object({
     requests: z.number().int().nonnegative(),
@@ -140,6 +188,8 @@ export const userFightMaintenanceSchema = z.object({
 
 export type FightSnapshotRequest = z.infer<typeof fightSnapshotRequestSchema>;
 export type FightSnapshot = z.infer<typeof fightSnapshotSchema>;
+export type FightMetricSnapshot = z.infer<typeof fightMetricSnapshotSchema>;
+export type FightSnapshotRow = z.infer<typeof fightSnapshotRowSchema>;
 export type SnapshotFriendshipsRow = z.infer<typeof snapshotFriendshipsRowSchema>;
 export type FightMaintenanceCandidate = z.infer<
     typeof fightMaintenanceCandidateSchema

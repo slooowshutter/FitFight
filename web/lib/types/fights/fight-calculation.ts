@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { membershipDecisionRowSchema } from "./membership-decision";
+import { fightMemberScoreStateSchema, fightMetricRowSchema } from "./fight-metric";
 
 const timestampSchema = z
     .string()
@@ -20,12 +21,17 @@ export const fightCalculationRowSchema = z.object({
     default_goal_value: z.coerce.number().finite().nullable(),
     host_id: z.string().uuid().nullable(),
     friends: z.boolean(),
+    metric: fightMetricRowSchema.shape.metric,
+    metric_source: fightMetricRowSchema.shape.metric_source,
+    metric_aggregation: fightMetricRowSchema.shape.metric_aggregation,
 });
 
 export const fightCalculationMemberSchema = z.object({
     user_id: z.string().uuid(),
     personal_target: z.coerce.number().finite().nullable(),
     input_revision: z.number().int().nullable(),
+    /** Null outside Strava Fights. Only 'counting' members are ranked in a Strava Fight. */
+    score_state: fightMemberScoreStateSchema.nullable(),
 });
 
 export const fightCalculationSnapshotSchema = z.object({
@@ -33,6 +39,8 @@ export const fightCalculationSnapshotSchema = z.object({
     user_id: z.string().uuid(),
     value: z.coerce.number().finite().nonnegative(),
     cutoff_at: timestampSchema,
+    /** A Longest or Fastest snapshot without checkpoints: every counted activity left. */
+    no_value: z.boolean(),
 });
 
 export type FightCalculationRow = z.infer<typeof fightCalculationRowSchema>;

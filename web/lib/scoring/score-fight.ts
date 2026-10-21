@@ -2,17 +2,21 @@ import type { OutcomeRule } from "../types/database";
 
 export type ScoreMemberInput = {
     userId: string;
-    value: number;
+    /** Null: no qualifying value, as in a Longest or Fastest Fight with no counted activity. */
+    value: number | null;
     personalTarget: number | null;
 };
 
 export type ScoreMemberResult = {
     userId: string;
-    currentValue: number;
-    rank: number;
+    currentValue: number | null;
+    rank: number | null;
     outcomeMinor: number;
     hitGoal: boolean;
 };
+
+/** "lower": the lowest value wins, as in a Fastest Fight. */
+export type ScoreDirection = "higher" | "lower";
 
 export function fightPot(
     stakeMinor: number | null | undefined,
@@ -25,8 +29,19 @@ export function fightPot(
     return stake * acceptedCount;
 }
 
-export function competitionRank(value: number, values: number[]): number {
-    return values.filter((other) => other > value).length + 1;
+/** 1 plus the number of strictly better values; null values never beat anyone. */
+export function competitionRank(
+    value: number,
+    values: (number | null)[],
+    direction: ScoreDirection = "higher",
+): number {
+    return (
+        values.filter(
+            (other) =>
+                other !== null &&
+                (direction === "lower" ? other < value : other > value),
+        ).length + 1
+    );
 }
 
 function splitEvenly(total: number, userIds: string[]): Map<string, number> {
@@ -51,7 +66,7 @@ function allocateProportional(
     pot: number,
 ): Map<string, number> {
     const out = new Map<string, number>();
-    const total = members.reduce((sum, member) => sum + member.value, 0);
+    const total = members.reduce((sum, member) => sum + (member.value ?? 0), 0);
     if (pot <= 0 || total <= 0) {
         for (const member of members) {
             out.set(member.userId, 0);
@@ -61,7 +76,7 @@ function allocateProportional(
 
     const exact = members.map((member) => ({
         userId: member.userId,
-        exact: (member.value / total) * pot,
+        exact: ((member.value ?? 0) / total) * pot,
     }));
     const floors = exact.map((row) => ({
         userId: row.userId,
@@ -104,28 +119,37 @@ function goalTarget(
     return null;
 }
 
+/**
+ * Ranks and pot shares. A member with a null value ranks after everyone, with a null rank.
+ * `highest_total` with direction "lower" is a Fastest Fight: the best value wins.
+ */
 export function scoreFight(input: {
     outcomeRule: OutcomeRule;
     stakeMinor: number | null;
     defaultGoalValue: number | null;
     members: ScoreMemberInput[];
+    direction?: ScoreDirection;
 }): ScoreMemberResult[] {
     const members = input.members;
+    const direction = input.direction ?? "higher";
     const values = members.map((member) => member.value);
     const pot = fightPot(input.stakeMinor, members.length);
     const outcomes = new Map<string, number>();
 
     switch (input.outcomeRule) {
         case "highest_total": {
-            const top = members.reduce(
-                (max, member) => Math.max(max, member.value),
-                0,
-            );
+            const scored = values.filter((value) => value !== null);
+            const top =
+                direction === "lower"
+                    ? scored.length > 0 ? Math.min(...scored) : null
+                    : Math.max(0, ...scored);
             const winners = members
-                .filter((member) => member.value === top)
+                .filter((member) => member.value !== null && member.value === top)
                 .map((m) => m.userId);
             const split =
-                top > 0 ? splitEvenly(pot, winners) : new Map<string, number>();
+                top !== null && (direction === "lower" || top > 0)
+                    ? splitEvenly(pot, winners)
+                    : new Map<string, number>();
             for (const member of members) {
                 outcomes.set(member.userId, split.get(member.userId) ?? 0);
             }
@@ -142,7 +166,7 @@ export function scoreFight(input: {
             const hitters = members
                 .filter((member) => {
                     const target = goalTarget(member, input.defaultGoalValue);
-                    return target !== null && member.value >= target;
+                    return target !== null && (member.value ?? 0) >= target;
                 })
                 .map((member) => member.userId);
             const split = splitEvenly(pot, hitters);
@@ -163,10 +187,18 @@ export function scoreFight(input: {
             return {
                 userId: member.userId,
                 currentValue: member.value,
-                rank: competitionRank(member.value, values),
+                rank:
+                    member.value === null
+                        ? null
+                        : competitionRank(member.value, values, direction),
                 outcomeMinor: outcomes.get(member.userId) ?? 0,
-                hitGoal: target !== null && member.value >= target,
+                hitGoal: target !== null && (member.value ?? 0) >= target,
             };
         })
-        .sort((a, b) => a.rank - b.rank || a.userId.localeCompare(b.userId));
+        .sort(
+            (a, b) =>
+                (a.rank ?? Number.MAX_SAFE_INTEGER) -
+                    (b.rank ?? Number.MAX_SAFE_INTEGER) ||
+                a.userId.localeCompare(b.userId),
+        );
 }

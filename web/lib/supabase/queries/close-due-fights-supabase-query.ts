@@ -21,10 +21,13 @@ const BATCH = 25;
 /**
  * When an awaiting Fight can finalize: now if no missing final sync can change a rank (Steps only go
  * up, so only a lone missing leader may still be missing), else at its deadline, else never.
+ * A Strava Fight always waits for its deadline: totals can fall and late uploads still count.
  * recalculateFight decides; this keeps Fights still waiting for someone out of every tick.
  */
 function awaitingDueAt(database: Sql) {
     return database`case
+        when fight.metric_source = 'strava'
+            then fight.ends_at + fight.final_sync_grace_seconds * interval '1 second'
         when (
             select count(*) > 0 and (
                 count(*) filter (where not racer.final_steps_complete) = 0

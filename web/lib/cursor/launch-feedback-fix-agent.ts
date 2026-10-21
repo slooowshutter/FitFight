@@ -25,6 +25,18 @@ export async function launchFeedbackFixAgent(
     fetchImpl: typeof fetch = fetch,
     senderMetadata: FeedbackMetadata = {},
 ): Promise<{ agent_id: string; agent_url: string }> {
+    // Strava's terms bar its data from automated tools, and a screenshot or device note from a
+    // Strava screen can hold it. Marc fixes those reports himself.
+    if (
+        detail.post.metadata.strava_screen === true ||
+        detail.comments.some((comment) => comment.metadata.strava_screen === true)
+    ) {
+        throw new ApiError(
+            409,
+            ERROR_CODES.conflict,
+            "This report was sent from a screen with Strava data, so it stays with you. Fix it without Cursor.",
+        );
+    }
     const apiKey = cursorApiKeySchema.safeParse(process.env.CURSOR_API_KEY);
     if (!apiKey.success) {
         throw new ApiError(

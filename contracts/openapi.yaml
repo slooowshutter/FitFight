@@ -2155,6 +2155,10 @@ paths:
         get:
             operationId: getProviderUploadContext
             summary: Return server-authoritative Fight windows for Apple Health synchronization.
+            description: >
+                Steps Fights only. The server scores every other Fight itself: Strava Fights from Strava, and
+                Apple Health distance Fights from the daily distance totals of /healthkit/activity. A sync that
+                submits a window for any other Fight fails with 400 validation.
             security: [{ bearerAuth: [] }]
             parameters:
                 - { $ref: "#/components/parameters/AppVersion" }
@@ -2642,6 +2646,13 @@ paths:
                         application/json:
                             schema:
                                 { $ref: "#/components/schemas/FightSummary" }
+                "400": { description: "code invalid_metric (not in the catalog) or validation (a Fight other than Steps with another outcome rule or a money stake; a Strava Fight that is public or repeats)." }
+                "403": { description: "code strava_unavailable: the creator is not in the Strava test, or sharing is off." }
+                "409":
+                    description: code strava_required, strava_consent_required, or strava_invitee_not_eligible with the usernames that cannot join.
+                    content:
+                        application/json:
+                            schema: { $ref: "#/components/schemas/StravaInviteeNotEligible" }
     /founder-fight:
         post:
             operationId: createFounderFight
@@ -2705,6 +2716,11 @@ paths:
                         application/json:
                             schema:
                                 { $ref: "#/components/schemas/InviteCreated" }
+                "409":
+                    description: In a Strava Fight, code strava_invitee_not_eligible when this person cannot join it now.
+                    content:
+                        application/json:
+                            schema: { $ref: "#/components/schemas/StravaInviteeNotEligible" }
     /invites/{token}/accept:
         post:
             operationId: acceptInvite
@@ -2712,6 +2728,7 @@ paths:
             parameters:
                 - { $ref: "#/components/parameters/AppVersion" }
                 - { $ref: "#/components/parameters/AppBuild" }
+                - { $ref: "#/components/parameters/ClientFeatures" }
                 - in: path
                   name: token
                   required: true
@@ -2800,9 +2817,9 @@ paths:
                                 properties:
                                     fight_id: { type: string, format: uuid }
                                     score_state: { type: string, enum: [counting, not_sharing, disconnected, removed] }
-                "403": { description: code strava_unavailable }
-                "404": { description: Not a Strava Fight the caller joined. }
-                "409": { description: code strava_consent_required or strava_required }
+                "403": { description: code strava_unavailable, or forbidden when the caller has not joined this Fight. }
+                "404": { description: Not a Strava Fight. }
+                "409": { description: "code strava_consent_required or strava_required, or conflict when the Fight is over." }
     /fights/{fightID}/decline:
         post:
             operationId: declineFight
@@ -4808,7 +4825,21 @@ components:
                         this version. A Strava Fight also needs visibility invite_only, recurring false, outcomeRule
                         highest_total and a stakeKind other than money. Errors: 400 invalid_metric, 403
                         strava_unavailable, 409 strava_required, strava_consent_required, or
-                        strava_invitee_not_eligible (body adds handles).
+                        strava_invitee_not_eligible (body adds handles). An Apple Health distance Fight (source
+                        apple_health, metric distance, sportGroup rides, runs_walks or swims) needs outcomeRule
+                        highest_total and no money stake; it closes 24 hours after its end, and the server scores it
+                        from daily distance. Without a name, a Fight other than Steps is named after its measure,
+                        for example "Ride distance".
+        StravaInviteeNotEligible:
+            type: object
+            required: [error, code]
+            properties:
+                error: { type: string }
+                code: { type: string }
+                handles:
+                    type: array
+                    description: With code strava_invitee_not_eligible, the usernames that cannot join a Strava Fight now.
+                    items: { type: string }
         FightSummary:
             type: object
             required: [id, state]

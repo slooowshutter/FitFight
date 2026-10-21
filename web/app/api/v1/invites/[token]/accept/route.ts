@@ -1,4 +1,4 @@
-import { apiRoute, corsPreflight, json, readJson } from "@/lib/http";
+import { apiRoute, clientFeatures, corsPreflight, json, readJson } from "@/lib/http";
 import { acceptInvite } from "@/lib/supabase/queries/accept-invite-supabase-query";
 import { verifyUser } from "@/lib/supabase/queries/auth-supabase-query";
 import { membershipAcceptRequestSchema } from "@/lib/types/fights/join-start";
@@ -19,6 +19,11 @@ export const POST = apiRoute<{ token: string }>(async (request, { params }) => {
         params.token,
         parsed.data.personalTarget,
         parsed.data.start,
+        undefined,
+        {
+            metrics: clientFeatures(request).has("fight-metrics"),
+            shareConsentVersion: parsed.data.shareConsentVersion,
+        },
     );
     return json(fight);
 });

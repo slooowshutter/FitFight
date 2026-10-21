@@ -81,11 +81,13 @@ export async function insertNotificationIntentsWithAlertBody(
     `;
 }
 
+/** `finalSync` false: the Fight does not count phone Steps, so nobody is asked to send final steps. */
 export async function enqueueAwaitingFinalSyncNotifications(
     sql: Sql,
     fightId: string,
     endsAt: string,
     members: MemberCompletion[],
+    finalSync = true,
 ): Promise<void> {
     const endsAtMs = Date.parse(endsAt);
     const rows = members.flatMap((member) => [
@@ -100,7 +102,7 @@ export async function enqueueAwaitingFinalSyncNotifications(
             route: routeForFight(fightId),
             copy_key: "fight_ended_everyone",
         },
-        ...(!member.final_steps_complete ? [{
+        ...(finalSync && !member.final_steps_complete ? [{
             idempotency_key: idempotencyKey(fightId, member.user_id, "final_sync", "t0"),
             user_id: member.user_id,
             fight_id: fightId,

@@ -1,6 +1,7 @@
 import { after } from "next/server";
 import {
     apiRoute,
+    clientFeatures,
     corsPreflight,
     json,
     readJson,
@@ -42,7 +43,14 @@ export const POST = apiRoute(async (request, { timing }) => {
     after(() => processDueNotifications(new Date(), sql));
     return json(
         await measureRequestStage(timing, "db", () =>
-            readFightSnapshot(userId, timeZone, undefined, hosted, friends),
+            readFightSnapshot(
+                userId,
+                timeZone,
+                undefined,
+                hosted,
+                friends,
+                clientFeatures(request).has("fight-metrics"),
+            ),
         ),
     );
 }, "fights_refresh");

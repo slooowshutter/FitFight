@@ -101,6 +101,8 @@ async function readLiveMemberRows(database: Sql): Promise<LiveMemberRow[]> {
         ) as installation on true
         where fight.state = 'live'
             and not fight.friends
+            -- The generated check-in never reads Strava places or any Fight other than Steps.
+            and fight.metric = 'steps'
             and fight.host_id is distinct from member.user_id
             and coalesce(preferences.enabled, true)
             and coalesce(preferences.daily_status, false)
@@ -233,11 +235,12 @@ export async function readDailyStatusRecap(
     database: Sql = createDatabaseClient(),
 ): Promise<{ recap: string; sent_at: string } | null> {
     const [member] = await database<{ user_id: string }[]>`
-        select user_id
-        from public.fight_members
-        where fight_id = ${fightId}
-            and user_id = ${userId}
-            and state = 'accepted'
+        select member.user_id
+        from public.fight_members as member
+        join public.fights as fight on fight.id = member.fight_id and fight.metric = 'steps'
+        where member.fight_id = ${fightId}
+            and member.user_id = ${userId}
+            and member.state = 'accepted'
         limit 1
     `;
     if (!member) {

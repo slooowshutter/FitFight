@@ -1,42 +1,37 @@
-import { z } from "zod";
 import type { Sql } from "postgres";
+import { fightSnapshotMetricView } from "@/lib/domain/fights/fight-snapshot-view";
 import { ApiError, ERROR_CODES } from "@/lib/http";
+import { stravaSettings } from "@/lib/strava/strava-settings";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createDatabaseClient } from "@/lib/supabase/postgres";
 import {
+    fightMetricSnapshotSchema,
+    fightSnapshotRowSchema,
     fightSnapshotSchema,
     snapshotFriendshipsRowSchema,
+    type FightMetricSnapshot,
     type FightSnapshot,
+    type FightSnapshotRow,
 } from "@/lib/types/fights/fight-snapshot";
-import { companionIdSchema } from "@/lib/types/companions/companion";
 import { FRIEND_FIGHT_WEEK_SECONDS } from "@/lib/types/fights/friend-fight";
+import type { StravaSettings } from "@/lib/types/strava/strava";
 import { mapMedia, signMediaUrls, type MediaRow } from "./media-supabase-query";
 
-const snapshotRowSchema = fightSnapshotSchema.extend({
-    fights: z.array(
-        fightSnapshotSchema.shape.fights.element.extend({ friends: z.boolean() }),
-    ),
-    friends: fightSnapshotSchema.shape.friends.unwrap(),
-    profiles: z.array(
-        z.object({
-            user_id: z.string().uuid(),
-            handle: z.string(),
-            display_name: z.string(),
-            avatar_media_id: z.string().uuid().nullable().optional(),
-            companion_id: companionIdSchema.nullable().default(null),
-            companion_image_url: z.string().url().nullish(),
-        }),
-    ),
-});
-
-/** Read with the caller's RLS policies; the pooler's server role must not broaden visibility. */
+/**
+ * Read with the caller's RLS policies; the pooler's server role must not broaden visibility.
+ * Without `metrics` (installed builds) the response is Steps Fights only, byte for byte as before.
+ * With it, every Fight names its metric, and in a Strava Fight another member's value shows only to
+ * a joined caller, with sharing on, while that member shares (plan C.3).
+ */
 export async function readFightSnapshot(
     userId: string,
     timeZone: string,
     database: Sql = createDatabaseClient(),
     hosted = false,
     friends = false,
-): Promise<FightSnapshot> {
+    metrics = false,
+    settings: StravaSettings = stravaSettings(),
+): Promise<FightMetricSnapshot> {
     const row = await database.begin("read only", async (sql) => {
         // NOTE: friendships are private and the reader role cannot see them, so read the caller's
         // friends and incoming requests (as GET /friends lists them) before dropping to that role.
@@ -76,9 +71,11 @@ export async function readFightSnapshot(
                         where image.fight_id = fight.id and image.status = 'ready'
                         order by image.finished_at desc
                         limit 1
-                    ) as group_image_url
+                    ) as group_image_url,
+                    metric, metric_source, metric_aggregation, sport_group, sport_types, effort_distance
                 from public.fights as fight
-                where ${hosted
+                -- Installed builds show every Fight in steps, so they only ever receive Steps Fights.
+                where (${metrics}::boolean or fight.metric = 'steps') and (${hosted
                     // ponytail: every current hosted round in one payload; page it if a host has thousands.
                     ? sql`fight.host_id = ${userId} and fight.state in ('live', 'awaiting_final_sync')
                         and (
@@ -105,15 +102,18 @@ export async function readFightSnapshot(
                             select id from public.fights where owner_id = ${userId}
                             union
                             select fight_id from public.fight_members where user_id = ${userId}
-                        )`}
+                        )`})
             ), visible_members as materialized (
                 select member.fight_id, member.user_id, member.state, member.current_value,
                     member.rank, member.final_value, member.last_synced_at, member.final_steps_complete,
                     case when history.value = coalesce(member.current_value, member.final_value)
-                        then history.step_checkpoints end as step_checkpoints
+                        then history.step_checkpoints end as step_checkpoints,
+                    member.score_state, member.garmin_sourced,
+                    case when history.value = coalesce(member.current_value, member.final_value)
+                        then history.metric_checkpoints end as metric_checkpoints
                 from public.fight_members as member
                 left join lateral (
-                    select snapshot.value, snapshot.step_checkpoints
+                    select snapshot.value, snapshot.step_checkpoints, snapshot.metric_checkpoints
                     from private.fight_score_snapshots as snapshot
                     where snapshot.fight_id = member.fight_id and snapshot.user_id = member.user_id
                         and snapshot.source_id = member.selected_source_id
@@ -136,12 +136,14 @@ export async function readFightSnapshot(
                 from public.fight_series
                 where id in (select series_id from visible_fights)
             ), chart_bounds as (
+                -- Apple Health Steps days chart Steps Fights only.
                 select min((starts_at at time zone ${timeZone})::date) as first_day,
                     max(least(
                         ((ends_at - interval '1 microsecond') at time zone ${timeZone})::date,
                         (starts_at at time zone ${timeZone})::date + 40
                     )) as last_day
                 from visible_fights
+                where metric = 'steps'
             ), shared_windows as materialized (
                 -- NOTE: materialized keeps these bounds plain dates. Inlined, the non-leakproof
                 -- "at time zone" would run after step_days RLS instead of as an index condition.
@@ -152,6 +154,7 @@ export async function readFightSnapshot(
                 join visible_members as racer on racer.fight_id = viewer.fight_id and racer.state = 'accepted'
                 join visible_fights as fight on fight.id = viewer.fight_id
                 where viewer.user_id = ${userId} and viewer.state in ('accepted', 'deferred')
+                    and fight.metric = 'steps'
             ), visible_days as (
                 -- Same rows step_days_select_self_or_fight admits in the chart window: the caller's
                 -- own days, plus accepted racers' days inside a Fight the caller races or sits out.
@@ -208,16 +211,21 @@ export async function readFightSnapshot(
                 )
             ) as snapshot
         `;
-        return snapshotRowSchema.parse(result.snapshot);
+        return fightSnapshotRowSchema.parse(result.snapshot);
     });
-    return fightSnapshotSchema.parse({
+    const profiles = await attachProfileAvatars(row.profiles);
+    if (!metrics) {
+        return fightSnapshotSchema.parse({ ...row, profiles });
+    }
+    return fightMetricSnapshotSchema.parse({
         ...row,
-        profiles: await attachProfileAvatars(row.profiles),
+        ...fightSnapshotMetricView(row, userId, settings.friendDisplay),
+        profiles,
     });
 }
 
 async function attachProfileAvatars(
-    profiles: z.infer<typeof snapshotRowSchema>["profiles"],
+    profiles: FightSnapshotRow["profiles"],
 ): Promise<FightSnapshot["profiles"]> {
     const ids = [
         ...new Set(

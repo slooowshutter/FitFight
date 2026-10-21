@@ -1,4 +1,5 @@
 import type { Sql } from "postgres";
+import { fightMetricLabel } from "@/lib/domain/fights/fight-metrics";
 import { friendsResultsNotificationAlert, notificationAlert } from "@/lib/notifications/notification-copy";
 import {
     friendsResultsCountsSchema,
@@ -136,8 +137,26 @@ export async function readNotificationContent(
         timeZone: row.time_zone, weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit",
     }).format(row.kind === "final_sync" ? (row.sync_deadline ?? row.ends_at) : row.ends_at);
     let alert = notificationAlert(row.copy_key, locale);
+    // Installed builds never list a Fight that does not count Steps, so its pushes name the measure
+    // and ask for the latest app. No push ever carries a number.
+    const measure = row.fight_metric !== null && row.fight_metric.metric !== "steps" ? row.fight_metric : null;
+    const strava = measure?.metric_source === "strava";
     switch (row.kind) {
         case "fight_invite":
+            if (measure) {
+                const who = row.owner_handle ? `@${row.owner_handle}` : (fr ? "Quelqu’un" : "Someone");
+                const label = fightMetricLabel({
+                    source: measure.metric_source,
+                    metric: measure.metric,
+                    aggregation: measure.metric_aggregation,
+                    sportGroup: measure.sport_group,
+                    effortDistance: measure.effort_distance,
+                });
+                alert = { title: row.fight_name, body: fr
+                    ? `${who} t’a défié. Ce défi compte ${strava ? "les activités Strava" : "la distance Apple Health"}. Ouvre la dernière version de FitFight pour participer.`
+                    : `${who} challenged you: ${label}. Open the latest FitFight to join.` };
+                break;
+            }
             alert = { title: row.fight_name, body: row.owner_handle
                 ? (fr ? `@${row.owner_handle} t’a invité à ce défi.` : `@${row.owner_handle} invited you to this fight.`)
                 : (fr ? "Tu as reçu une invitation à ce défi." : "You were invited to this fight.") };
@@ -156,6 +175,21 @@ export async function readNotificationContent(
                     : `Fight ended. Open FitFight before ${deadline} to submit your final steps.` };
             break;
         case "fight_ended":
+            if (strava && row.sync_deadline !== null) {
+                const lateUntil = new Intl.DateTimeFormat(fr ? "fr-FR" : "en-GB", {
+                    timeZone: row.time_zone, weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit",
+                }).format(row.sync_deadline);
+                alert = { title: row.fight_name, body: fr
+                    ? `Défi terminé. Les activités Strava envoyées en retard comptent jusqu’au ${lateUntil}.`
+                    : `Fight over. Late Strava uploads count until ${lateUntil}.` };
+                break;
+            }
+            if (measure) {
+                alert = { title: row.fight_name, body: fr
+                    ? "Défi terminé. Les résultats attendent les dernières données Apple Health."
+                    : "Fight ended. Results are waiting for the final Apple Health data." };
+                break;
+            }
             alert = { title: row.fight_name, body: fr ? "Défi terminé. Les résultats sont en attente des derniers pas." : "Fight ended. Results are waiting for the final steps." };
             break;
         case "fight_finalized":

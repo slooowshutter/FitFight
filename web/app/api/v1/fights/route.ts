@@ -1,3 +1,4 @@
+import { StravaInviteeError } from "@/lib/domain/fights/strava-fight-access";
 import { createFightSchema } from "@/lib/types/fights/create-fight";
 import {
     ApiError,
@@ -29,7 +30,15 @@ export const POST = apiRoute(async (request) => {
     }
     const body = createFightSchema.parse(await readJson(request));
     const sql = createDatabaseClient();
-    const fight = await createFight(userId, body, sql);
+    let fight: Awaited<ReturnType<typeof createFight>>;
+    try {
+        fight = await createFight(userId, body, sql);
+    } catch (error) {
+        if (error instanceof StravaInviteeError) {
+            return json({ error: error.message, code: error.code, handles: error.handles }, error.status);
+        }
+        throw error;
+    }
     processNotificationOutboxAfterResponse();
     return json(fight, 201);
 });

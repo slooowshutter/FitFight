@@ -233,4 +233,50 @@ test("public build 113 can name its profile, create, invite, accept, decline, an
         .single();
     assert.equal(declined.error, null);
     assert.deepEqual(declined.data, { state: "declined" });
+
+    // Build 113 reads the database directly and shows every Fight in steps. A Strava Fight it is in,
+    // as owner, joined member or invitee, never reaches it, and no Apple Health day leaks through one.
+    const [strava] = await database<{ id: string }[]>`
+        insert into public.fights (owner_id, name, state, starts_at, ends_at, time_zone, outcome_rule, goal_policy,
+            metric, metric_source, metric_aggregation, sport_group, sport_types, closes_after_grace)
+        values (${owner.userId}, 'October Ride', 'live', now() - interval '1 day', now() + interval '6 days', 'UTC',
+            'highest_total', 'shared', 'distance', 'strava', 'total', 'rides', array['Ride', 'GravelRide'], true)
+        returning id
+    `;
+    await database`
+        insert into public.fight_members (fight_id, user_id, state, accepted_at)
+        values (${strava.id}, ${owner.userId}, 'accepted', now()), (${strava.id}, ${stranger.userId}, 'accepted', now()),
+            (${strava.id}, ${invitee.userId}, 'invited', null)
+    `;
+    await database`
+        insert into public.step_days (user_id, day, steps) values (${owner.userId}, current_date, 4321)
+        on conflict (user_id, day) do update set steps = excluded.steps
+    `;
+    for (const account of [owner, invitee, stranger]) {
+        const hidden = await account.client.from("fights").select(contract.fight_select).eq("id", strava.id);
+        assert.equal(hidden.error, null);
+        assert.deepEqual(hidden.data, [], "build 113 never lists a Strava Fight");
+        const lineup = await account.client.from("fight_members").select(contract.member_select).eq("fight_id", strava.id);
+        assert.equal(lineup.error, null);
+        assert.deepEqual(lineup.data, [], "build 113 never reads a Strava Fight's members");
+    }
+    assert.equal(
+        (
+            await invitee.client
+                .from("fight_members")
+                .update({ ...contract.accept_update, accepted_at: now })
+                .eq("fight_id", strava.id)
+                .eq("user_id", invitee.userId)
+        ).error,
+        null,
+    );
+    const [stillInvited] = await database`
+        select state::text from public.fight_members where fight_id = ${strava.id} and user_id = ${invitee.userId}
+    `;
+    assert.equal(stillInvited.state, "invited", "build 113 cannot join a Strava Fight");
+    const ownerDays = await stranger.client.from("step_days").select(contract.steps_select).eq("user_id", owner.userId);
+    assert.equal(ownerDays.error, null);
+    assert.deepEqual(ownerDays.data, [], "a Strava Fight shares no Apple Health days");
+    const stepsFight = await invitee.client.from("fights").select(contract.fight_select).eq("id", fightId).single();
+    assert.equal(stepsFight.error, null, "the Steps Fight still reads as before");
 });

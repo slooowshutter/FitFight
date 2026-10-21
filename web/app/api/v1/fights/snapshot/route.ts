@@ -1,5 +1,6 @@
 import {
     apiRoute,
+    clientFeatures,
     corsPreflight,
     json,
     readJson,
@@ -33,7 +34,14 @@ export const POST = apiRoute(async (request, { timing }) => {
     );
     return json(
         await measureRequestStage(timing, "db", () =>
-            readFightSnapshot(userId, timeZone, undefined, hosted, friends),
+            readFightSnapshot(
+                userId,
+                timeZone,
+                undefined,
+                hosted,
+                friends,
+                clientFeatures(request).has("fight-metrics"),
+            ),
         ),
     );
 }, "fights_snapshot");

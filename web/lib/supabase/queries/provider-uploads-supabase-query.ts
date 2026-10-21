@@ -183,6 +183,8 @@ export async function getProviderUploadContext(
         where member.user_id = ${userId}
             and member.state = 'accepted'
             and fight.state in ('live', 'awaiting_final_sync')
+            -- Phones upload a window total only for Steps Fights; the server scores every other metric.
+            and fight.metric = 'steps'
             and fight.host_id is distinct from ${userId}
             and not fight.friends
             and not (fight.state = 'awaiting_final_sync' and member.final_steps_complete
@@ -558,6 +560,7 @@ export async function processProviderUpload(
                         and fight.starts_at = ${item.record.starts_at}
                         and fight.ends_at = ${item.record.ends_at}
                         and fight.state in ('live', 'awaiting_final_sync')
+                        and fight.metric = 'steps'
                     for update of fight
                 `;
                     if (!fight) {

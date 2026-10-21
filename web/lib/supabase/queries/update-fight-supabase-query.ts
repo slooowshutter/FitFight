@@ -1,10 +1,12 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Sql } from "postgres";
+import { fightMetricLabel } from "@/lib/domain/fights/fight-metrics";
 import { APP_WIDE_JOIN_CODE } from "@/lib/domain/fights/join-code";
 import { ApiError, ERROR_CODES } from "@/lib/http";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { FightState } from "@/lib/types/database";
 import { departFightMemberships } from "./membership-departure-supabase-query";
+import { fightMetricRowSchema } from "@/lib/types/fights/fight-metric";
 import type { UpdateFightRequest } from "@/lib/types/fights/update-fight";
 import { storedFightIdentity } from "./create-fight-supabase-query";
 import { createInvite } from "./create-invite-supabase-query";
@@ -70,6 +72,22 @@ export async function updateFight(
         }
     }
 
+    // Strava totals are shown only to people invited by username, and only for one round.
+    const measure = fightMetricRowSchema.parse(fight);
+    if (measure.metric_source === "strava" && (input.visibility === "joinable" || input.recurring === true)) {
+        throw new ApiError(
+            400,
+            ERROR_CODES.validation,
+            "A Strava Fight stays private and does not repeat",
+        );
+    }
+    if (measure.metric !== "steps" && input.closesAfterGrace === false) {
+        throw new ApiError(
+            400,
+            ERROR_CODES.validation,
+            "This Fight closes 24 hours after the end",
+        );
+    }
     if (fight.host_id && input.closesAfterGrace === false) {
         // Marc hosts every founder round: one waiting forever would stay on his Fights.
         throw new ApiError(
@@ -191,6 +209,15 @@ export async function updateFight(
               input.actionText !== undefined
                   ? input.actionText
                   : (fight.action_text ?? undefined),
+              measure.metric === "steps"
+                  ? undefined
+                  : fightMetricLabel({
+                        source: measure.metric_source,
+                        metric: measure.metric,
+                        aggregation: measure.metric_aggregation,
+                        sportGroup: measure.sport_group,
+                        effortDistance: measure.effort_distance,
+                    }),
           )
         : null;
     const windowChanged =

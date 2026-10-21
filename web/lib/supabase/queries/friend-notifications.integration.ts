@@ -157,7 +157,7 @@ test("friend rounds batch their round-end pushes while a normal fight keeps its 
         const content = await readNotificationContent(notificationDeliveryRowSchema.parse({
             ...intent, fight_state: "final", fight_host_id: null, fight_friends: true, fight_name: "Friends",
             owner_handle: null, ends_at: endsAt, sync_deadline: "2026-11-02T00:00:00Z", time_zone: "UTC",
-            member_state: "accepted", final_steps_complete: true, preferences: null,
+            member_state: "accepted", final_steps_complete: true, preferences: null, fight_metric: null,
         }), "en", database);
         titles.set(user, content?.title ?? "");
     }

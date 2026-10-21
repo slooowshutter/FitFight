@@ -428,3 +428,27 @@ test("maps a Cursor timeout to a useful 504", async () => {
         restoreEnv("CURSOR_API_KEY", previous);
     }
 });
+
+test("a report or comment sent from a Strava screen never reaches Cursor", async () => {
+    const previous = process.env.CURSOR_API_KEY;
+    process.env.CURSOR_API_KEY = longCursorKey;
+    let called = false;
+    const fetchImpl = (async () => {
+        called = true;
+        return v1CreatedResponse(agentUrl);
+    }) as typeof fetch;
+    try {
+        for (const strava of [
+            { ...detail, post: { ...detail.post, metadata: { ...detail.post.metadata, strava_screen: true } } },
+            { ...detail, comments: [{ ...detail.comments[0], metadata: { strava_screen: true } }] },
+        ]) {
+            await assert.rejects(
+                () => launchFeedbackFixAgent(strava, fetchImpl),
+                (error: unknown) => error instanceof ApiError && error.status === 409,
+            );
+        }
+        assert.equal(called, false);
+    } finally {
+        restoreEnv("CURSOR_API_KEY", previous);
+    }
+});

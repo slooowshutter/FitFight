@@ -91,6 +91,18 @@ jobs:
                   cd web
                   npm run test:database
 
+            - name: Strava Fight metrics after the staging cutoff
+              # Hosted staging dropped fight_members_update_legacy_invitee before 20261021130000 ran, and that
+              # migration alters the policy only where it exists. Replay staging's order: every migration
+              # through 20261021120000, the cutoff, then 20261021130000 and later.
+              run: |
+                  supabase db reset --local --version 20261021120000 --no-seed --yes
+                  export DATABASE_URL="$(jq -er .DB_URL "$RUNNER_TEMP/supabase-test.json")"
+                  psql "$DATABASE_URL" -v ON_ERROR_STOP=1 --single-transaction \
+                    -f supabase/migration-tests/staging-fight-write-cutoff.sql
+                  supabase migration up --local --yes
+                  supabase test db --local
+
             - name: Legacy deletion migration boundary
               run: |
                   supabase db reset --local --version 20260831113843 --no-seed --yes

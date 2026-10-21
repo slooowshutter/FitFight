@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { fightMetricSourceSchema, shareConsentFieldsSchema } from "./fight-metric";
 import { fightVisibilityValues } from "./fight-visibility";
 import { fightJoinStartSchema } from "./join-start";
 import { fightStateValues, fightMemberStateValues } from "./membership-decision";
@@ -31,6 +32,7 @@ export const joinFightRequestSchema = z
         fightId: z.string().uuid().optional(),
         start: fightJoinStartSchema.default("now"),
     })
+    .merge(shareConsentFieldsSchema)
     .superRefine((value, ctx) => {
         if (!value.code && !value.fightId) {
             ctx.addIssue({
@@ -62,3 +64,5 @@ export const joiningSeriesRowSchema = z.object({
     paused_at: z.coerce.date().nullable(), current_fight_id: z.string().uuid().nullable(), join_code: z.string().nullable(),
 });
 export const joiningMemberRowSchema = z.object({ state: z.enum(fightMemberStateValues) });
+/** What the current round behind a join code counts, for the public /j/[code] page. */
+export const joinCodeMetricRowSchema = z.object({ metric_source: fightMetricSourceSchema });

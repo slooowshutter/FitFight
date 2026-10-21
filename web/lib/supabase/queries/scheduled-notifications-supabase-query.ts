@@ -53,6 +53,7 @@ export async function enqueueScheduledNotifications(database: Sql, now: Date): P
             and member.user_id is distinct from fight.host_id
         left join private.notification_preferences prefs on prefs.user_id = member.user_id
         where fight.state = 'awaiting_final_sync' and not fight.friends and not member.final_steps_complete
+            and fight.metric = 'steps'
             and coalesce(prefs.enabled, true) and coalesce(prefs.final_sync, true)
             and fight.ends_at + fight.final_sync_grace_seconds * interval '1 second' > ${at}::timestamptz
             and not exists (

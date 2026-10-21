@@ -1,5 +1,6 @@
 import type { Sql } from "postgres";
 import { ApiError, ERROR_CODES } from "@/lib/http";
+import { STRAVA_MAX_CONNECTED } from "@/lib/strava/strava-settings";
 import { createDatabaseClient } from "@/lib/supabase/postgres";
 import {
     adminDashboardCardRowSchema,
@@ -565,6 +566,19 @@ function definitions(
                             from private.healthkit_sync_attempts
                             where outcome = 'succeeded' and started_at >= ${ago(14)} and started_at < ${w.now}
                                 and (stages @> '[{"stage":"today_total"}]' or stages @> '[{"stage":"local_state"}]')
+                        `,
+                    },
+                    {
+                        // NOTE: a count of connections holding tokens, the one Strava number the dashboard shows.
+                        // Never count Strava activities, records or Fight values here.
+                        id: "strava_connections", title: "Strava connections", unit: "count", better: null,
+                        note: `Connected now, out of the ${STRAVA_MAX_CONNECTED} athletes Strava allows.`,
+                        definition: `People connected to Strava now, out of the ${STRAVA_MAX_CONNECTED} athletes Strava allows FitFight during its test. Someone who disconnected, or whose access Strava ended, does not count. A server where Strava is not set up yet shows an error.`,
+                        example: (r) => `${r.format(r.value)} of ${STRAVA_MAX_CONNECTED} Strava places are in use.`,
+                        query: sql`
+                            select count(*) filter (where access_token_expires_at is not null)::float8 as value,
+                                null::float8 as previous
+                            from private.strava_connections
                         `,
                     },
                 ],
@@ -1885,7 +1899,7 @@ function definitions(
                                     max(m.final_value) filter (where m.rank = 2) as second
                                 from public.fight_members as m where m.fight_id = f.id and m.state = 'accepted'
                             ) as ranked
-                            where f.state = 'final' and (to_jsonb(f) ->> 'host_id') is null and (to_jsonb(f) ->> 'friends') is distinct from 'true'
+                            where f.state = 'final' and f.metric = 'steps' and (to_jsonb(f) ->> 'host_id') is null and (to_jsonb(f) ->> 'friends') is distinct from 'true'
                                 and ranked.second is not null
                         `, sql`percentile_cont(0.5) within group (order by e.margin)`),
                     },
@@ -2015,7 +2029,7 @@ function definitions(
                                         max(m.final_value) filter (where m.rank = 2) as second
                                     from public.fight_members as m where m.fight_id = f.id and m.state = 'accepted'
                                 ) as ranked
-                                where f.state = 'final' and (to_jsonb(f) ->> 'host_id') is null and (to_jsonb(f) ->> 'friends') is distinct from 'true'
+                                where f.state = 'final' and f.metric = 'steps' and (to_jsonb(f) ->> 'host_id') is null and (to_jsonb(f) ->> 'friends') is distinct from 'true'
                                 and ranked.second is not null
                             )
                             select band.x, count(margins.margin)::float8 as y from (values
@@ -2072,7 +2086,7 @@ function definitions(
                             select '@' || p.handle as x, count(*)::float8 as y
                             from public.fight_members as m join (${realFights}) as f on f.id = m.fight_id
                             join public.profiles as p on p.user_id = m.user_id
-                            where m.state = 'accepted' and m.rank = 1 and f.state = 'final'
+                            where m.state = 'accepted' and m.rank = 1 and f.state = 'final' and f.metric = 'steps'
                                 and (select count(*) from public.fight_members as other
                                     where other.fight_id = f.id and other.state = 'accepted') > 1
                             group by p.handle order by 2 desc, 1 limit 10

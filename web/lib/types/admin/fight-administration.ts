@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { fightMetricKeySchema, fightMetricSourceSchema } from "@/lib/types/fights/fight-metric";
 import { fightVisibilitySchema } from "@/lib/types/fights/joinable-fight";
 import { fightStateValues } from "@/lib/types/fights/membership-decision";
 import { profileSchema } from "@/lib/types/profiles/profile";
@@ -11,6 +12,7 @@ export const administerFightRequestSchema = z.object({
 }).strict().refine((value) => Object.keys(value).length > 0, "Choose an action");
 export const administeredFightSchema = z.object({
     id: z.string().uuid(), state: z.enum(fightStateValues), series_id: z.string().uuid().nullable(), ends_at: z.coerce.date(),
+    metric: fightMetricKeySchema, metric_source: fightMetricSourceSchema,
 });
 export const administeredSeriesSchema = z.object({
     id: z.string().uuid(), visibility: fightVisibilitySchema, paused_at: z.coerce.date().nullable(),

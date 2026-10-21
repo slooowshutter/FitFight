@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { StravaInviteeError } from "@/lib/domain/fights/strava-fight-access";
 import {
     apiRoute,
     corsPreflight,
@@ -24,13 +25,21 @@ export const POST = apiRoute<{ fightID: string }>(
         const fightId = requireUuid(params.fightID, "fightID");
         const { handle } = bodySchema.parse(await readJson(request));
         const sql = createDatabaseClient();
-        const invite = await createInvite(
-            userId,
-            fightId,
-            handle,
-            undefined,
-            sql,
-        );
+        let invite: Awaited<ReturnType<typeof createInvite>>;
+        try {
+            invite = await createInvite(
+                userId,
+                fightId,
+                handle,
+                undefined,
+                sql,
+            );
+        } catch (error) {
+            if (error instanceof StravaInviteeError) {
+                return json({ error: error.message, code: error.code, handles: error.handles }, error.status);
+            }
+            throw error;
+        }
         processNotificationOutboxAfterResponse();
         return json(invite);
     },

@@ -94,6 +94,8 @@ export async function syncHealthKitAggregates(
             where member.user_id = ${userId}
                 and member.state = 'accepted'
                 and fight.state in ('live', 'awaiting_final_sync')
+                -- The same Steps-only set as getProviderUploadContext.
+                and fight.metric = 'steps'
                 and fight.host_id is distinct from ${userId}
                 and not fight.friends
                 and not (fight.state = 'awaiting_final_sync' and member.final_steps_complete

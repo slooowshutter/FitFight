@@ -10,6 +10,15 @@ const fightId = "22222222-2222-4222-8222-222222222222";
 const seriesId = "44444444-4444-4444-8444-444444444444";
 const startsAt = "2026-09-14T12:00:00.000Z";
 const endsAt = "2026-09-21T12:00:00.000Z";
+const stepsMetric = {
+    metric: "steps",
+    metric_source: "apple_health",
+    metric_aggregation: "total",
+    sport_group: null,
+    sport_types: null,
+    effort_distance: null,
+    manual_activities: "exclude",
+};
 
 test("owner update accepts title, action, privacy, roster, and window fields", () => {
     const parsed = updateFightRequestSchema.parse({
@@ -46,7 +55,7 @@ test("owner update rejects an empty patch and a reversed window", () => {
 
 test("saved Fight zones update before the start and cannot change once that instant passes", async () => {
     const fight = {
-        id: fightId, owner_id: owner, name: "Steps Fight", state: "scheduled",
+        ...stepsMetric, id: fightId, owner_id: owner, name: "Steps Fight", state: "scheduled",
         starts_at: startsAt, ends_at: endsAt, action_text: null, series_id: seriesId, time_zone: "UTC",
     };
     const patches: string[] = [];
@@ -85,7 +94,7 @@ test("the owner picks a new code that no other fight uses", async () => {
     assert.equal(updateFightRequestSchema.safeParse({ joinCode: "GOLF!" }).success, false);
 
     const fight = {
-        id: fightId, owner_id: owner, name: "Steps Fight", state: "live",
+        ...stepsMetric, id: fightId, owner_id: owner, name: "Steps Fight", state: "live",
         starts_at: startsAt, ends_at: endsAt, action_text: null, series_id: seriesId, time_zone: "UTC",
     };
     let seriesResponse = (): Response => Response.json([{ id: seriesId }]);
@@ -134,7 +143,7 @@ test("the owner picks a new code that no other fight uses", async () => {
 
 test("either friend changes only the action of a friend round; the app's other fields are ignored", async () => {
     const fight = {
-        id: fightId, owner_id: owner, name: "Friends", state: "live", starts_at: startsAt, ends_at: endsAt,
+        ...stepsMetric, id: fightId, owner_id: owner, name: "Friends", state: "live", starts_at: startsAt, ends_at: endsAt,
         action_text: null, series_id: seriesId, time_zone: "UTC", host_id: null, friends: true,
     };
     let member: { user_id: string } | null = { user_id: other };
@@ -172,7 +181,7 @@ test("either friend changes only the action of a friend round; the app's other f
 
 test("the owner switches the final-sync deadline, but never off for Fight Marc or a fight everyone is in", async () => {
     const fight = {
-        id: fightId, owner_id: owner, name: "Fight Marc", state: "live", starts_at: startsAt, ends_at: endsAt,
+        ...stepsMetric, id: fightId, owner_id: owner, name: "Fight Marc", state: "live", starts_at: startsAt, ends_at: endsAt,
         action_text: null, series_id: seriesId, time_zone: "UTC", host_id: other as string | null, friends: false,
     };
     const series = { suggested: false, join_code: "PGG7" };
@@ -225,6 +234,7 @@ test("owner can rename a live fight without touching membership", async (t) => {
     });
 
     const fight = {
+        ...stepsMetric,
         id: fightId,
         owner_id: owner,
         name: "Steps Fight",
@@ -320,6 +330,7 @@ test("only the owner can edit, and finished fights stay frozen", async (t) => {
             assert.equal(url.pathname, "/rest/v1/fights");
             return Response.json([
                 {
+                    ...stepsMetric,
                     id: fightId,
                     owner_id: owner,
                     name: "Office steps",
@@ -380,6 +391,7 @@ test("the owner cannot kick themselves", async (t) => {
             assert.equal(url.pathname, "/rest/v1/fights");
             return Response.json([
                 {
+                    ...stepsMetric,
                     id: fightId,
                     owner_id: owner,
                     name: "Office steps",
@@ -431,6 +443,7 @@ test("start time cannot change after the fight is live", async (t) => {
             assert.equal(url.pathname, "/rest/v1/fights");
             return Response.json([
                 {
+                    ...stepsMetric,
                     id: fightId,
                     owner_id: owner,
                     name: "Office steps",

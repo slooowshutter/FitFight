@@ -9,7 +9,7 @@ The backend saves incoming records, resolves current measurements, and publishes
 Fight standings and compatible older-client mirrors. There are no app-facing
 Postgres RPCs.
 
-[`system-design.md`](system-design.md) is the golden guide. This folder is the first slice of it, not the whole thing. Do not add Active Minutes, Workout Count, Strava, payments, or a website until the backlog says so. The WHOOP connection (raw data pull, see [WHOOP connection](#whoop-connection-prepared-18-oct-2026)) was approved on 18 Oct 2026; WHOOP-based Fights and other WHOOP UI still wait for the backlog. Fight posts and photo uploads go through the API below.
+[`system-design.md`](system-design.md) is the golden guide. This folder is the first slice of it, not the whole thing. Do not add Apple Health Active Minutes or Workout Count, payments, or a website until the backlog says so. The WHOOP connection (raw data pull, see [WHOOP connection](#whoop-connection-prepared-18-oct-2026)) was approved on 18 Oct 2026; WHOOP-based Fights and other WHOOP UI still wait for the backlog. The direct Strava connection, Strava Fights for testers and Apple Health distance Fights for everyone were approved on 20 Oct 2026 and built on 21 Oct 2026 (see [Strava connection](#strava)); agents never read Strava data. Fight posts and photo uploads go through the API below.
 
 Hosted production (no secrets): https://pvqntpteehdvhqyctwum.supabase.co  
 Hosted staging / git `develop` (no secrets): https://zstzbfocunthczzubggz.supabase.co
@@ -330,7 +330,7 @@ limit 100;
 ## WHOOP connection (prepared 18 Oct 2026)
 
 Marc approved pulling all WHOOP API data on 18 Oct 2026. Fight Steps still come
-only from Apple Health. Code only, not deployed: see [status](status.md#whoop-connection-prepared-18-oct-2026).
+only from Apple Health. Deployed on staging and production (checked 21 Oct 2026): see [status](status.md#whoop-connection-prepared-18-oct-2026).
 
 - **Routes:** `POST /api/v1/whoop/connect` (bearer, empty body) returns
   `{ "url" }`, the WHOOP sign-in page. `GET /api/v1/whoop/connection` returns
@@ -368,6 +368,326 @@ only from Apple Health. Code only, not deployed: see [status](status.md#whoop-co
 - **Retention:** WHOOP data is kept while the account exists, and account
   deletion removes it. A user can ask support to delete their WHOOP data. If
   WHOOP ends our API access, its terms require deleting WHOOP data.
+
+<a id="strava"></a>
+
+## Strava connection (prepared 21 Oct 2026)
+
+Marc approved the direct Strava connection on 20 Oct 2026 and asked for it to be
+built fully on 21 Oct 2026, with no design options round. He chose to keep every
+Strava row ("not deleting pls", 21 Oct 2026). Code only, not deployed: see
+[status](status.md#strava-connection-prepared-21-oct-2026). Product rules:
+[product](product.md#strava-and-apple-health-distance-fights) and
+[fight rules](fight-rules.md#strava-and-apple-health-distance-fights-approved-20-oct-2026).
+
+**Agent rule.** Strava's API Agreement bans putting Strava data, or data derived
+from it, into AI tools (§5.3). Agents never select from `private.strava_*`, never
+read member values, snapshots or participation records of Fights with
+`metric_source = 'strava'`, and never read `server_error_logs` rows from Strava
+routes. Live checks run scripts that print only booleans, counts, status codes or
+key names. Agents never call strava.com with a real token and open only the
+developers.strava.com docs and Strava's brand downloads. Fixtures are synthetic.
+The full rule is in `AGENTS.md`.
+
+### Settings and secrets
+
+Everything Marc could read aloud is committed in `web/lib/strava/strava-settings.ts`.
+One commit changes it when Strava or Marc answers.
+
+| Setting | Value | What it does |
+| --- | --- | --- |
+| `STRAVA_CLIENT_ID` | `0` until Marc creates the Strava app | While it is 0, nobody can connect: `POST /api/v1/strava/connect` returns `403 strava_unavailable` and the app shows the closed-test state. |
+| `STRAVA_SCOPES` | `read,read_all,profile:read_all,activity:read_all` | Athletes see all their own activities in FitFight. Only Everyone and Followers activities count. |
+| `STRAVA_MAX_CONNECTED` | `10` | Strava's athlete capacity before its review. Connections that hold tokens count. |
+| `STRAVA_MIN_COUNTED_MOVING_SECONDS` | `600` | Most activities counts only activities of 10 minutes or more. |
+| `STRAVA_FINAL_GRACE_SECONDS` | `86400` | A Strava Fight is final 24 hours after it ends, so late uploads count. |
+| `STRAVA_CACHE_DAYS` | `7` | Detail, zones and streams are fetched for this many recent days at connect. Nothing is purged. |
+| `STRAVA_TESTER_HANDLES` | `["marc"]` | FitFight usernames that may connect while `connect` is `testers`. Marc names the other testers. |
+| `STRAVA_HIDDEN_STAT_METRICS_ENABLED` | `false` | Calories and fastest run are built but hidden until the hidden-stats check (status, live check 5). |
+| `STRAVA_CONNECT_CONSENT_VERSION`, `STRAVA_SHARE_CONSENT_VERSION` | `1` | A new wording on the connect sheet or above **Share and start** needs a new version. |
+
+`STRAVA_SETTINGS` has one entry per Supabase host, the same pattern as
+`WHOOP_REDIRECT_URIS`. `stravaSettings()` reads the host from
+`NEXT_PUBLIC_SUPABASE_URL`. An unknown host, such as local or CI, gets
+`connect: "off"` and `friendDisplay: false`.
+
+| Host | `connect` | `friendDisplay` | `webhook` | `origin` |
+| --- | --- | --- | --- | --- |
+| Staging `zstzbfocunthczzubggz.supabase.co` | `testers` | `true` | `true` | `https://staging.fitfight.app` |
+| Production `pvqntpteehdvhqyctwum.supabase.co` | `off` | `false` | `false` | `https://fitfight.app` |
+
+- `connect`: `off`, `testers` or `everyone`. `stravaHandleMayConnect()` uses it for
+  connecting and for every Strava Fight guard (creator, invitees, joiners), with
+  `friendDisplay`.
+- `friendDisplay`: the switch. Off means each member sees only their own Strava
+  numbers. See [the switch](#the-switch-and-its-hotfix-path).
+- `webhook`: the host whose hourly tick keeps Strava's one push subscription.
+  During the test it is staging.
+
+Secrets, Zod-parsed once as `whoopEnvironment()` does, and redacted by
+`web/lib/observability/server-error-log.ts`:
+
+- `STRAVA_CLIENT_SECRET`: one Strava app, so the same value in every Vercel
+  environment. Marc pastes it.
+- `STRAVA_TOKEN_ENCRYPTION_KEY`: base64 of 32 random bytes, a different key for
+  Production and Preview. Never rotate it: a new key makes every stored token
+  unreadable and disconnects everyone.
+- `STRAVA_WEBHOOK_SECRET`: 43 random URL-safe characters. It is both the webhook
+  path segment and the `verify_token`.
+- `CRON_SECRET` is reused for the hourly tick.
+
+### Routes
+
+All routes run on Node.js and use `apiRoute`, `readJson`, `ApiError` and
+`corsPreflight`. Bodies are Zod-parsed once. The contracts are in
+`contracts/openapi.yaml`, with synthetic fixtures in `contracts/fixtures/*strava*`.
+
+| Route | Contract |
+| --- | --- |
+| `POST /api/v1/strava/connect` | Body `{}`. Returns `{ "url" }`, Strava's `oauth/mobile/authorize` page with `redirect_uri=<origin>/api/strava/callback`, `approval_prompt=auto`, `STRAVA_SCOPES` and a 43-character single-use state. `403 strava_unavailable` when connect is off, the client id is 0, or the caller is not a tester. `409 strava_full` when 10 connections hold tokens. |
+| `POST /api/v1/strava/finish` | Body `{code, state, scope?}`. Claims the state (same user, under 10 minutes, single use), exchanges the code, stores the athlete id and the granted scopes, upserts `data_sources` (provider `strava`, route `oauth`), then starts the first sync with `after()`. Returns `StravaConnection`. `409 strava_full` on Strava's "Limit of connected athletes exceeded". |
+| `GET /api/v1/strava/connection` | Returns `StravaConnection`: `available`, `tester`, `connected`, `athlete`, `scopes`, `activities_allowed`, `spots_full`, `last_synced_at`, `history`, `sharing`, `hidden_stat_metrics`, `disconnected_at`, `disconnect_reason`. `available` false hides the Strava row. |
+| `POST /api/v1/strava/disconnect` | Body `{}`. Revokes the token at Strava and marks the connection disconnected (see [keep](#what-disconnect-and-removal-keep)). Returns `StravaConnection`. |
+| `GET /api/v1/strava/activities?fight_id=` | Owner only. With `fight_id`: the Fight's unit, the caller's total, and each activity with `counted` and `reason` (`manual`, `flagged`, `private`, `sport`, `outside_window`, `duplicate`, `too_short`, `hidden_stat`), `device_name`, `garmin` and `strava_url`. Without it: the last 30 days. Removed activities are not listed. |
+| `POST /api/v1/fights/[fightID]/sharing` | Body `{share, shareConsentVersion?}`. Strava Fights only. Appends a row to `private.strava_share_consents` and sets the member's `score_state`. Stop sharing nulls the member's value and rank in the same transaction, then recalculates. |
+| `GET /api/strava/callback` | Public. Forwards `code`, `state` and `scope` to `fitfight://strava?...`, or `fitfight://strava?status=denied`. Like WHOOP, the app posts them with its own sign-in to `/finish`, so a sign-in link sent to someone else connects nothing. |
+| `GET /api/strava/webhook/[secret]` | 404 unless the secret matches (constant time). Echoes `hub.challenge` when `hub.verify_token` matches too, else 403. |
+| `POST /api/strava/webhook/[secret]` | 404 unless the secret matches. Drops the event (200, nothing stored) unless its `subscription_id` is ours and `owner_id` is a connected athlete, and drops a repeat `(object_id, aspect_type)` from the last 10 minutes. Otherwise stores it, answers 200 at once, and processes it with `after()`. |
+
+New builds (iOS, and same-origin web) send `X-FitFight-Client-Features: fight-metrics`.
+Routes read it once with `clientFeatures(request)`. Only a client that sends it
+receives non-Steps Fights. Changes to existing routes, all additive:
+
+- **Snapshot and refresh:** without the header, the response is byte-identical to
+  the one before, with Steps Fights only. With it, each Fight gains `metric`
+  (`key`, `source`, `aggregation`, `unit`, `sport_group`, `sport_types`,
+  `effort_distance`, `lower_wins`, `sharing`, `garmin_data`) and each member gains
+  `value_state` and `metric_checkpoints`. `step_checkpoints` stays null for
+  non-Steps Fights.
+- **Create:** optional `metric`, `source`, `aggregation`, `sportGroup`,
+  `effortDistance` and `shareConsentVersion`. A Strava Fight needs a connected
+  tester with an activity scope, the current consent version, `invite_only`, not
+  recurring, no money, and testers only as invitees while `connect` is `testers`
+  (`409 strava_invitee_not_eligible` with the handles). The username search adds
+  `strava_can_join` with the header.
+- **Accept, join, invite accept:** optional `shareConsentVersion`. On a Strava Fight,
+  no header or no connection gives `409 strava_required` with "This Fight counts
+  Strava activities. Update FitFight and connect Strava in Settings to join."; a
+  missing or old consent gives `409 strava_consent_required`; a non-tester or the
+  switch off gives `403 strava_unavailable`.
+- **Every path refuses Strava Fights, header or not:** code lookup, join by code,
+  `/j/[code]` (`404 not_found`, "This Fight counts Strava activities. Ask its
+  creator to invite your username."), the joinable and suggested lists, visibility
+  changes, and `PATCH` to public, recurring or no grace. The metric fields never
+  change after creation.
+
+### Storage
+
+Two additive migrations: `20261021120000_strava_connection.sql` (M1) and
+`20261021130000_strava_fight_metrics.sql` (M2). The only drop is the check
+constraint `fights_metric_steps_only`.
+
+- `private.strava_connections`: one row per account. Sealed tokens
+  (AES-256-GCM over the access and refresh tokens, `STRAVA_TOKEN_ENCRYPTION_KEY`),
+  athlete id, granted scopes, OAuth state, history page, sync times, `last_error`
+  (a code, never a Strava body), `disconnected_at` and `disconnect_reason`
+  (`user_disconnect`, `strava_deauthorized`, `refresh_refused`,
+  `moved_to_another_account`).
+- `private.strava_records`: every raw record, scrubbed, by `record_type`: `athlete`,
+  `athlete_stats`, `athlete_zones`, `athlete_clubs`, `gear`, `routes_list`,
+  `starred_segments_list`, `activity_summary`, `activity_detail`, `activity_zones`,
+  `activity_streams`. One current row per key. A changed payload supersedes the
+  old row and inserts a new one, so every version is kept.
+- `private.strava_activities`: the current state of each activity. It is the scoring
+  input: sport, start time and time zone, distance, moving and elapsed time,
+  elevation gain, calories, `hidden_stats`, `best_efforts`, `manual`, `flagged`,
+  `visibility`, `device_name`, `garmin`, fetch times, and `removed_at` with
+  `removed_reason` (`deleted_on_strava`, `missing_from_list`).
+- `private.strava_webhook_events`: stored events, one per payload hash.
+- `private.strava_app_state`: one row with the push subscription and the last rate
+  limit headers.
+- `private.strava_share_consents`: append-only Share and Stop rows with the consent
+  version. The latest row per Fight and member is the state.
+- `public.fights` gains `metric_source`, `metric_aggregation`, `sport_group`,
+  `sport_types`, `effort_distance` and `manual_activities`, checked by
+  `fights_metric_known`. `public.fight_members` gains `score_state` and
+  `garmin_sourced`. `private.fight_score_snapshots` gains `metric_checkpoints`.
+
+Every `private.strava_*` table has RLS on, no policy, and no grant to `anon`,
+`authenticated`, `service_role` or the API reader; the backend uses `DATABASE_URL`.
+Where `fitfight_analytics` exists (production), it can read only the connection
+timestamps. Strava rows stay out of `private.activity_raw` and `activity_metrics`
+on purpose: see the recorded exception in
+[system design](system-design.md#9-steps-first-compose-fight-rules).
+
+**Scrub.** `scrubStravaPayload` runs before hashing and before every insert. At any
+depth it removes `map`, `polyline`, `summary_polyline`, `waypoints`, every key
+ending in `latlng`, `start_latitude`, `start_longitude`, `city`, `state`,
+`country`, `location_city`, `location_state`, `location_country` and
+`highlighted_kudosers`. Streams are requested without `latlng`, and activity detail
+without `include_all_efforts`. So FitFight never stores GPS, maps, home location or
+other athletes' names.
+
+### Sync and limits
+
+- **Sign-in:** the app opens `/connect`'s URL in `ASWebAuthenticationSession` with
+  the `fitfight` callback scheme, as for WHOOP. A cancelled sign-in is not an
+  error.
+- **Tokens:** refreshed under a row lock (`SELECT ... FOR UPDATE`) when under 15
+  minutes remain. The new refresh token is saved inside the lock before use. Only
+  Strava's refused-refresh answer disconnects (`refresh_refused`); every other
+  error throws, so a configuration mistake never signs everyone out.
+- **Webhook:** activity create or update fetches the activity, scrubs and stores it,
+  then rescores. A delete is trusted only when a fresh GET returns 404; a 200
+  means a stale or forged event, and the row is refreshed instead. A visibility
+  change to Only You keeps the row and stops it counting. Athlete
+  `authorized: "false"` disconnects only if a refresh is refused too.
+- **Hourly tick:** `GET|POST /api/internal/whoop/sync` is now the hourly provider
+  sync: the WHOOP loop up to 170 s, then Strava up to 240 s. It first keeps the push
+  subscription: on the `webhook: true` host it creates one if Strava has none; on
+  any other host it deletes ours if it points there. Nobody calls a protected
+  route by hand.
+- **Each account, longest wait first:** refresh tokens; list the full history 200
+  per page after connect; relist every activity once a day and re-GET any stored
+  activity the list no longer returns (404 marks it removed); fetch detail for the
+  last 7 days at connect and for every activity inside a live or awaiting Strava
+  Fight; refresh the profile set every 6 days (athlete, stats, zones, clubs,
+  gear, the route list and the starred segment list); relist each live Strava
+  Fight's window every 6 hours and each awaiting one hourly, then rescore.
+- **Never fetched:** single routes or segments, GPX or TCX, route or segment
+  streams, segment explore, comments, kudos, club activities and members.
+- **Limits:** until Strava's headers arrive, the code assumes 100 reads per 15
+  minutes and 1,000 per day. Every call stores `X-ReadRateLimit-*` (or
+  `X-RateLimit-*`) in `strava_app_state`. Work runs in four tiers: deletions and
+  deauthorizations always; webhook detail and live Fight relists below 95%; the
+  daily relist below 80% (15 min) and 85% (day); profile, streams, zones and
+  history below 60% and 70%. A 429 sets `blocked_until` to the next quarter hour,
+  or 00:00 UTC when the daily limit is spent, and stops the run with no sleep.
+  Estimate: 20 to 40 reads per new athlete, about 200 a day for 10 testers.
+- **Errors:** on Strava routes and the sync, errors carry a code, a status and ids
+  only. `server-error-log.ts` drops Postgres `detail`, `where` and `hint`, stores
+  the route shape, and writes the webhook secret as `[redacted]`.
+
+### Scoring
+
+`scoreStravaFights()` in `strava-fights-supabase-query.ts` scores one Fight, or
+every live and awaiting Strava Fight of an account. Each (Fight, member) runs in
+one transaction under `pg_advisory_xact_lock` on the account, so a webhook and the
+tick never interleave.
+
+- **What counts:** not removed; visibility Everyone or Followers; not flagged; not
+  manual unless the Fight includes manual activities; a sport in the Fight's
+  frozen list (All sports means any sport except e-bikes); a start inside
+  `[starts_at, ends_at)`; 10 minutes or more for Most activities; no hidden stat
+  for calories or fastest. Overlapping activities across all sports count once:
+  the one with the larger measure stays.
+- **Aggregate:** sum (or count) for totals, max for longest, min of the best effort
+  for fastest. No qualifying activity in a longest or fastest Fight means no
+  snapshot and a null value.
+- **Snapshot:** an input hash of the counted activities. An unchanged hash only
+  touches the latest snapshot. Otherwise a new snapshot stores the value and
+  cumulative, running max or running min `metric_checkpoints` per civil day.
+  `garmin_sourced` is set, then `recalculateFight` runs after the commit.
+- **Ranking:** `score-fight.ts` has a direction (`fastest` means lower wins) and
+  ranks null values last. Members whose `score_state` is not `counting` are left
+  out and written with null value and rank. `outcome_rule` stays `highest_total`.
+- **End:** a Strava Fight is final `STRAVA_FINAL_GRACE_SECONDS` after `ends_at`,
+  never earlier, because totals can go down. It sends no `final_sync` or `grace_*`
+  push; `fight_ended` says "Fight over. Late Strava uploads count until {deadline}."
+- **After final:** ranks and the winner are frozen. A confirmed delete, a change to
+  Only You, or a newly flagged activity sets that member's `score_state` to
+  `removed` and nulls the value, under `fitfight.allow_score_correction`.
+
+### Viewer rule, and what is always excluded
+
+In a Strava Fight, another member's value, rank and checkpoints are null, and
+`value_state` is `hidden`, unless the caller has joined (`accepted`),
+`friendDisplay` is on, and that member's `score_state` is `counting`. A member who
+is not counting shows `not_sharing`, `disconnected` or `removed`. The caller always
+gets their own value. `metric.sharing` is `own_only` when `friendDisplay` is off,
+and `garmin_data` is true when a value the caller sees includes Garmin data.
+
+Whatever the switch says, Strava values never reach profiles, records, rivalries,
+`/me/rivalries`, the daily check-in and its AI status, Health upload sets, the
+legacy NDJSON upload, notifications with a number, PostHog, or the admin charts.
+Each of those readers filters `fight.metric = 'steps'` or rejects the Fight. The
+admin dashboard has one Strava card, "Strava connections N of 10" (connections
+holding tokens), on the iPhone and the web. Feedback sent from a Strava screen
+skips the automatic Cursor launch and waits for Marc.
+
+### The switch and its hotfix path
+
+`friendDisplay: false` on a host means:
+
+- the snapshot hides every other member (`hidden`) and the caller's own rank;
+- live Strava Fights end at their end time with every rank null ("No winner");
+- create, join and accept return `403 strava_unavailable`, and new builds hide the
+  Strava measures in New;
+- Strava Fight pages offer **Restart on Apple Health**: the same people in an Apple
+  Health distance Fight, invited by username.
+
+It works on every app version with no update, because other members' Strava
+numbers leave the server only through the snapshot. When Marc says in a chat
+"Turn off Strava sharing, open the PR and merge it":
+
+1. Branch `strava/off` from `preview` with the one-line `friendDisplay: false` change.
+2. Deploy it as a Vercel preview and run the drill.
+3. Open the PR into `preview` and merge it. It is live in about 10 minutes.
+4. Merge it back into `develop`.
+5. Production needs nothing while its own `friendDisplay` is false.
+
+### What disconnect and removal keep
+
+Marc chose to keep every Strava row (21 Oct 2026). Nothing in the Strava code
+deletes a row, and there is no purge job.
+
+- **Disconnect** (in the app, removing FitFight in Strava, or a refused refresh):
+  an in-app disconnect also calls Strava's `/oauth/revoke` while FitFight still
+  holds a token. The server clears the sealed tokens, sets `disconnected_at` and
+  `disconnect_reason`, sets the `data_sources` row to `disconnected`, and sets
+  `score_state = 'disconnected'` in the account's live and awaiting Strava Fights,
+  then recalculates. Finished Fights stay as they are. Every record and activity
+  stays.
+- **An activity deleted on Strava**, or missing from a relist, is confirmed with a
+  GET that returns 404. Then `removed_at` and `removed_reason` are set, the row
+  stays, and the Fights rescore. After final, the member's number is removed and
+  places stay.
+- **Account deletion** keeps its current behavior: the Strava rows go by cascade
+  with every other row of the account. It does not call Strava's revoke, so
+  Strava keeps counting that athlete against the 10 spots until they remove
+  FitFight in Strava's settings.
+- **The connect sheet says so:** "Disconnect stops FitFight from reading Strava.
+  What FitFight already copied stays in your FitFight account until you delete your
+  account."
+- **Strava's rules differ.** Its policy asks for a cache of at most 7 days (§6.2),
+  no permanent store (§5.5) and deletion within 30 days of a disconnect (§7.4).
+  The review text tells Strava what FitFight keeps. If Strava ends FitFight's
+  access, or FitFight winds the connection down, Strava's terms require deleting
+  Strava data (§4.4, §7.4); that deletion waits for Marc's decision in that chat.
+
+### Apple Health distance Fights
+
+Apple Health distance Fights are for everyone, on every host. The groups are
+Rides (`cycling_distance`), Runs and walks (`walking_running_distance`) and Swims
+(`swimming_distance`), from Apple's merged totals uploaded through
+`/api/v1/healthkit/activity`. They need the same client feature header, and they
+share each member's distance total and daily progress with members who joined.
+Strava values and Apple Health values never rank in the same Fight.
+
+### Old builds
+
+| Path | Protection |
+| --- | --- |
+| Snapshot and refresh | Non-Steps Fights only with the header; header-less responses byte-identical |
+| `/provider-uploads/context`, `/healthkit/steps`, legacy NDJSON | Steps filter on every side; other items rejected as `archive_invalid` |
+| Join, accept, invite | Server guards with a readable message |
+| Code lookup, joinable and suggested lists, `/j/[code]` | Strava Fights refused for everyone |
+| Build 113 direct reads, invitee accept, `step_days` | M2's Steps-only RLS twins for `authenticated` |
+| Notifications | No numbers; the invite says "Open the latest FitFight to join" |
+
+When the deferred `20260909133941_close_direct_app_database_access.sql` is
+promoted, it must also drop `fights_select_involved_steps` and
+`fight_members_select_steps`.
 
 ## Application database boundary
 

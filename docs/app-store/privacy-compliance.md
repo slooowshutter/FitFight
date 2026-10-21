@@ -35,6 +35,37 @@ manifest include this behavior. Before production submission, add Purchase
 History to the published App Privacy answers and review purchase-record
 retention with the Account Holder. That App Store update is not yet submitted.
 
+## Strava connection, prepared 21 Oct 2026
+
+The direct Strava connection is code only ([status](../status.md#strava-connection-prepared-21-oct-2026)).
+While production keeps `connect: "off"`, the App Store app collects no Strava data: the
+production server hides the Strava row and refuses every connection, so the App Privacy
+answers above stay correct for that version. Up to 10 TestFlight testers connect Strava on
+the staging server; the [Friends Beta notes](review-notes.md#testflight-friends-beta-notes-for-the-strava-test)
+say so.
+
+In the App Store version that turns Strava on in production, before it is submitted:
+
+- **App Privacy:** add **Fitness**, linked to the user, for **App Functionality only**, no
+  tracking. It covers what FitFight's server copies from Strava: activities with their
+  distance, times, elevation, calories, best efforts, laps, zones and heart rate, power and
+  cadence streams, plus the athlete's profile, stats, zones, clubs, gear, and the route and
+  starred-segment lists. Do not add Analytics as a purpose: Strava data never reaches
+  PostHog, session replay or the admin charts. Add no location type: GPS, maps, polylines and
+  home location are scrubbed before storage.
+- **`FitFight/PrivacyInfo.xcprivacy`:** add `NSPrivacyCollectedDataTypeFitness`, linked, not
+  tracking, purpose App Functionality, in the same version.
+- **Health:** the existing Health answer already covers the Apple Health daily distance
+  totals that distance Fights upload (1.3.0).
+- **Privacy Policy:** the Strava section (`fitfight.app/privacy#strava`, English and French)
+  must be live on production first. It must keep matching the code: Disconnect stops
+  reading, what FitFight copied stays until the account is deleted, and account deletion
+  deletes it.
+- **Third-party content (Guideline 5.2.2):** record Strava's written approval and its date
+  here. Apple may ask for it.
+- **Fight content:** other members see a Strava member's Fight total, daily progress and
+  place only after that member taps Share. This fits the existing Gameplay Content answer.
+
 ## App Privacy
 
 Select **No** for tracking. No data type is used for third-party advertising, developer advertising, data brokerage, or tracking across other companies' apps or websites.

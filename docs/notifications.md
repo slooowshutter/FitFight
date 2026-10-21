@@ -34,6 +34,19 @@ This change removes the repeated 12-hour, 6-hour, and 1-hour pushes. When both
 Fight ended and Final sync needed are enabled, a missing final sync produces one
 request instead of two alerts. Completion or finalization cancels that request.
 
+## Strava Fights (prepared 21 Oct 2026)
+
+Code only, not deployed: see [status](status.md#strava-connection-prepared-21-oct-2026).
+No notification about a Strava Fight carries a number.
+
+- **Invitation:** "{name} challenged you: {label}. Open the latest FitFight to join." An old
+  version that cannot show the Fight still tells the person what to do.
+- **Fight ended:** "Fight over. Late Strava uploads count until {deadline}." The deadline is
+  24 hours after the end. English and French.
+- **No final sync or grace pushes:** the phone does not upload Strava data, so
+  `final_sync`, `fight_ended_sync` and `grace_*` are skipped for Strava Fights.
+- **Daily status:** Strava Fights are left out of the daily check-in.
+
 ## Evening summary
 
 Reactions and opted-in new posts collect until 20:00 in the account's saved IANA

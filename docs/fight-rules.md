@@ -1,6 +1,6 @@
 # Fight rules and engine notation
 
-Status: **design direction; only Most Steps is production scope**
+Status: **design direction; only Most Steps is production scope today. The [Strava and Apple Health distance Fights](#strava-and-apple-health-distance-fights-approved-20-oct-2026) were approved on 20 Oct 2026 and built on 21 Oct 2026, not deployed.**
 
 This document defines how FitFight can support different Metrics and different ways of competing without creating a separate implementation for every combination.
 
@@ -749,9 +749,108 @@ Before a future engine accepts a parsed draft, it still needs the actual lineup,
 
 The draft represents single-round member and group agreements. Same-day compound conditions across multiple Measures, team membership, ordered relays, crossing-time races, and multi-round seasons still need dedicated definitions. Their absence is explicit; there is no arbitrary formula escape hatch pretending to implement them.
 
+## Strava and Apple Health distance Fights (approved 20 Oct 2026)
+
+Marc approved these on 20 Oct 2026. They were built on 21 Oct 2026 and are not deployed. The plain-language rules for players are in [product](product.md#strava-and-apple-health-distance-fights); the server side is in [backend](backend.md#strava). Apple Health distance Fights are for everyone. Strava Fights are for up to 10 Strava testers until Strava's review.
+
+This section uses this document's notation to explain the rules. It is not an API payload. The stored columns are `fights.metric`, `metric_source`, `metric_aggregation`, `sport_group`, `sport_types` (the sport list frozen at creation, null for All sports) and `effort_distance`. `outcome_rule` stays `highest_total` for every new Fight, so old decoders stay safe; the direction comes from `metric_aggregation`.
+
+### Most ride distance from Strava
+
+```ts
+{
+    measure: {
+        type: "distance",
+        source: "strava",
+        sportGroup: "rides",
+        manualActivities: "exclude",
+        mergeOverlapping: true
+    },
+    score: { type: "total" },
+    result: { type: "highest" }
+}
+```
+
+Each member's counted rides are added up. The highest total wins.
+
+### Longest single activity
+
+```ts
+{
+    measure: { type: "moving_time", source: "strava", sportGroup: "all" },
+    score: { type: "longest_activity" },
+    result: { type: "highest" }
+}
+```
+
+The Score is the member's single longest counted activity. A member with no counted activity has no Score and ranks last.
+
+### Fastest 5k (built, hidden until the hidden-stats check)
+
+```ts
+{
+    measure: { type: "best_effort", source: "strava", sportGroup: "runs", effortDistance: "5k" },
+    score: { type: "fastest" },
+    result: { type: "highest" } // the lowest time ranks first
+}
+```
+
+The Score is the member's best 5k time inside any counted run, from Strava's best efforts. The lowest time wins. It stays hidden, with Most calories, until a live check shows that Strava's data marks the stats a person chose to hide.
+
+### Most run and walk distance from Apple Health
+
+```ts
+{
+    measure: { type: "distance", source: "apple_health", sportGroup: "runs_walks" },
+    score: { type: "total" },
+    result: { type: "highest" }
+}
+```
+
+The Score comes from Apple's merged walking + running distance. Rides use cycling distance and Swims use swimming distance.
+
+### The catalog
+
+The server keeps this list in `web/lib/domain/fights/fight-metrics.ts` (`fightMetricAllowed`) and rejects anything else.
+
+| Measure (`metric`) | Score (`metric_aggregation`) | Source | Sport groups | Unit |
+| --- | --- | --- | --- | --- |
+| `steps` | `total` | Apple Health | none | steps |
+| `distance` | `total` | Apple Health | `rides`, `runs_walks`, `swims` | meters |
+| `distance` | `total`, `longest` | Strava | every group except `gym_other` | meters |
+| `moving_time` | `total`, `longest` | Strava | every group | seconds |
+| `elevation_gain` | `total` | Strava | every group except `swims` | meters |
+| `activity_count` | `total` | Strava | every group | activities |
+| `calories` | `total` | Strava, hidden for now | every group | kilocalories |
+| `best_effort` | `fastest` | Strava, hidden for now | `runs` only, with `1k`, `1mile`, `5k`, `10k`, `half_marathon` or `marathon` | seconds |
+
+Strava sport groups: `rides`, `ebike_rides`, `runs`, `walks_hikes`, `swims`, `water`, `winter`, `skating`, `gym_other` (every Strava sport in no other group at creation) and `all` (any sport except e-bikes, so new Strava sports join on their own).
+
+Not offered: elevation loss (Strava's API does not give it), elapsed time (it rewards leaving the watch running), team goals (no loser), and segments (Strava ranks those itself and guards segment times).
+
+### Rules for Strava measures
+
+- **One source per Fight.** A Strava Fight counts Strava for every member, and an Apple Health Fight counts Apple Health for every member. No Fight ranks values from both.
+- **What counts.** An activity counts when all of these hold:
+    - it starts at or after `starts_at` and before `ends_at`; it counts whole, by its start time;
+    - it is shared with Everyone or Followers, not Only You;
+    - Strava has not flagged it, and it was not typed in by hand;
+    - its sport is in the Fight's list;
+    - for Most activities, its moving time is 10 minutes or more;
+    - for calories or fastest, the person did not hide that stat;
+    - it has not been removed: deleted on Strava, or missing from Strava's list and confirmed gone.
+- **Overlaps count once.** When two counted activities overlap in time, across any sports (a bike computer plus Zwift), only the one with the larger measure counts. Ties go to the longer elapsed time, then the lower id.
+- **Who is ranked.** Only members who joined and tapped Share are ranked. A member who stopped sharing, disconnected Strava, or had their number removed after the result has no Score and cannot win.
+- **Ties.** Equal Scores share a rank, as for Steps.
+- **Daily progress.** Each civil day in the Fight's time zone has a checkpoint: the running total, the running longest, or the running fastest.
+- **End.** A Strava Fight is final 24 hours after `ends_at`, so late uploads count. It never finishes early, because a total can go down when someone deletes a duplicate.
+- **After the result.** Places and the winner are frozen. If someone deletes a counted activity, makes it Only You, or Strava flags it, their number disappears and the places stay.
+- **Losers.** Everyone who did not win owes the loser's action, including a member who stopped sharing.
+- **The switch.** When sharing is off, live Strava Fights end with no winner and offer a restart as an Apple Health distance Fight with the same people.
+
 ## Current scope
 
-The current production Fight is equivalent to:
+The approved Strava and Apple Health distance Fights are described [above](#strava-and-apple-health-distance-fights-approved-20-oct-2026). Until they deploy, the current production Fight is equivalent to:
 
 ```ts
 {

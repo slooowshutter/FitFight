@@ -3,13 +3,13 @@
 Status: **approved architecture and composable Fight-rule model; provider-specific Metric and payment specifications remain future work**
 
 Last reviewed: **2026-08-30**
-Decision horizon: **the next 6–12 months**
+Decision horizon: **the next 6-12 months**
 
 This is the source of truth for how the real FitFight product should be built. It covers the iOS app, website, backend, authentication, access, fitness providers, synchronization, scoring, notifications, links, privacy, operations, and repository layout.
 
-**How to use this document:** it is a golden guide, not a build checklist. Follow it so new work fits the same model. The current product scores private **Steps** Fights; the approved activity pipeline also retains private merged daily history and workout summaries. Do not build Active Minutes or Workout Count Fights, direct Strava, payments, or a broader website until the [Notion Product Backlog](https://app.notion.com/p/3d38907c7ecf816facdff36cb59f463e) says so. The direct WHOOP connection (raw data pull) was approved on 18 Oct 2026; WHOOP-based Fights and other WHOOP UI still wait for the backlog. Production scoring is Steps only.
+**How to use this document:** it is a golden guide, not a build checklist. Follow it so new work fits the same model. The current product scores private **Steps** Fights; the approved activity pipeline also retains private merged daily history and workout summaries. Do not build Apple Health Active Minutes or Workout Count Fights, payments, or a broader website until the [Notion Product Backlog](https://app.notion.com/p/3d38907c7ecf816facdff36cb59f463e) says so. The direct WHOOP connection (raw data pull) was approved on 18 Oct 2026; WHOOP-based Fights and other WHOOP UI still wait for the backlog. The [direct Strava connection](#direct-strava), with Fights that count Strava for up to 10 testers and Apple Health distance Fights for everyone, was approved on 20 Oct 2026 and built on 21 Oct 2026. Production scoring stays Steps only until that code deploys, and production keeps Strava off until Strava approves.
 
-This is a reference, not a requirement to build everything at once. Sections 1–9 contain the product and architecture decisions; the later sections explain how those decisions can be implemented safely when their phase arrives.
+This is a reference, not a requirement to build everything at once. Sections 1-9 contain the product and architecture decisions; the later sections explain how those decisions can be implemented safely when their phase arrives.
 
 The product language is fixed in [`CONTEXT.md`](../CONTEXT.md). The current SwiftUI app is a design-accurate mock with fixtures; this document describes the production system that replaces those fixtures.
 
@@ -33,7 +33,7 @@ These are the recommended calls that will still look sensible in a year:
 14. **Use Universal Links as the one link system.** The same HTTPS URL opens the exact native screen when installed and a useful Next.js page when it is not.
 15. **Treat data freshness as product data.** Every score carries its source, last successful sync, completeness state, and revision.
 16. **Open-source the monorepo under Apache-2.0.** Keep the FitFight name, logo, App Store identity, infrastructure, secrets, and User data outside that license or protected separately.
-17. **Do not start with microservices, Kafka, GraphQL, or a separate data warehouse.** A modular Next.js/Postgres system with a durable queue is enough for the next 6–12 months and leaves clean extraction seams.
+17. **Do not start with microservices, Kafka, GraphQL, or a separate data warehouse.** A modular Next.js/Postgres system with a durable queue is enough for the next 6-12 months and leaves clean extraction seams.
 
 ## 2. Product and system boundaries
 
@@ -43,7 +43,7 @@ FitFight needs to answer two questions reliably:
 
 > Outside a Fight, what activity history is useful to the User for progress, a future feed, and fair Goal recommendations?
 
-FitFight still does **not** need to become a general health warehouse. It stores the minimum authoritative aggregates for explicitly supported product Metrics—Steps first—and avoids raw records, unrelated biometrics, and provider payloads that no shipped FitFight feature uses.
+FitFight still does **not** need to become a general health warehouse. It stores the minimum authoritative aggregates for explicitly supported product Metrics (Steps first) and avoids raw records, unrelated biometrics, and provider payloads that no shipped FitFight feature uses.
 
 The system has six logical areas:
 
@@ -105,7 +105,7 @@ docs/
 
 Do not move the iOS files merely to create an aesthetically perfect `apps/ios` folder; that would create Xcode and CI churn without product value. A later move is harmless once the backend and web layouts have stabilized.
 
-One repository is the right call because a Fight schema, invitation route, scoring rule, privacy copy, and iOS/web presentation often change together. Pull requests can validate the whole contract atomically. Split repositories only when separate teams require independent permissions or release ownership—not because there are multiple deployables.
+One repository is the right call because a Fight schema, invitation route, scoring rule, privacy copy, and iOS/web presentation often change together. Pull requests can validate the whole contract atomically. Split repositories only when separate teams require independent permissions or release ownership, not because there are multiple deployables.
 
 ### Deployables
 
@@ -130,7 +130,7 @@ A public GitHub repository is not legally open source until it has a license. Th
 - A Code of Conduct and lightweight contributor sign-off/DCO
 - A trademark notice reserving the FitFight name, logo, and App Store identity
 
-Publishing the schema and RLS policies is acceptable: security must come from authentication, grants, RLS, encryption, and secret management—not from hiding the source. Apache-2.0 permits use, modification, redistribution, and commercial forks while preserving notices and providing an explicit patent grant. A separate trademark notice reserves the FitFight name, logo, App Store listing, and hosted service identity.
+Publishing the schema and RLS policies is acceptable: security must come from authentication, grants, RLS, encryption, and secret management, not from hiding the source. Apache-2.0 permits use, modification, redistribution, and commercial forks while preserving notices and providing an explicit patent grant. A separate trademark notice reserves the FitFight name, logo, App Store listing, and hosted service identity.
 
 ### Environments
 
@@ -273,7 +273,7 @@ Do not create blocking, support, or moderator models in v1. Blocking/reporting a
 - Test every RLS policy as the owner, another Fight member, a stranger, and an unauthenticated request in the same migration.
 - The Supabase service/secret key bypasses RLS and must never enter iOS, browser JavaScript, logs, or this repository.
 
-Swift uses the Supabase SDK directly for Auth, reviewed reads such as profiles, friendships, invitations, Fight lists/details, shared scores, source labels, and freshness, and a small whitelist of self-only profile/preference writes. RLS—not the schema name—decides which rows a signed-in User can see or change. Sensitive history and domain commands go through Next.js; the app never receives access to `private`.
+Swift uses the Supabase SDK directly for Auth, reviewed reads such as profiles, friendships, invitations, Fight lists/details, shared scores, source labels, and freshness, and a small whitelist of self-only profile/preference writes. RLS, not the schema name, decides which rows a signed-in User can see or change. Sensitive history and domain commands go through Next.js; the app never receives access to `private`.
 
 ## 6. Authentication and identity
 
@@ -345,7 +345,7 @@ If the required source is disconnected or the Metric was never authorized, accep
 
 The acceptance screen can say:
 
-> Join Maya, Leo, and Sam from 25–31 Aug using Steps from Apple Health. They will see your target, score, source, and sync freshness—not your full activity history. FitFight may process late updates until 1 Sep to finalize the result.
+> Join Maya, Leo, and Sam from 25-31 Aug using Steps from Apple Health. They will see your target, score, source, and sync freshness, not your full activity history. FitFight may process late updates until 1 Sep to finalize the result.
 
 The consent record belongs on `fight_members`: acceptance copy version, source, target, accepted time, and sharing terms. A separate per-Fight health-data-grant object is unnecessary.
 
@@ -397,7 +397,7 @@ attribution()
 | Garmin app/watch → Apple Health | Steps and workouts among other types                                                       |                 Garmin states its app must be foregrounded to send to Apple Health | **Supported with freshness warning**                |
 | Strava app → Apple Health       | Recorded activity type, time, distance, calories                                           |                                              Depends on Strava's sync to HealthKit | **Use HealthKit copy where valid**                  |
 | Direct WHOOP API                | Workouts, cycles/strain, recovery, sleep; current API does not provide a general step feed |                              Yes, via refresh tokens, webhooks, and reconciliation | **Second-wave candidate after approval**            |
-| Direct Strava API               | Recorded activities, not general daily step totals                                         |                                               Yes, via refresh tokens and webhooks | **Blocked pending written social-display approval** |
+| Direct Strava API               | Recorded activities, not general daily step totals                                         |                                               Yes, via refresh tokens and webhooks | **Built 21 Oct 2026: 10 testers, then review**      |
 | Health Connect                  | Android steps, exercise, intensity and other approved records                              |                                   Background read can be requested where supported | **Adapter seam now; build with Android**            |
 | Direct Bluetooth hardware       | Device-specific                                                                            |                                   Only while supported device/app execution allows | **Do not build in v1**                              |
 
@@ -413,14 +413,19 @@ WHOOP's terms permit exposing data to other users only with explicit opt-in and 
 
 ### Direct Strava
 
-Strava has OAuth refresh tokens, activity webhooks, and strict rate limits, so a technical integration is straightforward. The product permission is not. Strava's 2026 API Policy says Strava data is displayable only to the authenticated Strava user, limits cache retention to seven days, and requires deletion after revocation; this conflicts with a shared leaderboard and permanent Fight history ([Strava API Policy](https://www.strava.com/legal/api_policy), [Strava webhooks](https://developers.strava.com/docs/webhooks/), [Strava rate limits](https://developers.strava.com/docs/rate-limits/)).
+Strava has OAuth refresh tokens, activity webhooks, and strict rate limits, so a technical integration is straightforward. The product permission is not. Strava's 2026 API Policy says Strava data is displayable only to the authenticated Strava user (§2.3), limits cache retention to seven days (§6.2), and requires deletion after revocation (§7.4); this conflicts with a shared leaderboard and permanent Fight history ([Strava API Policy](https://www.strava.com/legal/api_policy), [Strava webhooks](https://developers.strava.com/docs/webhooks/), [Strava rate limits](https://developers.strava.com/docs/rate-limits/)). Its one opening is §6.1, which limits display to the athlete's own data "unless your Developer Application has an athlete capacity of 9,999 or less".
 
-Therefore:
+**Decision, 20 Oct 2026.** Marc chose to build first and then ask. The direct Strava connection is approved: a raw pull of the connected athlete's Strava data, Fights that count Strava, per-Fight sharing behind a code switch, 10 testers on staging, then Strava's Developer Program review. On 21 Oct 2026 he chose to keep every Strava row. How it works: [backend](backend.md#strava).
 
-- Do not ship direct Strava scoring based on an assumption that “the user consented, so it is fine.”
-- Send Strava the exact UX and ask whether derived per-Fight totals may be disclosed to named consenting Fight members.
-- Treat approval, attribution, retention, and deletion behavior as acceptance criteria in the adapter.
-- Until approved, activity that Strava writes into Apple Health can contribute only through Apple's merged aggregate permission model; FitFight must not infer or claim Strava provenance it did not collect.
+The review path:
+
+- **Consent is not assumed to be enough.** Each member's Fight total reaches the Fight's joined members only after that member taps **Share and start** or **Share and join** under a sentence that says what is shown and to whom (§5.13). **Stop sharing** withdraws it. Strava Fights are invite-only by username, with no code, link or public listing.
+- **One switch.** `friendDisplay` in `web/lib/strava/strava-settings.ts` shows each member only their own Strava numbers. It is on for staging testers and off on production. Other members' Strava numbers leave the server only through the Fight snapshot, so the switch works on every app version.
+- **Production stays off** (`connect: "off"`, `friendDisplay: false`) until Strava approves and an App Store version describes Strava in its review notes and App Privacy.
+- **The review text says what FitFight stores and keeps**, including that it keeps copied rows while the account exists, which differs from §6.2, §5.5 and §7.4. If Strava refuses, the switch goes off the same day; any deletion Strava then requires waits for Marc's decision.
+- **Attribution** follows Strava's brand rules ("Powered by Strava", "View on Strava", the official Connect button, never the Strava logo as an app icon) and Garmin's (a text line wherever a total includes Garmin data).
+- **No AI, analytics, advertising or charging** involves Strava data (§5.3). Agents never read it.
+- **Apple Health stays separate.** Activity that Strava writes into Apple Health counts in Apple Health Fights only through Apple's merged totals. FitFight does not infer or claim Strava provenance for it, and no Fight ranks Strava values against Apple Health values.
 
 ### Provider launch gate
 
@@ -439,7 +444,7 @@ No provider adapter moves to production until it has:
 
 ## 9. Steps first; compose Fight rules
 
-Provider payloads must be normalized before scoring. Do not calculate one Fight from WHOOP fields, another from Strava fields, and another from HealthKit UI totals with subtly different semantics. Numeric Metrics share a generic canonical Observation model; do not create one table per Metric.
+Provider payloads must be normalized before scoring. Do not calculate one Fight from WHOOP fields, another from Strava fields, and another from HealthKit UI totals with subtly different semantics. Numeric Metrics share a generic canonical Observation model; do not create one table per Metric. **Recorded exception (21 Oct 2026):** Strava data lives in its own `private.strava_records` and `private.strava_activities`, not in `private.activity_raw` or `activity_metrics`. A Strava Fight scores whole activities with Strava's own fields (sport type, manual, flagged, visibility, best efforts), its rows fall under Strava's terms and its review, and agents must never read them; keeping them apart keeps every Strava rule to one set of tables. It is one table per provider, not per Metric.
 
 A Fight rule has three independent, readable parts:
 
@@ -700,7 +705,7 @@ Initial queues:
 - `send-notification`
 - `privacy-deletion`
 
-Every message includes a stable idempotency/deduplication key, attempt count, not-before time, correlation ID, and minimal identifiers—not health payloads. Consumers claim with a visibility timeout, perform one bounded unit of work, commit, then archive/delete. Failed jobs retry with exponential backoff and jitter; permanent errors enter a dead-letter state and alert.
+Every message includes a stable idempotency/deduplication key, attempt count, not-before time, correlation ID, and minimal identifiers, not health payloads. Consumers claim with a visibility timeout, perform one bounded unit of work, commit, then archive/delete. Failed jobs retry with exponential backoff and jitter; permanent errors enter a dead-letter state and alert.
 
 Initially, Supabase Cron calls a protected Next.js Route Handler. The handler claims a small batch, invokes the normalizer/scoring modules in the same Node.js process, commits, and exits. Cron also schedules reconciliation, Fight transitions, finalization checks, token health checks, and permitted temporary-data cleanup. Authenticate the worker route with a dedicated server secret and allow no User-supplied job payload. Supabase recommends bounded Cron jobs and documents a 10-minute job ceiling, so each invocation processes bounded batches rather than performing a giant sync itself ([Supabase Cron](https://supabase.com/docs/guides/cron)).
 
@@ -878,7 +883,7 @@ Use direct APNs initially, with a server notification outbox. Apple describes th
 - Final result
 - Product/support response
 
-Default lock-screen copy should not expose health numbers, money, or sensitive Fight details. For example, “Your Fight changed—open FitFight for the latest standings.” Allow a User to mute one Fight or category without disabling all notifications. Never use a silent push as the only timer or finalization mechanism.
+Default lock-screen copy should not expose health numbers, money, or sensitive Fight details. For example, “Your Fight changed. Open FitFight for the latest standings.” Allow a User to mute one Fight or category without disabling all notifications. Never use a silent push as the only timer or finalization mechanism.
 
 ## 18. Security, privacy, and retention
 
@@ -908,7 +913,7 @@ Therefore:
 - Keep product analytics separate and pseudonymous; event names should describe UI actions, not metric values.
 - Avoid third-party session replay on authenticated health screens.
 - During connection, request only the supported data types FitFight actually uses. A later Fight reuses that collected Metric without another OS/provider prompt.
-- Never collect precise routes or heart-rate streams for the current Metrics.
+- Never collect precise routes or heart-rate streams for the current Metrics. The approved Strava raw pull (20 Oct 2026) is the one exception for streams: heart rate, power and cadence streams of recent and in-Fight activities stay private to their owner and never score. Its GPS is scrubbed before storage.
 - Share only derived Fight totals and relevant daily chart totals with named Fight members.
 - Make export, disconnection, and User deletion available in the app.
 
@@ -916,13 +921,13 @@ Therefore:
 
 Canonical product history does **not** expire on a timer. A `purge_at` column exists only on temporary transport/cache data that is not the User's product history.
 
-**Never delete data (Marc's rule, 29 Sep 2026).** FitFight keeps every row it collects, including diagnostic and analytics rows. Do not add retention windows, TTLs, cleanup or pruning jobs, or rollups that replace raw rows. The only deletion is a user deleting their own account, which keeps its current behavior unless Marc changes it. For FitFight-owned data this overrides the 30-day, 7-day, and 12-month defaults below; a provider's terms that legally require deletion still apply if that integration is ever built. The Health sync report, profile-measurement and username-lookup cleanups were removed on 29 Sep, and the AI HTTP log and finished unpaid AI request cleanups on 30 Sep: no automatic cleanup is left in the code. A server keeps deleting until it runs that code. Still erased, pending Marc's decision: a post, comment, like, vote or friendship that its own user removes, and an empty duplicate Google sign-in account merged into the real one. Recalculated step metrics replace their derived rows; the raw Health records behind them are kept.
+**Never delete data (Marc's rule, 29 Sep 2026).** FitFight keeps every row it collects, including diagnostic and analytics rows. Do not add retention windows, TTLs, cleanup or pruning jobs, or rollups that replace raw rows. The only deletion is a user deleting their own account, which keeps its current behavior unless Marc changes it. For FitFight-owned data this overrides the 30-day, 7-day, and 12-month defaults below; a provider's terms that legally require deletion still apply if that integration is ever built. Strava rows are kept like everything else: Marc chose this for the direct Strava connection on 21 Oct 2026 ("not deleting pls"), and the Strava review text tells Strava. A disconnect clears the tokens and stops reading; an activity deleted on Strava is marked removed. If Strava ends FitFight's access, any deletion its agreement requires waits for Marc's decision. The Health sync report, profile-measurement and username-lookup cleanups were removed on 29 Sep, and the AI HTTP log and finished unpaid AI request cleanups on 30 Sep: no automatic cleanup is left in the code. A server keeps deleting until it runs that code. Still erased, pending Marc's decision: a post, comment, like, vote or friendship that its own user removes, and an empty duplicate Google sign-in account merged into the real one. Recalculated step metrics replace their derived rows; the raw Health records behind them are kept.
 
 | Class                  | Default                             | Notes                                                                                          |
 | ---------------------- | ----------------------------------- | ---------------------------------------------------------------------------------------------- |
 | OAuth/provider token   | Until disconnect/revoke             | Delete immediately on disconnect                                                               |
 | Webhook envelope       | 30 days                             | Payload hash/IDs may outlive body for dedupe if terms allow                                    |
-| Raw provider cache     | Provider-specific, shortest allowed | Strava currently no more than 7 days; WHOOP cache headers/terms apply                          |
+| Raw provider cache     | Provider-specific, shortest allowed | Strava rows kept like everything else (Marc, 21 Oct 2026); WHOOP cache headers/terms apply     |
 | Canonical observation  | Account lifetime by default         | No automatic age-based deletion; keep only supported fields and retract provider edits/deletes |
 | Personal aggregate     | Account lifetime by default         | Private; used for trends and Goal recommendations                                              |
 | Fight aggregate/result | Account/Fight history by default    | No automatic age-based deletion                                                                |
@@ -1019,19 +1024,19 @@ Provider integrations require sandbox fixtures and a replay harness. Never make 
 | Public read policy is too broad             | Required owner/member/stranger/anonymous pgTAP cases block merge                     |
 | Tie or zero activity                        | Deterministic rule stored with Fight                                                 |
 | User deletion during a live Fight           | Stop collection, remove private personal data as required, and mark member withdrawn |
-| Strava/WHOOP terms change                   | Provider kill switch, policy review, purge workflow                                  |
+| Strava/WHOOP terms change                   | Provider kill switch (Strava `friendDisplay`), policy review; any purge needs Marc   |
 
 ## 22. Build sequence
 
-### Phase 0 — decisions and legal/provider checks
+### Phase 0: decisions and legal/provider checks
 
 - Approve this architecture and glossary.
 - Choose the production web domain.
 - Add Apache-2.0, contribution/security documents, and a FitFight trademark notice.
 - Keep money as informational; begin legal review separately.
-- Ask WHOOP and Strava for written approval of the precise shared-score UX before direct integrations.
+- Ask WHOOP for written approval of the precise shared-score UX before WHOOP-based Fights. For Strava, Marc chose on 20 Oct 2026 to build first, test with 10 athletes, then submit the exact UX to Strava's review.
 
-### Phase 1 — shared foundation
+### Phase 1: shared foundation
 
 - Add the local Supabase stack, US East production project, persistent staging branch, GitHub integration, and required migration checks.
 - Implement the two schemas and seven initial product tables; Apple, Google, and email OTP Auth; backend read policies; migrations; and API contract tests.
@@ -1039,26 +1044,26 @@ Provider integrations require sandbox fixtures and a replay harness. Never make 
 - Configure Universal Links and typed route handling.
 - Replace fixture people with authenticated profiles and invitations.
 
-### Phase 2 — real bragging-rights Fights
+### Phase 2: real bragging-rights Fights
 
 - Implement immediate/scheduled starts, pre-start invitations that can accept during `live`, full-window late-member scoring, Personal target locking, commands, and direct public read models.
 - Implement Apple Health permission and per-type background observation, exact Fight-window Steps queries, merged daily activity history, and workout summary sync.
 - Implement versioned Fight scoring and freshness UI from exact-window Apple Health aggregates. Keep personal history private and correctable; do not add contributing-source labels or Goal recommendations without product approval.
 - Launch without FitFight custody of money.
 
-### Phase 3 — reliability
+### Phase 3: reliability
 
 - APNs, notification preferences, final-sync nudge, and finalization.
 - Queue retries, reconciliation, dead letters, dashboards, deletion/export.
 - Provider outage and incomplete-data UX.
 
-### Phase 4 — direct providers
+### Phase 4: direct providers
 
 - Add only approved adapters, beginning with the provider that gives the largest freshness/metric benefit.
-- WHOOP is a stronger candidate than Strava for a first direct adapter, subject to explicit social-display and retention approval.
+- WHOOP shipped first as a raw pull (18 Oct 2026). Strava followed (built 21 Oct 2026) with Fights for 10 testers; production turns it on only after Strava's review approves the social display.
 - Add Health Connect only when an Android app exists.
 
-### Phase 5 — payments and social
+### Phase 5: payments and social
 
 - Decide regulated payment/ledger design after legal review.
 - Add Fight posts/media only with report, block, mute, rate limit, and moderation tools in the same release.
@@ -1085,7 +1090,7 @@ Provider integrations require sandbox fixtures and a replay harness. Never make 
 - The monorepo uses Apache-2.0, with FitFight identity protected separately by trademark.
 - One bundle ID is used; TestFlight always targets staging, while the App Store flow targets production.
 
-### Deferred specifications—not architecture blockers
+### Deferred specifications, not architecture blockers
 
 1. Exact Steps interval, manual-entry, correction, and time-boundary rules.
 2. Exact Easy/Steady/Hard lookback and formulas.

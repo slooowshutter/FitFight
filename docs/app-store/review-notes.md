@@ -54,3 +54,45 @@ Updated 18 Oct 2026 for 1.2.0, submitted unchanged as 1.2.1 on 19 Oct: Connector
 - Verify the entire path on the exact production candidate. These code-based notes do not prove the production deployment works.
 - Apple may request a non-expiring demo account or another immediate-access method. Do not submit credentials for a personal Apple Account.
 - Resolve the AI-sharing disclosure/consent and downstream processor-retention questions in [privacy-compliance.md](privacy-compliance.md). Do not claim those gaps are solved by this draft.
+
+## Next App Store version (1.3.0): distance Fights and the Strava code
+
+Prepared 21 Oct 2026. The block above is what Apple reviewed for 1.2.1. The 1.3.0 binary adds Apple Health distance Fights for everyone and the Strava code, which production keeps off (`connect: "off"`, `friendDisplay: false`). Before an agent runs `scripts/app-store-release-audit.rb draft` for 1.3.0, make these four changes in the block above. Together they give 3,998 characters; the script refuses more than 4,000, so shorten something else before you add anything.
+
+1. First line: replace "FitFight is free Steps competition with friends." with "FitFight is free Steps and distance competition with friends."
+2. Delete the paragraph "Optional notifications include Fight reminders, posts, comments, replies, and reactions. Manage them under Profile → Settings → Notifications." The first line already says push permission is optional.
+3. Replace the first APPLE HEALTH AND SHARING paragraph with:
+
+    "FitFight reads Step Count, distance and other movement data. Steps or distance score Fights, and only these leave the phone: Apple's merged Steps total and chart checkpoints for each exact Fight window, and daily Steps and distance totals. Other activity, GPS routes, and heart rate stay on the phone. An optional WHOOP link under Connectors (needs a WHOOP membership) lets the server read that account's sleep, recovery, strain and workouts; it never affects scores. A Strava connection in this build stays off on production until Strava reviews it; up to 10 TestFlight testers try it first."
+
+4. In the next paragraph, replace "Fight and daily Steps totals" with "Fight and daily Steps or distance totals".
+
+The Strava sentence is there so the code is not a hidden feature (App Review Guideline 2.3.1). Check each sentence against the selected binary and the production server before pasting.
+
+## When production turns Strava on
+
+Only after Strava approves (see [status](../status.md#strava-connection-prepared-21-oct-2026)), and only in an App Store version whose App Privacy declares Fitness ([privacy compliance](privacy-compliance.md#strava-connection-prepared-21-oct-2026)). Replace the Strava sentence above with a STRAVA paragraph that says, in fewer than about 600 characters and cutting elsewhere to stay under 4,000:
+
+- Strava is optional, under Profile → Settings → Connectors → Strava, and needs a Strava account.
+- What FitFight copies (activities, profile, totals, zones, clubs, gear, route and starred-segment lists), and that it stores no GPS, maps or home location.
+- A Fight that counts Strava is joined by username only, and each member's total reaches the Fight's joined members only after they tap Share and join.
+- How a reviewer tests it: two devices, each connected to its own Strava account with at least one public activity.
+- Strava's written approval is on file (Guideline 5.2.2), with its date.
+
+Also before that submission: put "Compatible with Strava" in the listing as [metadata](metadata.md#strava-wording-rule) allows, and verify `AFTER_APPROVAL`.
+
+## TestFlight Friends Beta notes for the Strava test
+
+Prepared 21 Oct 2026. Friends Beta testers use the staging server, where `connect` is `testers`. Before the first 1.3.0 build with Strava goes to Friends Beta, an agent saves these in App Store Connect → TestFlight → Test Information. Apple's beta review reads the Review Notes; testers read What to Test. Both describe the test honestly.
+
+**Beta App Review Information → Review Notes:**
+
+> FitFight 1.3.0 adds Fights on distance from Apple Health (rides, runs and walks, swims), for everyone. Members who joined a distance Fight see each other's distance total and daily progress, as in Steps Fights today. The Health permission text says so.
+>
+> This build also contains a closed test of a Strava connection. Only a list of up to 10 tester usernames on our test server can connect Strava, which is Strava's limit for apps it has not reviewed. Other accounts, including reviewer accounts, see "Strava is in a small test right now" under Profile → Settings → Connectors → Strava and cannot create or join Strava Fights. A tester's Strava Fight is joined only by username invitation, with no code, link or public listing. Each member's Fight total is shown to the other members who joined only after that member taps "Share and join" under a sentence that says exactly what is shown. "Stop sharing" withdraws it at any time. Strava has not reviewed this sharing yet: the test prepares FitFight's submission to Strava's Developer Program review, and a server switch shows each tester only their own Strava numbers if Strava declines. FitFight stores no GPS, maps or home location from Strava. The App Store version keeps Strava off until Strava approves.
+
+**What to Test:**
+
+> New in 1.3.0: Fights on distance. In New, What counts? offers Steps, or distance from Apple Health: rides, runs and walks, or swims.
+>
+> Strava test: if you are on the Strava test list, connect Strava in Profile → Settings → Connectors → Strava. Then start a Fight that counts Strava and invite other testers by username. Your total shows to the Fight's members only after you tap Share and start or Share and join. Tell us in Feedback when something looks wrong.

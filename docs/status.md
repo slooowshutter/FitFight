@@ -1,8 +1,209 @@
 # FitFight status: what works, what’s fake, what’s next
 
-Read this before building. Last updated **19 Oct 2026**. Production release: **1.1.2 (210)** (live release endpoint, 28 Sep).
+Read this before building. Last updated **21 Oct 2026**. Production release: **1.2.1 (234)** (live release endpoint, 21 Oct).
 
-Do **not** restore removed surfaces. Do **not** build Strava, Active Minutes, Workout Count, payments beyond the approved Specials and custom-character purchases, or a broader marketing site unless the [Notion Product Backlog](https://app.notion.com/p/3d38907c7ecf816facdff36cb59f463e) says so. The WHOOP connection (raw data pull) was approved on 18 Oct 2026; WHOOP-based Fights and other WHOOP UI still wait for the backlog. Fight posts, the Feedback tab, challenge-reminder pushes, and feed social notifications are in this build. On the web, the home page, the privacy and support pages, the invite and referral pages, and the signed-in web app at `/app` exist.
+Do **not** restore removed surfaces. Do **not** build Apple Health Active Minutes or Workout Count, payments beyond the approved Specials and custom-character purchases, or a broader marketing site unless the [Notion Product Backlog](https://app.notion.com/p/3d38907c7ecf816facdff36cb59f463e) says so. The WHOOP connection (raw data pull) was approved on 18 Oct 2026; WHOOP-based Fights and other WHOOP UI still wait for the backlog. The direct Strava connection, Strava Fights for up to 10 testers and Apple Health distance Fights for everyone were approved on 20 Oct 2026 and built on 21 Oct 2026, code only: see [Strava connection](#strava-connection-prepared-21-oct-2026). Agents never read Strava data (`AGENTS.md`). Fight posts, the Feedback tab, challenge-reminder pushes, and feed social notifications are in this build. On the web, the home page, the privacy and support pages, the invite and referral pages, and the signed-in web app at `/app` exist.
+
+---
+
+## Strava connection, prepared 21 Oct 2026
+
+Marc approved the direct Strava connection on 20 Oct 2026 (Notion backlog row "Strava
+connection: pull Strava API data, Strava Fights shared with per-Fight consent (10 testers,
+then Strava review)", now Building). On 21 Oct 2026 he asked for it to be built fully, with
+no design options round, and chose to keep every Strava row: "not deleting pls". How it
+works: [backend](backend.md#strava). Fight rules: [product](product.md#strava-and-apple-health-distance-fights).
+
+**What exists: code only, not merged, not deployed.** It is on branch
+`brazzaville/strava-tos-workaround` (from `develop` at `a503dcf3`). Marc has not asked for
+a PR, so there is none.
+
+- **Connection.** Profile → Settings → Connectors lists Strava under WHOOP. The Strava
+  sheet says what FitFight copies, how, who sees it and how to stop, then: "Disconnect
+  stops FitFight from reading Strava. What FitFight already copied stays in your FitFight
+  account until you delete your account." Strava's orange **Connect with Strava** button
+  opens Strava's sign-in. Connected, the sheet shows the athlete, **Your activities**,
+  **View on Strava**, **Disconnect Strava** and "Powered by Strava". The server copies
+  everything Strava gives about the connected athlete except GPS, maps, home location and
+  other athletes' kudos and comments: the full history at connect, each new activity by
+  webhook, and a daily relist.
+- **Strava Fights (testers).** New → What counts? shows Steps, Apple Health distance, then
+  the Strava measures: most distance, moving time, elevation or activities, and the
+  longest single activity, for one sport group or All sports. Calories and fastest run
+  are built but hidden until live check 5. A Strava Fight is invite-only by username, one
+  round, no money. Members see each other's totals only after each one taps **Share and
+  start** or **Share and join** under the consent sentence. **Stop sharing** is in
+  Details. The Garmin line shows above the standings, on the hero and on the Fights card.
+  The result is final 24 hours after the end.
+- **Apple Health distance Fights (everyone).** Rides, Runs and walks, or Swims, from
+  Apple Health's merged distance. They are also the fallback: **Restart on Apple Health**
+  when the switch is off.
+- **Old builds** never receive non-Steps Fights. Invite pushes say "Open the latest
+  FitFight to join".
+- **Web /app** shows Strava Fights read-only. Connecting, creating and joining stay on the
+  iPhone until Strava approves.
+- **Admin:** one card, "Strava connections N of 10", on the iPhone and the web.
+- **Privacy:** a Strava section on the English and French Privacy Policy.
+- **Settings in code:** staging `connect: "testers"`, `friendDisplay: true`,
+  `webhook: true`; production all off. `STRAVA_CLIENT_ID` is `0`, so nobody can connect
+  until Marc creates the Strava app. `STRAVA_TESTER_HANDLES` is `["marc"]`.
+
+**Evidence, kept separate.**
+
+- **Code:** local checks only, on the local Supabase stack. The integrator records the
+  final test results here.
+- **Cloud checks:** none yet. Before any deploy, run on the disposable cloud database:
+  the two migrations; a byte-for-byte diff of every header-less response (snapshot,
+  refresh, joinable, suggested, code lookup, `/provider-uploads/context`) before and
+  after the change, with Strava Fights in the seed; the existing `fight-snapshot*.json`
+  fixtures in `tests/APIContractTests.swift`; `legacy-client-113.compatibility.ts` with a
+  Strava Fight present; `/healthkit/steps` and the legacy NDJSON upload for a member in
+  both a Steps and a Strava Fight.
+- **Live deployment:** none. On 21 Oct 2026, signed out, `GET /api/v1/strava/connection`
+  returned 404 on both hosts. `/api/app-release` on 21 Oct: staging latest 1.1.1 (201),
+  review and internal 1.3.0 (236); production latest 1.2.1 (234), no review or internal
+  build; enforcement off on both. Keep these builds working, plus 113, 210, 225, 226 and
+  233. Read both hosts again before each deploy.
+
+**Marc only (about 15 minutes):**
+
+1. In Strava → Settings → Subscription, check that the subscription is active (about
+   EUR 60 a year). Strava requires it to create and keep the API app. If it lapses, the
+   connection stops for everyone.
+2. On a computer, open strava.com/settings/api and create the app. Name: FitFight, never
+   with "Strava" in it. Website: `https://fitfight.app`. Authorization Callback Domain:
+   `fitfight.app`. Icon: FitFight's. Accepting the API Agreement is a legal act.
+3. On the same page, raise the capacity from 1 to 10 athletes.
+4. Paste the Client Secret into Vercel as `STRAVA_CLIENT_SECRET`: all environments,
+   Sensitive.
+5. Send the Client ID in chat. It is a public number and goes in code.
+6. Name the testers by FitFight username: up to 9 friends who use Strava, plus 2 backups.
+7. Approve the Terms page wording before any tester connects. Strava's agreement asks for
+   terms that disclaim warranties on its behalf, and fitfight.app has no terms page today.
+8. Say yes to a PR and to the merges when you want testers to start.
+9. After the staging deploy, connect your own Strava first. If Strava rejects the staging
+   address, change the callback domain to `staging.fitfight.app` for the test.
+10. Do live checks 4, 5 and 6 below when asked.
+
+**Agent steps:**
+
+1. Generate `STRAVA_TOKEN_ENCRYPTION_KEY` (base64 of 32 random bytes, a different key for
+   Production and Preview) and `STRAVA_WEBHOOK_SECRET` (43 random URL-safe characters) in
+   Vercel. Never print them. Never rotate the encryption key: a new key disconnects
+   everyone. Check that `STRAVA_CLIENT_SECRET` exists without reading it.
+2. Commit the Client ID in `web/lib/strava/strava-settings.ts`.
+3. Commit Marc's testers in `STRAVA_TESTER_HANDLES`.
+4. Before the migrations merge into `develop`, read `pg_policies` names (names only, no
+   rows) for `fights` and `fight_members` on staging and production, and record them
+   here. Hosted staging may not have `fight_members_update_legacy_invitee`; M2 skips that
+   policy when it is missing.
+5. Notion: the backlog row moved to Building on 21 Oct 2026.
+
+**Deploy order.**
+
+1. Marc does steps 1 to 5 and says yes to the PR and merges. The agent does steps 1 to 4.
+2. Run the cloud checks above.
+3. PR into `develop`, merged with Marc's OK. M1 and M2 apply to the staging database on
+   that merge. The Steps-only RLS twins change nothing for Steps Fights.
+4. `develop` → `preview`, with Marc's OK. The staging host gets the backend, and a 1.3.0
+   TestFlight build uploads. Tell Marc it is coming. With the Client ID committed, the
+   next hourly tick creates Strava's push subscription for staging. Marc connects, then
+   the live checks run.
+5. Testers join through Friends Beta. The TestFlight notes in
+   [review notes](app-store/review-notes.md#testflight-friends-beta-notes-for-the-strava-test)
+   describe the test.
+6. The next production release Marc ships carries the migrations, the backend and the
+   Privacy and Terms pages, with production `connect: "off"`, `friendDisplay: false` and
+   `webhook: false`. Production applies migrations only after `preview` merges into
+   `main`. Read `/api/app-release` first.
+7. Tester phase, 2 to 3 weeks, then the Strava review below.
+8. If Strava says yes: merge staging `webhook: false` first, then production
+   `webhook: true`, `connect: "everyone"` and `friendDisplay: true`, in an App Store
+   version whose review notes and App Privacy describe Strava
+   ([privacy compliance](app-store/privacy-compliance.md#strava-connection-prepared-21-oct-2026)),
+   with `AFTER_APPROVAL` verified. Staging then relies on the daily relist.
+9. If Strava says no: the switch hotfix the same day
+   ([backend](backend.md#the-switch-and-its-hotfix-path)). If Strava then ends FitFight's
+   access, or Marc winds the connection down, Strava's terms require deleting Strava data;
+   any deletion waits for Marc's decision in that chat.
+
+**What the testers prove:** one finished Fight of each kind; a ride deleted on Strava stops
+counting; a tester who disconnects sees the Disconnected state and keeps their data; a
+tester who removes FitFight inside Strava gets the same; the switch drill works on a
+throwaway Vercel preview.
+
+**Live checks with the first connection.** Scripts print only booleans, counts, status
+codes or key names. Marc does anything on strava.com. Record each result here.
+
+1. Does callback domain `fitfight.app` accept `https://staging.fitfight.app/api/strava/callback`? (agent: redirect status)
+2. Do webhook requests carry a signature header? (agent: header names)
+3. What do a refused refresh and a 429 return? (agent: status and key names)
+4. Does the token scope reflect boxes Marc unticks on Strava's sign-in page? (Marc unticks one; the script prints whether the scopes match)
+5. **Gate:** Marc hides calories and pace on one test activity in Strava. The script prints which keys are present for that activity id. If no key or flag marks them hidden, `STRAVA_HIDDEN_STAT_METRICS_ENABLED` stays false.
+6. How fast does the 10-athlete counter drop after a revoke? (Marc reads strava.com/settings/api)
+7. Does `/athlete/activities` with `after` return ascending ids? (script: boolean)
+8. Which `api-v3` host spelling is right before Jan 2027? (Strava docs only; recheck in Dec 2026)
+
+**The Strava review submission.**
+
+- **When:** with 10 athletes connected. Strava denies applications that have not reached
+  that threshold.
+- **Who:** an agent prepares every answer and the screenshots. Marc pastes them, ticks the
+  three compliance boxes (legal statements) and presses Submit, about 10 minutes.
+- **Form:** app name FitFight and its Client ID; no other apps; 10 current users, 999
+  intended; support `https://fitfight.app/support`.
+- **Screenshots** of every place Strava data shows, from the real app with the sample
+  people (Alex, Leo, Nina, Sam, Theo), never testers' data:
+  1. Connectors row
+  2. Strava sheet, not connected
+  3. Strava sheet, connected
+  4. Your activities with reasons and devices
+  5. Disconnect confirmation and the Disconnected state
+  6. What counts? picker
+  7. Sport picker
+  8. Review page with the consent sentence
+  9. Invite with the consent sentence
+  10. Invite while not connected
+  11. Fight header and standings with the Garmin line and Powered by Strava
+  12. Every chart style
+  13. Your counted rides
+  14. Details with Stop sharing, and a Not sharing row
+  15. Finished Fight
+  16. A number removed after the result, and a Disconnected row
+  17. Fights list card
+  18. Notifications with no numbers
+  19. Sharing off: own-only view, Hidden rows, No winner, Restart on Apple Health
+  20. Web list and Fight page
+  21. Admin "Strava connections" card
+  22. Privacy and Terms sections
+- **Description:**
+
+> FitFight is an iPhone app for private challenges ("Fights") among small groups of friends, usually 2 to 8 people, lasting 3 days to a month. A member who connects Strava can count their own Strava activities in a Fight, for example total ride distance for one week. Fights that count Strava are joined only by username invitation: there is no public listing, code or link.
+>
+> What we ask you to approve. In such a Fight, each member's single Fight total, daily progress and place are shown to the other members who joined that Fight. A total is shown only after its owner taps "Share and join" under a sentence saying exactly this (Policy §5.13), and "Stop sharing" withdraws it at any time. Members never see each other's activities, titles, routes or maps. Only activities the athlete shares with Everyone or Followers count. We have read §2.3. Policy §6.1 limits display to the athlete's own data "unless your Developer Application has an athlete capacity of 9,999 or less"; FitFight asks for 999 athletes. Please confirm this falls within §6.1, or tell us what to change. During the 10-athlete test, testers who tapped Share saw each other's Fight totals. If you do not approve, a switch already in our code (screenshot 19) shows each athlete only their own Strava numbers.
+>
+> What we store, and for how long. FitFight keeps what it copies from Strava for as long as the athlete keeps a FitFight account. We know this differs from §6.2 (seven-day cache), §5.5 and §7.4, so we state it plainly and ask what you require. For each connected athlete we store: profile, stats, zones, clubs, gear, the route and starred-segment lists, a summary of every activity, and full detail, zones and streams for the 7 days before connecting and for activities inside a live Fight. We re-list each athlete's activities daily. An activity deleted on Strava stops counting within minutes and is marked removed; an activity switched to Only You stops counting. Webhooks handle deletions and deauthorization within minutes. Disconnecting in FitFight revokes the token; disconnecting either way stops all reading and takes the athlete out of live Fights. The copied data stays until the athlete deletes their FitFight account, which deletes it. The connect screen says this before the athlete authorizes. Scopes: read, read_all, profile:read_all and activity:read_all, so athletes see all their own activities in FitFight. Only You activities never count and are never shown to others. No GPS, maps, polylines or home location are stored, and no other athletes' kudos or comments. Tokens are encrypted. No AI, analytics, advertising or charging involves Strava data. Garmin attribution and Strava brand assets are used as required. Privacy: fitfight.app/privacy#strava. Terms: fitfight.app/terms.
+
+- **After Marc submits:** watch for mail from developers@strava.com. Strava says 7 to 10
+  business days; other developers report weeks to months. Approvals seen in 2026 landed at
+  999 athletes.
+
+**Risks.**
+
+- **Strava refuses. This is likely.** §2.3 shows a user's Strava data "only to that user",
+  with no consent exception. The §6.1 capacity sentence is the one opening. Keeping every
+  row also differs from §6.2, §5.5 and §7.4, and the review text says so.
+- **Strava calls it competing** (§5.2), because Group Challenges are a paid Strava product.
+- **Strava cuts access during the test**, because sharing is on before approval. Every
+  sync fails at once and the admin card shows it. Turn the switch off. Production never
+  showed any of it.
+- **Account deletion does not revoke at Strava.** The athlete keeps one of the 10 spots
+  until they remove FitFight in Strava's settings, and a new tester can get
+  `409 strava_full` meanwhile.
+- **Cheating:** typed-in, flagged, duplicate, e-bike and under-10-minute activities are
+  handled, and each person sees why an activity was left out. A car trip logged as a ride
+  still counts.
+- **Strava's 2027 API host change** is one line in `strava-settings.ts`. Recheck in Dec 2026.
 
 ---
 
@@ -203,7 +404,9 @@ is the live version, no 1.2.0 was ever on the App Store, and his rule is 1.1.3, 
 Marc approved it on 18 Oct 2026 (Notion backlog row "WHOOP connection: pull all WHOOP
 API data (steps stay on Apple Health)", now Building).
 
-**What exists: code only, not deployed.** Profile → Settings → Connectors → WHOOP → Connect opens WHOOP
+**What exists: deployed on staging and production** (production since the 1.2.0 release merge,
+#423, 18 Oct 2026; signed out, `GET /api/v1/whoop/connection` returned 401 on both hosts on
+21 Oct 2026). Profile → Settings → Connectors → WHOOP → Connect opens WHOOP
 sign-in; the row says "By connecting, you agree to our Privacy Policy." The server pulls
 everything the WHOOP API offers (cycles, recovery, sleep, workouts, body measurements,
 WHOOP user ID): the full history at connect, then every hour and whenever WHOOP sends a
@@ -5191,8 +5394,8 @@ The native Fight path uses the API to create and join; Apple Health synchronizat
 | Fight posts / Feed      | An admin (username `marc` or `rad`, Profile → Developer) can post one Broadcast that every signed-in user sees on the Feed tab; it is a normal post, not copied into each Fight, and it does not send a new lock-screen alert. Accepted and waiting-next-round members can post a short note, up to four photos, or one short video. Root Feedback → Feed is the same fight posts list as before (not a Recent/Top ranking of loaded posts). Root + chooses a new post or a new request. Media can take a photo with the camera or pick photos and video from the library. Posting to several fights keeps one post and shows those fight names; All fights shows Public. A fight’s Feed tab starts on that fight and can add other channels. There is no Main destination or tag-people picker. Each card puts its plain channel label, then the relative time, beneath the author, with actions at the top right. Posts support emoji reactions, nested comments, editing/deleting your own post, reporting another post and hiding its author. Other members of that fight can get a push when you post in that fight’s Feed; the post author can get comments and reactions; a reply notifies the parent commenter, not sibling commenters. Profile → Settings → Notifications turns each of those on or off, plus challenge reminders and daily status. Fight detail opens on Stats, with Feed, Details and recurring History alongside it. Details shows the round schedule, time zone, creator, current participant count, and sharing controls. Recurring fights retain earlier posts; invited-only people gain access after joining. |
 | Companion               | Saved on the account. Change animal opens the animal grid. Make it yours opens a description to edit and save (species, breed or race, accessories, colors, and other details). You can change animals anytime. That text is stored for later image generation; generation is not built. Other people see the stock animal, or initials until a custom image exists. People who have not chosen an animal are asked the next time they open a build that includes this. Pose and generation controls are not shown.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | Account deletion        | Permanently deletes the profile, photos, username, authentication, Health/Steps data, relationships, invitations, memberships, scores, owned Fights, fight posts, and bugs/requests the User posted; removes participation from other Fights; clears local Health sync state; and revokes a stored Apple credential when available.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
-| WHOOP / Strava          | WHOOP: connection code prepared 18 Oct 2026, not deployed. It pulls raw WHOOP data only; Fight Steps stay on Apple Health. See [WHOOP connection](#whoop-connection-prepared-18-oct-2026). Strava: not built.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
-| Removed scope           | No persistent friends, Requests tab, money/payouts, bragging-rights option, other Metrics, goals, or dead settings/actions.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| WHOOP / Strava          | WHOOP: connection deployed on both hosts (checked 21 Oct 2026). It pulls raw WHOOP data only; Fight Steps stay on Apple Health. See [WHOOP connection](#whoop-connection-prepared-18-oct-2026). Strava: connection, Strava Fights for testers and Apple Health distance Fights built 21 Oct 2026, not deployed. See [Strava connection](#strava-connection-prepared-21-oct-2026).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| Removed scope           | No persistent friends, Requests tab, money/payouts, bragging-rights option, Metrics beyond Steps, Apple Health distance and the Strava test's, goals, or dead settings/actions.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 
 ---
 

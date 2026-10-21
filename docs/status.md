@@ -1,8 +1,346 @@
 # FitFight status: what works, what’s fake, what’s next
 
-Read this before building. Last updated **17 Oct 2026**. Production release: **1.1.2 (210)** (live release endpoint, 28 Sep).
+Read this before building. Last updated **19 Oct 2026**. Production release: **1.1.2 (210)** (live release endpoint, 28 Sep).
 
-Do **not** restore removed surfaces. Do **not** build WHOOP, Strava, Active Minutes, Workout Count, payments beyond the approved Specials and custom-character purchases, or a broader marketing site unless the [Notion Product Backlog](https://app.notion.com/p/3d38907c7ecf816facdff36cb59f463e) says so. Fight posts, the Feedback tab, challenge-reminder pushes, and feed social notifications are in this build. On the web, the home page, the privacy and support pages, the invite and referral pages, and the signed-in web app at `/app` exist.
+Do **not** restore removed surfaces. Do **not** build Strava, Active Minutes, Workout Count, payments beyond the approved Specials and custom-character purchases, or a broader marketing site unless the [Notion Product Backlog](https://app.notion.com/p/3d38907c7ecf816facdff36cb59f463e) says so. The WHOOP connection (raw data pull) was approved on 18 Oct 2026; WHOOP-based Fights and other WHOOP UI still wait for the backlog. Fight posts, the Feedback tab, challenge-reminder pushes, and feed social notifications are in this build. On the web, the home page, the privacy and support pages, the invite and referral pages, and the signed-in web app at `/app` exist.
+
+---
+
+## Dashboard: Fights first, values under the finger, fight days, Day/Week/Month pages, prepared 20 Oct 2026
+
+Marc (build 223, then 18 Oct): many charts let you slide but show no number;
+the dashed average needs a readable value, as a small badge; the Dashboard
+should lead with fights; keep Sports. From the proposals he picked the win rate
+ring (thin gaps), History's place squares and the rival cards.
+
+**Code (native only):**
+
+- Profile -> Dashboard opens on **Fights** (tabs: Fights, Steps, Sports, Admin).
+  Fights: the win rate in a ring split into won, drew and lost, with the three
+  counts beside it; your place in your last 10 fights as the same squares as a
+  fight's History (`FFPlaceSquare`), each opening the same round summary
+  (`RoundSummarySheet`) when the fight is loaded; your run and best win run;
+  Friends head to head: one card per rival (companion, score, who leads, a
+  won/drew/lost bar) from `/me/rivalries`, opening their profile, sorted A to Z by
+  handle, or by most fights, oldest or newest friends, with the Fights tab's Sort by
+  link and drawer (now shared as `FFSortButton` and `.ffSortSheet`); then history.
+- Steps: the dashed line's value ("Avg 8,771") sits in a small solid badge on the
+  line; the first date and Today sit under the bars; today reads "Today so far".
+  The top card compares the last 15 finished days with the 15 before. Averages
+  skip days without Steps, as on Profile. Days that overlap a fight from your
+  history are bright, the rest dimmed, with a "Fight day" tag and a Fight days vs
+  other days card. Average by weekday uses the last 8 weeks without today, and
+  you can slide on it.
+- Weeks and months (Steps) or a tap on any sport opens a page with Day (31
+  days), Week (26 weeks) and Month (12 months) bars from a year of Apple
+  Health, a labelled average, and Average, Best and Total.
+- Fight screen: on Line, Histogram and Pace the day and everyone's number read
+  above the chart instead of below it.
+- Empty Steps state has a Connect Apple Health button. Sport totals say "min".
+- Companion preview history: three-day fights with a free day between, so the
+  preview has fight days; the newest is the finished Coffee is on you fight, so its
+  square opens a summary. One 1.3.0 release note in English and French.
+
+**Mirror:** `app.html` has the same Dashboard, the chart page and the new preview
+history (data version 3). The `dashboard-fights` options are gone now that Marc
+picked: the winner is plain mirror code.
+
+**Contract:** additive. `GET /api/v1/me/rivalries` rows gain `friends_since`
+(when the friendship was accepted, null when not friends), in `contracts/openapi.yaml`.
+Older builds ignore it; a build with this change reads a missing field as null, so
+on an older server the friendship sorts fall back to A to Z. No database change.
+Order: deploy the backend, then ship the app. Fight days come from the first page
+of `/profiles/{id}/history`.
+
+**Verification (local, 20 Oct):** web typecheck and all 550 unit tests passed; the
+rivalries database test was updated but not run (needs a database). Generic Simulator build (Xcode 27) succeeded
+with no warnings in the changed files. Localization, fight chart, profile
+refresh and native API boundary checks passed. The mirror screens were rendered
+in headless Chrome. Not checked: the app in the Simulator (this Mac has no
+Simulator runtime installed since 18 Oct) and a device with real Apple Health data.
+
+## Marketing version 1.3.0, 20 Oct 2026
+
+Apple approved and released 1.2.1 (234) on 19 Oct 2026; production `/api/app-release`
+shows it as `latest`. That closed the 1.2.1 train: the staging TestFlight upload for #434
+(`preview` `6f9304b`, build 235) failed with "Invalid Pre-Release Train. The train version
+'1.2.1' is closed for new build submissions" (90186). By Marc's rule the next version is
+**1.3.0**: `MARKETING_VERSION`, the TestFlight, App Store and release-tools workflows,
+`AGENTS.md`, `shipping.md` and the mirror say 1.3.0. Nothing players see changed since
+1.2.1, so the required 1.3.0 release note says so (English and French); replace it when
+1.3.0 gets real changes.
+
+The first 1.3.0 upload (`preview` `88274c6`) stopped before building: the release-availability
+step crashed on a build that App Store Connect returned without beta detail (`undefined method
+external_build_state for nil`, `Fastfile` 196), first seen after 1.2.1 was released. Such a
+build is now treated as in no TestFlight state; `fastlane/testflight_test.rb` covers it.
+
+Also seen on 19 Oct: TestFlight installs the highest build by default, so Marc got the
+App Store build 1.2.1 (234, `prod`) instead of staging 233 ("App Store" strip). A staging
+1.3.0 build is higher and fixes that.
+
+---
+
+## Admin dashboard tables on iPhone and web, prepared 19 Oct 2026
+
+Marc saw no table on the iPhone Users tab: #431 built it on the web only. He wants every admin
+dashboard feature on both, always (now a hard rule in `AGENTS.md`), and the dashboard fully
+server-driven so it needs no TestFlight build.
+
+**Code:** tables are now server-defined like sections, cards and charts: the dashboard payload
+has `tables`, and "Show more" reads `GET /api/v1/admin/table`. The iPhone dashboard
+(`AdminTableCard`) and the web page (`TableCard`) draw any table: a fixed first column and
+scrolling columns. **Newest users** is the first table. `GET /api/v1/admin/users` (from #431,
+used only by the web page, never on `main`) is replaced by `/admin/table`. The mirror shows the
+table on the Users tab (map: "Users tab: newest users table"). No release note (admin only).
+See [backend](backend.md#admin-dashboard-tables-prepared-19-oct-2026).
+
+**Contract:** additive for installed apps: `tables` is a new optional field that builds before
+this one ignore. `/admin/users` had no app client. `contracts/fixtures/admin-dashboard.json`
+has a table, and `tests/APIContractTests.swift` decodes it.
+
+**Verification (local, 19 Oct):** web typecheck passed; the dashboard integration test passed on
+a migrated Postgres 17 copy, including the table's first page, its cells in Paris time, and the
+next pages. The mirror table rendered in Chrome: 10 rows, the fixed handle, then 30. Swift was
+not compiled here; the simulator build and contract tests run in CI.
+
+---
+
+## Home page: WHOOP, paid extras and closing art, prepared 19 Oct 2026
+
+Marc asked on 19 Oct 2026 for the home page to say FitFight has WHOOP too, to stop
+calling the companions "coming later", and to replace the tennis picture under "Your
+friends are already walking."
+
+- **Copy (English and French):** the hero line reads Free · iPhone · Apple Health ·
+  WHOOP, and the pricing list says "Apple Health and WHOOP sync". The card of paid extras
+  is titled "Optional extras" / "En option", and the FAQ cost answer calls Specials and custom
+  companions optional purchases. A new FAQ, "Does it work with WHOOP?", says that WHOOP
+  connects for sleep, recovery, strain and workouts and that Fight steps still come from Apple Health.
+- **Art:** the closing card shows `friends-running.webp`: Rabbit, Turtle, Fox and Badger
+  jogging on a trail, transparent, 786 x 404. It is the approved "FitFight Group
+  Vignette" Blend image `stb-s04-classic-race`, copied unchanged from
+  `docs/design/source/kit/fight-group-image-proposals.html`. The edge-fade mask that hid the
+  old opaque picture's box is removed. `tennis-night.webp` is removed. Marc found the
+  `raceNight.png` art ugly, and its background was black, not transparent.
+- **FAQ text:** the WHOOP answer names the screens in words. Nunito has no `→` glyph,
+  so the browser drew the arrows from another font, smaller and lower than the text.
+- **Live:** nothing deployed. Production gets it when `preview` merges to `main`. The
+  App Store version with WHOOP is 1.2.1, still in review. 1.1.3 has no WHOOP.
+
+---
+
+## Sample fight names and home page line, prepared 19 Oct 2026
+
+Marc asked on 19 Oct 2026 to rename the sample fight Eat it and to reword the home page
+line that said "get" twice.
+
+- **Names:** Eat it is now Roommate Rumble (Duel de colocs in French). A fourth live fight,
+  Office Showdown (Le match du bureau), joins: Alex, Sam and Theo, 2 weeks, 4 days left,
+  Alex 430 steps behind Sam, loser brings donuts on Friday.
+- **Home page line:** "Choose a length, set the stakes, then start walking." French:
+  "Choisissez une durée, fixez l’enjeu, puis mettez-vous en marche."
+- **Where:** `web/components/landing/landing-copy.ts`, `FitFight/CompanionPreview.swift`
+  (debug simulator only, so no release note) and the mirror. The next Screenshots run
+  captures the App Store set with the new names. App Store Connect still has the 1.2.0 set
+  until a new set is uploaded with the next App Store version.
+
+---
+
+## Admin Users table and referral stats, prepared 19 Oct 2026
+
+Marc asked on 19 Oct 2026 for a table of the latest users on the admin dashboard's Users tab,
+and for stats on whether people refer their friends.
+
+**Code:** the web admin page (`/app/admin`), Users tab, has a **Newest users** table: 10 rows on
+load, then **Show 20 more**. Columns: Handle (sticky while the others scroll sideways), Name,
+Email, Joined, Friends, Everybody fight, Fights, Referred by, Referrals, Apple Health, Last sync,
+App, Notifications, Sign-in, Time zone. Hovering a header explains its rule. It reads the new
+`GET /api/v1/admin/users` (replaced the same day by [server-defined tables](backend.md#admin-dashboard-tables-prepared-19-oct-2026)). The
+Users tab also has three referral tiles, in the app and on the web: **Monthly referrers**
+(people whose link brought a signup in the last 30 days), **Users who referred someone** (share
+of all users, now vs 7 days ago) and **Onboarding by referral, all users** (referred vs other
+users: picked a username, connected Apple Health, joined a fight, referred someone; groups under
+5 left out). No release note (admin only). This first version was web only; see the entry above.
+
+**Contract:** additive. One new admin route and three new dashboard tiles; the dashboard's shape,
+ids, kinds and units are unchanged, and the iPhone app draws new tiles without an update. The
+dashboard route's Production / Staging code moved into `openAdminDatabase`, unchanged.
+
+**Database:** migration `20261019120000_account_auth` adds the view `private.account_auth` (no
+table, no data copied) and grants it to `fitfight_analytics` where that role exists (production).
+Staging gets it with the `develop` merge. Production gets it only with a `main` release; until
+then the Production table shows every column except Email and Sign-in, with a note.
+
+**Verification (local, 19 Oct):** web typecheck and all 550 unit tests passed. On a scratch
+Postgres 17 with Supabase stubs and all 78 migrations, the 21 database-only integration files
+passed (83 tests), including a new test for the table (rules, order, paging, and the no-view
+path). A role without `auth` access read emails through the view and was refused `auth.users`.
+`next dev` with recorded API answers showed the table at 402 and 1280 px wide: 10, 30, then 35
+rows, the sticky handle, and no page-wide sideways scroll.
+
+**Live deployment:** #431 merged into `develop` and #432 into `preview` on 19 Oct; `preview` deployed.
+
+---
+
+## Website Steps total matches the admin, prepared 19 Oct 2026
+
+On 19 Oct 2026 Marc saw 10.6M Steps recorded on fitfight.app and 12.4M in the admin
+All-time steps card.
+
+- **Cause:** the home page summed `public.step_days`. Since the activity pipeline (#306,
+  23 Sep), new builds write `step_days` only for days inside an open Fight, so most days
+  were missing.
+- **Code:** `readCachedTotalSteps` now sums the admin's `stepHistory`, now shared: complete
+  Apple Health days from each person's signup day to yesterday in Paris, with the Fight
+  fallback for 1.1.2 (210). The hourly cache is unchanged. No API, database, app or release
+  setting changed.
+- **Verification (local):** web typecheck and 550 unit tests passed. The new query gave the
+  expected total on a local Postgres 16 with a small fake schema. The Database workflow
+  (migrated schema, `npm run build` prerenders `/`) has not run on it. Not deployed.
+
+---
+
+## App Store 1.2.1 submitted for review, 19 Oct 2026
+
+Marc asked on 19 Oct 2026 to merge `develop` → `preview` → `main` and submit the new App
+Store version as **1.2.1**, with full control. The code is the 1.2.0 (232) release plus
+`develop`'s documentation commits; only the marketing version changed.
+
+- **Version:** `MARKETING_VERSION`, the TestFlight, App Store and release-tools workflows,
+  every Versions row since 1.1.3 and the mirror say 1.2.1 (#424).
+- **Merges:** #424 into `develop`; `develop` → `preview` (`677f60e`); #425 `preview` → `main`
+  (`06cce99`). No migration or backend change.
+- **Builds:** TestFlight 1.2.1 (233, staging) and App Store candidate 1.2.1 (234, `prod`).
+- **App Store Connect:** `scripts/app-store-release-audit.rb rename 1.2.0` cancelled the
+  1.2.0 (232) review submission and renamed that same version to 1.2.1, so the listing,
+  What's new, review notes, screenshots and `AFTER_APPROVAL` carried over. `submit 234`
+  selected build 234 and submitted it: `WAITING_FOR_REVIEW` on 19 Oct at about 00:30 UTC.
+  The release-tools workflow is back to a read-only audit.
+- **Release endpoint:** `testflight-latest/releases.json` admits prod review 1.2.1 (234),
+  latest stays 1.1.3 (226).
+- **App Privacy:** checked in App Store Connect on 19 Oct: 14 data types including Product
+  Interaction and Purchase History, published 14 Oct. Unchanged.
+
+---
+
+## App Store 1.2.0 submitted for review, 18 Oct 2026
+
+Marc asked on 18 Oct 2026 to merge everything on `preview` into `main` and submit the
+next App Store version right away. He said 1.2.1; the version is 1.2.0 because 1.1.3 (226)
+is the live version, no 1.2.0 was ever on the App Store, and his rule is 1.1.3, 1.2.0, 1.3.0.
+
+- **Production:** PR #423 merged (`b735a82`), `preview` plus #346. Supabase applied
+  `20261014140000` to `20261018120000` (the management API lists all 13), then Vercel
+  deployed. `/api/health` ok, privacy and support 200, the privacy page has the WHOOP section.
+- **Build:** the App Store candidate workflow uploaded 1.2.0 (232), registered as `prod`.
+- **App Store Connect:** version 1.2.0 with the listing in `app-store/metadata.md` (English
+  and French), What's new extended with the 16 to 18 Oct work, the 1.2.0 review notes
+  (3,988 characters), the `2026-10-16` screenshots and `AFTER_APPROVAL`. Submitted on 18 Oct
+  at about 23:25 UTC: `WAITING_FOR_REVIEW`. Both In-App Purchases were already approved
+  with 1.1.3, so the submission holds only the version.
+- **Release endpoint:** production `/api/app-release` shows latest 1.1.3 (226) and review
+  1.2.0 (232), so App Review can buy in Sandbox on production.
+- **App Privacy:** unchanged. It was published on 14 Oct with Product Interaction, User ID
+  for Analytics and Purchase History; WHOOP data fits the declared Health type, which
+  matches `PrivacyInfo.xcprivacy`.
+- **Until people install 1.2.0, 1.1.3 users:** get friend-round pushes that open "That fight
+  isn't on your list", see friends-only posts labeled Public, and count friend rounds in
+  profile records. Fight group pictures start generating for active production fights
+  (about $0.12 to $0.17 each, capped at 1,000 a week).
+
+---
+
+## WHOOP connection, prepared 18 Oct 2026
+
+Marc approved it on 18 Oct 2026 (Notion backlog row "WHOOP connection: pull all WHOOP
+API data (steps stay on Apple Health)", now Building).
+
+**What exists: code only, not deployed.** Profile → Settings → Connectors → WHOOP → Connect opens WHOOP
+sign-in; the row says "By connecting, you agree to our Privacy Policy." The server pulls
+everything the WHOOP API offers (cycles, recovery, sleep, workouts, body measurements,
+WHOOP user ID): the full history at connect, then every hour and whenever WHOOP sends a
+webhook. Records stay raw in `private.activity_raw` (provider `whoop`) and are not cleaned
+into `activity_metrics` yet. Fight Steps still come only from Apple Health; WHOOP-based
+Fights and other WHOOP UI wait for the backlog. The English and French Privacy Policy
+have a WHOOP section, effective 18 Oct 2026. Routes, table and sync model:
+[backend](backend.md#whoop-connection-prepared-18-oct-2026).
+
+**Before it works:**
+- Done 18 Oct 2026: `WHOOP_CLIENT_SECRET` is in Vercel Production, Preview and
+  Development (Marc), and `WHOOP_TOKEN_ENCRYPTION_KEY` in Production and Preview (a
+  different random key each, added by the agent; never printed).
+- The migration (`private.whoop_connections`) applies before the backend deploys, and the
+  backend and Privacy Policy deploy before the app ships.
+- Staging's hourly sync runs from the GitHub Actions workflow only once that workflow
+  reaches `main` (scheduled workflows run from the default branch). Until then, WHOOP
+  webhooks trigger staging syncs.
+- The WHOOP app is in the sandbox tier: up to 10 WHOOP members until WHOOP approves a
+  higher tier.
+- The admin dashboard's **Metrics** tab shows every raw record type and cleaned metric
+  per source, plus live WHOOP connections.
+
+---
+
+## Web app Staging / Production switch, prepared 18 Oct 2026
+
+Marc asked to see production's Feedback, Feed and Profile from the staging web
+app, signed in automatically, Production by default, admins only.
+
+**Code:** the sidebar of `/app` on a staging (or local) server has a Database
+switch, Staging or Production, only for the accounts in
+`productionAccountByStagingAccount` (`web/lib/types/admin/fitfight-admin.ts`):
+Marc's staging account `87434630…` opens his production account `854ed9b9…`.
+Account IDs, not usernames, because a username can change hands; rad is not
+listed until his two IDs are added. Production is always the default: the
+admin's first visit marks the browser, and every visit opens Production;
+picking Staging lasts for that tab. In Production the browser keeps its staging
+login and trades it for a production one: `POST /api/v1/admin/production-sign-in`
+checks the staging login, looks up its production account in that list and
+returns a one-time magic-link token for it (nothing is emailed, no account is
+created). Every screen then calls production's own API through a
+same-origin rewrite, `/api/production/v1/*` to `https://fitfight.app/api/v1/*`
+(`web/next.config.ts`), so production code checks the production login and
+reads and writes its own database. Anything done in Production is real
+production data. Anyone else gets 403 and stays on Staging. The route answers
+only `next dev` on localhost (`isLocalDevRequest`), even if the key ever reaches
+a deployed server, and needs `PRODUCTION_SUPABASE_SECRET_KEY` (see Setup). A production server shows no
+switch. No release note (admin only, web only).
+
+**Setup:** the key is production's existing secret key; nothing new is created.
+Vercel keeps production's `SUPABASE_SECRET_KEY` Sensitive, so `vercel env pull`
+returns it empty; `supabase projects api-keys --project-ref pvqntpteehdvhqyctwum
+--reveal` reads it. It lives only in `web/.env.local` as
+`PRODUCTION_SUPABASE_SECRET_KEY` (done 18 Oct in the provo-v2 workspace). Marc
+chose on 18 Oct not to add it to Vercel, so the switch works from `next dev`
+only. On staging.fitfight.app, Production shows a card explaining that (503)
+with Back to Staging; the Admin page still reads production there through its
+read-only connection.
+
+**Pictures:** the web app's avatars for the 12 original animals (badger, bear,
+boar, dog, fox, goat, otter, rabbit, raccoon, red panda, sloth, turtle) were
+removed from `web/public/landing` in #387, so people wearing them showed
+initials on staging too. They are back as 128 px WebP copies of the app's
+avatar art.
+
+**Contract:** none changed. No database, migration or iPhone change; one new
+admin route.
+
+**Version skew:** the staging web app is newer than production's API (`main`,
+14 Oct). The web app now accepts the snapshot's `hosted` and a post's
+`to_friends` as absent (older responses), so Fights, Feed, Feedback and Profile
+load in Production. Username search and friend suggestions on New fight fail
+there until the next `preview` to `main` release (routes not on `main`).
+
+**Verification (local, 18 Oct):** web typecheck and all 549 unit tests pass. On
+`next dev`: the switch shows for Marc's account, which opens on Production with
+no saved choice, Back to Staging sticks, the rewrite reaches production (`/me`
+answers production's 401), and with a dummy key the route passes the staging
+login and account check and is refused by production ("Invalid API key"). The
+route answers 401 without a login or with a bad one. With the real key, a fresh
+`next dev` opens Production signed in as Marc's production `@marc` with no
+sign-in screen: Fights (10 live), Feed and Feedback (9 open posts) load, with
+every avatar. Staging in one tab, a new tab opens Production.
 
 ---
 
@@ -1085,6 +1423,14 @@ the charge is verified there by Apple's signature. On production this works only
 while the release registry (`testflight-latest/releases.json`, refreshed every
 15 minutes) lists a production build in review. The allowlist is removed.
 App Store users only make Production charges.
+
+**Real charge after Sandbox purchases (fixed in code 20 Oct 2026):** Marc
+bought two characters in Sandbox on production on 15 Oct, which locked his
+account to the Sandbox shelf. His later real App Store purchase was then
+verified as Sandbox and failed with "Apple purchase signature could not be
+verified", so the app showed Purchase pending forever. A Production charge now
+moves the account back to the Production shelf. His production account row was
+moved by hand on 20 Oct so his pending charge can be claimed before the deploy.
 
 **Accepted risk:** during a review window, a TestFlight tester who rewrites the
 app's traffic could buy in Sandbox for their own production account and get a
@@ -4968,7 +5314,7 @@ The native Fight path uses the API to create and join; Apple Health synchronizat
 | Fight posts / Feed      | An admin (username `marc` or `rad`, Profile → Developer) can post one Broadcast that every signed-in user sees on the Feed tab; it is a normal post, not copied into each Fight, and it does not send a new lock-screen alert. Accepted and waiting-next-round members can post a short note, up to four photos, or one short video. Root Feedback → Feed is the same fight posts list as before (not a Recent/Top ranking of loaded posts). Root + chooses a new post or a new request. Media can take a photo with the camera or pick photos and video from the library. Posting to several fights keeps one post and shows those fight names; All fights shows Public. A fight’s Feed tab starts on that fight and can add other channels. There is no Main destination or tag-people picker. Each card puts its plain channel label, then the relative time, beneath the author, with actions at the top right. Posts support emoji reactions, nested comments, editing/deleting your own post, reporting another post and hiding its author. Other members of that fight can get a push when you post in that fight’s Feed; the post author can get comments and reactions; a reply notifies the parent commenter, not sibling commenters. Profile → Settings → Notifications turns each of those on or off, plus challenge reminders and daily status. Fight detail opens on Stats, with Feed, Details and recurring History alongside it. Details shows the round schedule, time zone, creator, current participant count, and sharing controls. Recurring fights retain earlier posts; invited-only people gain access after joining. |
 | Companion               | Saved on the account. Change animal opens the animal grid. Make it yours opens a description to edit and save (species, breed or race, accessories, colors, and other details). You can change animals anytime. That text is stored for later image generation; generation is not built. Other people see the stock animal, or initials until a custom image exists. People who have not chosen an animal are asked the next time they open a build that includes this. Pose and generation controls are not shown.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | Account deletion        | Permanently deletes the profile, photos, username, authentication, Health/Steps data, relationships, invitations, memberships, scores, owned Fights, fight posts, and bugs/requests the User posted; removes participation from other Fights; clears local Health sync state; and revokes a stored Apple credential when available.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
-| WHOOP / Strava          | Not built                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| WHOOP / Strava          | WHOOP: connection code prepared 18 Oct 2026, not deployed. It pulls raw WHOOP data only; Fight Steps stay on Apple Health. See [WHOOP connection](#whoop-connection-prepared-18-oct-2026). Strava: not built.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | Removed scope           | No persistent friends, Requests tab, money/payouts, bragging-rights option, other Metrics, goals, or dead settings/actions.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 
 ---

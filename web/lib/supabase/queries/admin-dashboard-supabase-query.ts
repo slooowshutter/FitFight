@@ -1,4 +1,5 @@
 import type { Sql } from "postgres";
+import { ApiError, ERROR_CODES } from "@/lib/http";
 import { createDatabaseClient } from "@/lib/supabase/postgres";
 import {
     adminDashboardCardRowSchema,
@@ -7,6 +8,7 @@ import {
     adminDashboardRangeRowSchema,
     adminDashboardSchema,
     adminDashboardSectionValues,
+    adminDashboardTablePageSchema,
     type AdminDashboard,
     type AdminDashboardBucket,
     type AdminDashboardCard,
@@ -17,9 +19,12 @@ import {
     type AdminDashboardExampleReader,
     type AdminDashboardQueryFragment,
     type AdminDashboardSection,
+    type AdminDashboardTable,
+    type AdminDashboardTablePage,
     type AdminDashboardUnit,
     type AdminDashboardWindow,
 } from "@/lib/types/admin/admin-dashboard";
+import { adminUsersCountRowSchema, adminUsersSchema, type AdminUsers } from "@/lib/types/admin/admin-users";
 
 /**
  * The last `span` days, rolling to now, against the `span` days before them; rows expose `at`.
@@ -118,6 +123,62 @@ function samplePoints(sql: Sql, w: AdminDashboardWindow): AdminDashboardQueryFra
     `;
 }
 
+/**
+ * Every person's complete Apple Health Steps days before the Paris day `today`, with their Paris
+ * signup day. The website's Steps total adds the same days as the All-time steps card.
+ */
+export function stepHistory(sql: Sql, today: string, floor: AdminDashboardQueryFragment): AdminDashboardQueryFragment {
+    // Complete Apple Health days only: a complete row beats a newer incomplete one (profile statistics
+    // take the newest row), and real rows beat the Fight fallback.
+    // Window-bound queries pass a floor so they do not sort years of imported history.
+    // NOTE: 1.1.2 (210) phones that connected Health before 16 Sep 2026 fail their daily-Steps
+    // upload (HealthKit error 5) but still upload Fight totals. A day without a complete daily row
+    // takes the steps between two daily checkpoints of a Fight upload: whole days, highest Fight.
+    // Remove once no installed build is 1.1.2 (210); silly and samuel upload no Fights and stay missing.
+    return sql`
+        select latest.user_id, latest.day, latest.steps, (p.created_at at time zone 'Europe/Paris')::date as joined_day, p.handle
+        from (
+            select distinct on (days.user_id, days.day) days.user_id, days.day, days.steps, days.finalized
+            from (
+                select metric.user_id, metric.day, metric.value::float8 as steps, metric.updated_at,
+                    metric.observed_through >= metric.ends_at as finalized, 1 as priority
+                from private.activity_metrics as metric
+                join public.data_sources as source on source.id = metric.source_id
+                where metric.scope = 'day' and metric.metric = 'steps' and source.provider = 'apple_health'
+                    and metric.day >= ${floor}
+                union all
+                select legacy.user_id, legacy.day, legacy.value::float8, legacy.updated_at,
+                    legacy.finalized_at is not null, 0
+                from public.metric_days as legacy
+                join public.data_sources as source on source.id = legacy.source_id
+                where legacy.metric = 'steps' and source.provider = 'apple_health' and legacy.day >= ${floor}
+                union all
+                select fight.user_id, fight.day, max(fight.steps), max(fight.updated_at), true, -1
+                from (
+                    select snapshot.user_id, snapshot.created_at as updated_at, (point.value->>'day')::date as day,
+                        (point.value->>'steps')::float8 - coalesce(lag((point.value->>'steps')::float8)
+                            over (partition by snapshot.id order by point.ordinality), 0) as steps,
+                        (point.value->>'cutoff_at')::timestamptz = ((point.value->>'day')::date + 1)::timestamp at time zone f.time_zone
+                            and (point.value->>'day')::date::timestamp at time zone f.time_zone >= f.starts_at as whole
+                    from (
+                        select distinct on (s.fight_id, s.user_id) s.id, s.fight_id, s.user_id, s.created_at, s.step_checkpoints
+                        from private.fight_score_snapshots as s
+                        where s.step_checkpoints is not null and s.cutoff_at >= ${floor}
+                        order by s.fight_id, s.user_id, s.cutoff_at desc, s.created_at desc
+                    ) as snapshot
+                    join public.fights as f on f.id = snapshot.fight_id
+                    cross join lateral jsonb_array_elements(snapshot.step_checkpoints) with ordinality as point
+                ) as fight
+                where fight.whole and fight.day >= ${floor}
+                group by fight.user_id, fight.day
+            ) as days
+            order by days.user_id, days.day, days.finalized desc, days.priority < 0, days.updated_at desc, days.priority desc
+        ) as latest
+        join public.profiles as p on p.user_id = latest.user_id
+        where p.deleted_at is null and latest.finalized and latest.day < ${today}::date
+    `;
+}
+
 /** "8,234", "42%", "1 day", "1.2 seconds": a number in an example sentence, in English. */
 function readable(value: number, unit: AdminDashboardUnit): string {
     const digits = value.toLocaleString("en-US", { maximumFractionDigits: unit === "steps" ? 0 : 1 });
@@ -132,11 +193,12 @@ function counted(value: number, one: string, many: string): string {
     return `${digits} ${digits === "1" ? one : many}`;
 }
 
+// NOTE: fixed names, because English short months differ by ICU version ("Sep" or "Sept").
+const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
 /** Reads a built chart for its example sentence, in English like the rest of the dashboard. */
 function exampleReader(chart: AdminDashboardChart, w: AdminDashboardWindow): AdminDashboardExampleReader {
     const points = (name?: string) => (name ? chart.series.find((line) => line.name === name) : chart.series[0])?.points ?? [];
-    // NOTE: fixed names, because English short months differ by ICU version ("Sep" or "Sept").
-    const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
     const date = (x: string) => new Date(`${x}T00:00:00Z`);
     const dayMonth = (x: string) => `${date(x).getUTCDate()} ${months[date(x).getUTCMonth()]}`;
     const end = (x: string) => {
@@ -180,23 +242,10 @@ function exampleReader(chart: AdminDashboardChart, w: AdminDashboardWindow): Adm
 }
 
 /**
- * Cards have fixed spans named in their titles, so the app's period never changes them. Charts
- * over time (`x` date) cover the chosen period. Other charts name their own fixed span.
+ * Who counts as connected to Apple Health, referred, in a Fight, or a friend. The dashboard's tiles
+ * and the Users table share these rules, so a person reads the same in both.
  */
-function definitions(
-    sql: Sql,
-    w: AdminDashboardWindow,
-    section: AdminDashboardSection,
-): { cards: AdminDashboardCardDefinition[]; charts: AdminDashboardChartDefinition[] } {
-    const count = sql`count(*)`;
-    const people = sql`count(distinct e.user_id)`;
-    const per = `per ${w.bucket}`;
-    const ago = (days: number) => new Date(w.now.getTime() - days * 86_400_000);
-    const profiles = sql`
-        select user_id, created_at as at, created_at, handle, handle_set_at, time_zone,
-            companion_id, (created_at at time zone 'Europe/Paris')::date as joined_day
-        from public.profiles where deleted_at is null
-    `;
+function peopleRules(sql: Sql) {
     // NOTE: iOS answers a denied Apple Health read with an empty success, so a person counts as
     // connected only once their phone has sent a day with steps.
     const stepPeople = sql`
@@ -216,6 +265,72 @@ function definitions(
         join public.profiles as referred on referred.user_id = r.referred_user_id
         where referred.deleted_at is null and r.created_at <= referred.created_at + interval '7 days'
     `;
+    // NOTE: the Production view runs this code on the preview server against production, which has no
+    // host_id or friends column until 20261014140000_founder_fights and 20261015210000_friend_fights
+    // reach it. to_jsonb(row) ->> 'column' reads null there and the column elsewhere; use the columns
+    // directly once production has the migrations.
+    // The app-wide and suggested Fights invite people automatically, and every friendship gets a
+    // friend Fight; they distort social metrics.
+    // A founder Fight counts for its challenger, who accepted a real 30-day Fight, but not for the
+    // founder, who is in every one: tiles about a person's own progress add
+    // `m.user_id::text is distinct from f.host`.
+    const userFights = sql`
+        select f.*, to_jsonb(f) ->> 'host_id' as host from public.fights as f
+        left join public.fight_series as series on series.id = f.series_id
+        where coalesce(series.join_code, '') <> 'PGG7' and not coalesce(series.suggested, false)
+            and (to_jsonb(f) ->> 'friends') is distinct from 'true'
+    `;
+    // A Fight counts once someone besides its owner has accepted a round of it. A Fight nobody
+    // joined, such as a solo test, is not a contest.
+    const userContests = sql`
+        select f.* from (${userFights}) as f
+        where f.state not in ('draft', 'cancelled') and exists (
+            select 1 from public.fights as round
+            join public.fight_members as m on m.fight_id = round.id
+            where round.series_id = f.series_id and m.state = 'accepted' and m.user_id <> round.owner_id
+        )
+    `;
+    // NOTE: declining or removing a friend deletes the pair's row, so requests only count the
+    // rows still here: pending or accepted. Deleted accounts and blocked pairs are left out,
+    // like the app's friends list.
+    const friendPairs = sql`
+        select friendship.user_low, friendship.user_high, friendship.state, friendship.created_at,
+            friendship.accepted_at
+        from private.profile_friendships as friendship
+        join public.profiles as low on low.user_id = friendship.user_low and low.deleted_at is null
+        join public.profiles as high on high.user_id = friendship.user_high and high.deleted_at is null
+        where not exists (
+            select 1 from (
+                select blocker_id, blocked_id from private.profile_blocks
+                union all select blocker_id, blocked_id from private.feed_blocks
+                union all select blocker_id, blocked_id from private.feedback_blocks
+            ) as block
+            where (block.blocker_id = friendship.user_low and block.blocked_id = friendship.user_high)
+                or (block.blocker_id = friendship.user_high and block.blocked_id = friendship.user_low)
+        )
+    `;
+    return { stepPeople, referrals, userFights, userContests, friendPairs };
+}
+
+/**
+ * Cards have fixed spans named in their titles, so the app's period never changes them. Charts
+ * over time (`x` date) cover the chosen period. Other charts name their own fixed span.
+ */
+function definitions(
+    sql: Sql,
+    w: AdminDashboardWindow,
+    section: AdminDashboardSection,
+): { cards: AdminDashboardCardDefinition[]; charts: AdminDashboardChartDefinition[] } {
+    const count = sql`count(*)`;
+    const people = sql`count(distinct e.user_id)`;
+    const per = `per ${w.bucket}`;
+    const ago = (days: number) => new Date(w.now.getTime() - days * 86_400_000);
+    const profiles = sql`
+        select user_id, created_at as at, created_at, handle, handle_set_at, time_zone,
+            companion_id, (created_at at time zone 'Europe/Paris')::date as joined_day
+        from public.profiles where deleted_at is null
+    `;
+    const { stepPeople, referrals, userFights, userContests } = peopleRules(sql);
     // NOTE: an open (or a pull to refresh) is a "foreground" (or "manual") trace that reads Apple
     // Health, or only refreshes Fights for someone without it. Not opens: that Fights refresh within
     // a minute after a background sync, the activity import after any sync (activity stages only),
@@ -261,75 +376,11 @@ function definitions(
     const activeDays = sql`
         select distinct user_id, (at at time zone 'Europe/Paris')::date as day from (${activity}) as activity
     `;
-    // Complete Apple Health days only: a complete row beats a newer incomplete one (profile statistics
-    // take the newest row), and real rows beat the Fight fallback.
-    // Window-bound queries pass a floor so they do not sort years of imported history.
-    // NOTE: 1.1.2 (210) phones that connected Health before 16 Sep 2026 fail their daily-Steps
-    // upload (HealthKit error 5) but still upload Fight totals. A day without a complete daily row
-    // takes the steps between two daily checkpoints of a Fight upload: whole days, highest Fight.
-    // Remove once no installed build is 1.1.2 (210); silly and samuel upload no Fights and stay missing.
-    const stepHistory = (floor: AdminDashboardQueryFragment) => sql`
-        select latest.user_id, latest.day, latest.steps, p.joined_day, p.handle
-        from (
-            select distinct on (days.user_id, days.day) days.user_id, days.day, days.steps, days.finalized
-            from (
-                select metric.user_id, metric.day, metric.value::float8 as steps, metric.updated_at,
-                    metric.observed_through >= metric.ends_at as finalized, 1 as priority
-                from private.activity_metrics as metric
-                join public.data_sources as source on source.id = metric.source_id
-                where metric.scope = 'day' and metric.metric = 'steps' and source.provider = 'apple_health'
-                    and metric.day >= ${floor}
-                union all
-                select legacy.user_id, legacy.day, legacy.value::float8, legacy.updated_at,
-                    legacy.finalized_at is not null, 0
-                from public.metric_days as legacy
-                join public.data_sources as source on source.id = legacy.source_id
-                where legacy.metric = 'steps' and source.provider = 'apple_health' and legacy.day >= ${floor}
-                union all
-                select fight.user_id, fight.day, max(fight.steps), max(fight.updated_at), true, -1
-                from (
-                    select snapshot.user_id, snapshot.created_at as updated_at, (point.value->>'day')::date as day,
-                        (point.value->>'steps')::float8 - coalesce(lag((point.value->>'steps')::float8)
-                            over (partition by snapshot.id order by point.ordinality), 0) as steps,
-                        (point.value->>'cutoff_at')::timestamptz = ((point.value->>'day')::date + 1)::timestamp at time zone f.time_zone
-                            and (point.value->>'day')::date::timestamp at time zone f.time_zone >= f.starts_at as whole
-                    from (
-                        select distinct on (s.fight_id, s.user_id) s.id, s.fight_id, s.user_id, s.created_at, s.step_checkpoints
-                        from private.fight_score_snapshots as s
-                        where s.step_checkpoints is not null and s.cutoff_at >= ${floor}
-                        order by s.fight_id, s.user_id, s.cutoff_at desc, s.created_at desc
-                    ) as snapshot
-                    join public.fights as f on f.id = snapshot.fight_id
-                    cross join lateral jsonb_array_elements(snapshot.step_checkpoints) with ordinality as point
-                ) as fight
-                where fight.whole and fight.day >= ${floor}
-                group by fight.user_id, fight.day
-            ) as days
-            order by days.user_id, days.day, days.finalized desc, days.priority < 0, days.updated_at desc, days.priority desc
-        ) as latest
-        join (${profiles}) as p on p.user_id = latest.user_id
-        where latest.finalized and latest.day < ${w.today}::date
-    `;
-    const history = stepHistory(sql`'-infinity'::date`);
+    const history = stepHistory(sql, w.today, sql`'-infinity'::date`);
     const steps = sql`select * from (${history}) as history where history.day >= history.joined_day`;
     const recentSteps = sql`
-        select * from (${stepHistory(sql`least(${w.start}::date, ${w.today}::date - 61)`)}) as history
+        select * from (${stepHistory(sql, w.today, sql`least(${w.start}::date, ${w.today}::date - 61)`)}) as history
         where history.day >= history.joined_day
-    `;
-    // NOTE: the Production view runs this code on the preview server against production, which has no
-    // host_id or friends column until 20261014140000_founder_fights and 20261015210000_friend_fights
-    // reach it. to_jsonb(row) ->> 'column' reads null there and the column elsewhere; use the columns
-    // directly once production has the migrations.
-    // The app-wide and suggested Fights invite people automatically, and every friendship gets a
-    // friend Fight; they distort social metrics.
-    // A founder Fight counts for its challenger, who accepted a real 30-day Fight, but not for the
-    // founder, who is in every one: tiles about a person's own progress add
-    // `m.user_id::text is distinct from f.host`.
-    const userFights = sql`
-        select f.*, to_jsonb(f) ->> 'host_id' as host from public.fights as f
-        left join public.fight_series as series on series.id = f.series_id
-        where coalesce(series.join_code, '') <> 'PGG7' and not coalesce(series.suggested, false)
-            and (to_jsonb(f) ->> 'friends') is distinct from 'true'
     `;
     // Fight counts and social tiles leave founder Fights out entirely.
     const realFights = sql`select * from (${userFights}) as f where f.host is null`;
@@ -348,16 +399,6 @@ function definitions(
                 )
         ) as in_fight
         from (${recentSteps}) as s
-    `;
-    // A Fight counts once someone besides its owner has accepted a round of it. A Fight nobody
-    // joined, such as a solo test, is not a contest.
-    const userContests = sql`
-        select f.* from (${userFights}) as f
-        where f.state not in ('draft', 'cancelled') and exists (
-            select 1 from public.fights as round
-            join public.fight_members as m on m.fight_id = round.id
-            where round.series_id = f.series_id and m.state = 'accepted' and m.user_id <> round.owner_id
-        )
     `;
     const contests = sql`select * from (${userContests}) as f where f.host is null`;
     // Rounds with one accepted fighter are not contests either.
@@ -613,6 +654,28 @@ function definitions(
                         example: (r) => `${r.count(r.value, "person", "people")} joined through a referral in the last 30 days${r.against("in the 30 days before")}.`,
                         query: eventCard(sql, w, 30, referrals, count),
                     },
+                    {
+                        id: "monthly_referrers", title: "Monthly referrers", unit: "count", better: true,
+                        note: "People whose link brought a signup in the last 30 days, vs the 30 before.",
+                        definition: "People whose referral link brought at least one signup in the last 30 days, up to now, compared with the 30 days before. Each person counts once, however many people they brought. A referral counts only when claimed within 7 days of signing up.",
+                        example: (r) => `${r.count(r.value, "person's link", "people's links")} brought someone to FitFight in the last 30 days${r.against("in the 30 days before")}.`,
+                        query: eventCard(sql, w, 30, referrals, people),
+                    },
+                    {
+                        id: "referrer_share", title: "Users who referred someone", unit: "percent", better: true,
+                        note: "Share of all users whose link brought a signup, now vs 7 days ago.",
+                        definition: "The share of all users whose referral link has brought at least one signup, now, compared with 7 days ago. A referral counts only when claimed within 7 days of signing up. Deleted accounts are not counted.",
+                        example: (r) => `${r.format(r.value)} of users have brought someone to FitFight${r.against("a week ago")}.`,
+                        query: sql`
+                            select 100.0 * count(*) filter (where p.user_id in (select r.user_id from (${referrals}) as r))
+                                    / nullif(count(*), 0) as value,
+                                100.0 * count(*) filter (where p.created_at < ${ago(7)} and p.user_id in (
+                                        select r.user_id from (${referrals}) as r where r.at < ${ago(7)}))
+                                    / nullif(count(*) filter (where p.created_at < ${ago(7)}), 0) as previous
+                            from public.profiles as p
+                            where p.deleted_at is null
+                        `,
+                    },
                 ],
                 charts: [
                     ...[
@@ -769,6 +832,44 @@ function definitions(
                             group by p.handle order by 2 desc, 1 limit 10
                         `,
                     },
+                    {
+                        id: "referred_vs_others", title: "Onboarding by referral, all users", kind: "table", unit: "percent", x: "label",
+                        definition: "All users in two groups: those who came through someone's referral link and the others. Each row is the share of the group who did that step, as of now. A referral counts only when claimed within 7 days of signing up. Connected Apple Health means their phone has sent at least one day with steps. Creating a fight counts once someone else joins it. Cancelled, app-wide and suggested Fights do not count. Founder Fights count for the challenger only, and friend Fights do not count. A group with fewer than 5 people is left out, because one person would swing it.",
+                        example: (r) => {
+                            const fought = (group: string) => r.series.find((line) => line.name === group)
+                                ?.points.find((point) => point.x === "Joined a fight")?.y;
+                            const referred = fought("Referred");
+                            const others = fought("Not referred");
+                            return referred === undefined || others === undefined ? null
+                                : `${r.format(referred)} of referred users joined a fight, against ${r.format(others)} of the others.`;
+                        },
+                        note: "Share of each group, as of now. Groups under 5 people are left out.",
+                        query: sql`
+                            with cohort as (
+                                select p.user_id in (select r.referred_user_id from (${referrals}) as r) as referred,
+                                    p.handle_set_at is not null as named,
+                                    p.user_id in (${stepPeople}) as health,
+                                    exists (select 1 from public.fight_members as m
+                                        join (${userContests}) as f on f.id = m.fight_id
+                                        where m.user_id = p.user_id and m.state = 'accepted' and m.user_id::text is distinct from f.host) as fought,
+                                    p.user_id in (select r.user_id from (${referrals}) as r) as referring
+                                from public.profiles as p
+                                where p.deleted_at is null
+                            )
+                            select step.x, (100.0 * count(*) filter (where step.done) / count(*))::float8 as y,
+                                case when cohort.referred then 'Referred' else 'Not referred' end as series
+                            from cohort
+                            cross join lateral (values
+                                (1, 'Picked a username', cohort.named),
+                                (2, 'Connected Apple Health', cohort.health),
+                                (3, 'Joined a fight', cohort.fought),
+                                (4, 'Referred someone', cohort.referring)
+                            ) as step(position, x, done)
+                            group by cohort.referred, step.position, step.x
+                            having count(*) >= 5
+                            order by cohort.referred desc, step.position
+                        `,
+                    },
                 ],
             };
         case "retention": {
@@ -778,7 +879,7 @@ function definitions(
             // covers the last 6 signup months, the cards' cohorts and the chart period.
             const synced = sql`
                 select distinct history.user_id, history.day
-                from (${stepHistory(sql`least(${w.start}::date, ${w.today}::date - 200)`)}) as history
+                from (${stepHistory(sql, w.today, sql`least(${w.start}::date, ${w.today}::date - 200)`)}) as history
                 where history.day >= history.joined_day
             `;
             const withHealth = sql`
@@ -951,7 +1052,7 @@ function definitions(
                 from (${activitySince(sql`${floor}::timestamp at time zone 'Europe/Paris'`)}) as activity
             `;
             const synced = sql`
-                select distinct history.user_id, history.day from (${stepHistory(floor)}) as history
+                select distinct history.user_id, history.day from (${stepHistory(sql, w.today, floor)}) as history
                 where history.day >= history.joined_day
             `;
             // People active in the `span` complete days before the latest `span` who were not active
@@ -2161,25 +2262,7 @@ function definitions(
             };
         }
         case "friends": {
-            // NOTE: declining or removing a friend deletes the pair's row, so requests only count the
-            // rows still here: pending or accepted. Deleted accounts and blocked pairs are left out,
-            // like the app's friends list.
-            const pairs = sql`
-                select friendship.user_low, friendship.user_high, friendship.state, friendship.created_at,
-                    friendship.accepted_at
-                from private.profile_friendships as friendship
-                join public.profiles as low on low.user_id = friendship.user_low and low.deleted_at is null
-                join public.profiles as high on high.user_id = friendship.user_high and high.deleted_at is null
-                where not exists (
-                    select 1 from (
-                        select blocker_id, blocked_id from private.profile_blocks
-                        union all select blocker_id, blocked_id from private.feed_blocks
-                        union all select blocker_id, blocked_id from private.feedback_blocks
-                    ) as block
-                    where (block.blocker_id = friendship.user_low and block.blocked_id = friendship.user_high)
-                        or (block.blocker_id = friendship.user_high and block.blocked_id = friendship.user_low)
-                )
-            `;
+            const pairs = peopleRules(sql).friendPairs;
             const friendships = sql`select * from (${pairs}) as pair where pair.state = 'accepted'`;
             // Every user's friends now and 7 days ago.
             const friendCounts = sql`
@@ -2674,6 +2757,121 @@ function definitions(
                 ],
             };
         }
+        case "metrics": {
+            // NOTE: Fights score each member's Apple Health Steps (fight_members.selected_source_id). Every
+            // other source and metric is stored and listed here, and scores nothing.
+            const scoring = "Fights score Steps from Apple Health. Other sources are collected only.";
+            // A new provider also needs its name in the chart's series to get its own bars over time.
+            const sourceName = sql`
+                case source.provider when 'apple_health' then 'Apple Health' when 'whoop' then 'WHOOP' else source.provider end
+            `;
+            const raw = sql`
+                select raw.user_id, raw.received_at as at, source.provider, ${sourceName} as series
+                from private.activity_raw as raw
+                join public.data_sources as source on source.id = raw.source_id
+            `;
+            return {
+                cards: [
+                    {
+                        id: "whoop_connected", title: "WHOOP connected", unit: "count", better: true,
+                        note: "People with a working WHOOP login, now. Collected only: Fights do not score WHOOP.",
+                        definition: "People whose WHOOP login FitFight can use now. A login WHOOP stopped accepting does not count. WHOOP records are collected only: Fights do not score them. There is no comparison.",
+                        example: (r) => `${r.count(r.value, "person has", "people have")} WHOOP connected now.`,
+                        // NOTE: access_token_expires_at is set exactly when the sealed tokens are
+                        // (whoop_connections_tokens), so the dashboard never reads the token columns.
+                        query: sql`
+                            select count(*) filter (where access_token_expires_at is not null)::float8 as value,
+                                null::float8 as previous
+                            from private.whoop_connections
+                        `,
+                    },
+                    {
+                        id: "apple_health_people", title: "Weekly people sending Apple Health", unit: "count", better: true,
+                        note: "Sent new Apple Health records in the last 7 days, vs the 7 before.",
+                        definition: `People whose phone sent at least one new Apple Health record in the last 7 days, up to now, compared with the 7 days before. Each person counts once. ${scoring}`,
+                        example: (r) => `${r.count(r.value, "person's phone", "people's phones")} sent new Apple Health records in the last 7 days${r.against("in the 7 days before")}.`,
+                        query: eventCard(sql, w, 7, sql`select * from (${raw}) as raw where raw.provider = 'apple_health'`, people),
+                    },
+                    {
+                        id: "raw_received", title: "Weekly raw records received", unit: "count", better: null,
+                        note: "Every source, last 7 days vs the 7 before.",
+                        definition: "New raw records FitFight stored from every source in the last 7 days, up to now, compared with the 7 days before. A record counts when it first arrives: the same content sent again does not count, and content that changed counts as a new record.",
+                        example: (r) => `FitFight received ${r.count(r.value, "new raw record", "new raw records")} in the last 7 days${r.against("in the 7 days before")}.`,
+                        query: eventCard(sql, w, 7, raw, count),
+                    },
+                    {
+                        id: "raw_pending", title: "Raw records pending", unit: "count", better: null,
+                        note: "Waiting to be cleaned into metrics, now.",
+                        definition: "Raw records from every source still waiting to be cleaned into metrics, now. WHOOP records are collected only, so they stay pending. Records that failed to clean are not counted. There is no comparison.",
+                        example: (r) => `${r.count(r.value, "raw record is", "raw records are")} waiting to be cleaned now.`,
+                        query: sql`
+                            select count(*)::float8 as value, null::float8 as previous
+                            from private.activity_raw where processing_state = 'pending'
+                        `,
+                    },
+                ],
+                charts: [
+                    {
+                        id: "raw_by_type", title: "Raw records by source and type, all time", kind: "table", unit: "count", x: "label",
+                        definition: `Every type of raw record FitFight has stored, by source: how many records, how many people sent them, and how many hours ago the newest arrived. ${scoring}`,
+                        example: (r) => (r.top && r.top.y > 0 ? `${r.top.x} has the most raw records: ${r.format(r.top.y)}, ${r.top.share} of all.` : null),
+                        note: scoring,
+                        query: sql`
+                            select grouped.x, cell.y, cell.series
+                            from (
+                                select ${sourceName} || ': ' || raw.record_type as x, count(*) as total,
+                                    count(distinct raw.user_id) as people, max(raw.received_at) as newest
+                                from private.activity_raw as raw
+                                join public.data_sources as source on source.id = raw.source_id
+                                group by 1
+                            ) as grouped
+                            cross join lateral (values
+                                (1, 'Records', grouped.total::float8),
+                                (2, 'People', grouped.people::float8),
+                                (3, 'Hours since last', extract(epoch from ${w.now} - grouped.newest)::float8 / 3600)
+                            ) as cell(position, series, y)
+                            order by grouped.total desc, grouped.x, cell.position
+                        `,
+                    },
+                    {
+                        id: "metrics_by_source", title: "Cleaned metrics by source, all time", kind: "table", unit: "count", x: "label",
+                        definition: `Every metric cleaned from raw records, by source: how many rows, how many people they belong to, and how many days ago the latest one was. The metric Fights score is marked. ${scoring}`,
+                        example: (r) => (r.top && r.top.y > 0 ? `${r.top.x} has the most cleaned rows: ${r.format(r.top.y)}, ${r.top.share} of all.` : null),
+                        note: scoring,
+                        query: sql`
+                            select grouped.x, cell.y, cell.series
+                            from (
+                                select ${sourceName} || ': ' || metric.metric || case
+                                        when source.provider = 'apple_health' and metric.metric = 'steps' then ' (scores Fights)' else ''
+                                    end as x,
+                                    count(*) as total, count(distinct metric.user_id) as people,
+                                    max(coalesce(metric.day, (metric.observed_through at time zone 'Europe/Paris')::date)) as latest
+                                from private.activity_metrics as metric
+                                join public.data_sources as source on source.id = metric.source_id
+                                group by 1
+                            ) as grouped
+                            cross join lateral (values
+                                (1, 'Rows', grouped.total::float8),
+                                (2, 'People', grouped.people::float8),
+                                (3, 'Days since latest', greatest(${w.today}::date - grouped.latest, 0)::float8)
+                            ) as cell(position, series, y)
+                            order by grouped.total desc, grouped.x, cell.position
+                        `,
+                    },
+                    {
+                        id: "raw_per_bucket", title: `Raw records ${per}`, kind: "bar", unit: "count", x: "date",
+                        definition: `New raw records FitFight stored in each ${w.bucket}, by source. A record counts when it first arrives.`,
+                        example: (r) => {
+                            const apple = r.at("Apple Health");
+                            const whoop = r.at("WHOOP");
+                            return apple === undefined || whoop === undefined ? null
+                                : `FitFight received ${r.count(apple, "new Apple Health record", "new Apple Health records")} and ${r.count(whoop, "new WHOOP record", "new WHOOP records")} ${r.when}.`;
+                        },
+                        query: perBucket(sql, w, raw, count, { series: ["Apple Health", "WHOOP"] }),
+                    },
+                ],
+            };
+        }
     }
 }
 
@@ -2769,6 +2967,14 @@ export async function readAdminDashboard(
             }
         }))),
     ]);
+    const tables = await Promise.all(adminTables.filter((table) => table.section === section)
+        .map(async ({ section: _, read, first, ...table }): Promise<AdminDashboardTable> => {
+            try {
+                return { ...table, ...(await read(first, 0, environment, database)) };
+            } catch (error) {
+                return { ...table, total: 0, rows: [], note: failure(error) };
+            }
+        }));
     return adminDashboardSchema.parse({
         section,
         days,
@@ -2778,5 +2984,168 @@ export async function readAdminDashboard(
         sections: adminDashboardSectionValues.map((id) => ({ id, title: id[0].toUpperCase() + id.slice(1) })),
         cards: cardTiles,
         charts: chartTiles,
+        tables,
     });
+}
+
+/**
+ * The Users tab's table: the newest accounts first, `limit` of them from `offset`, each column by
+ * the dashboard's own rules. Deleted accounts are left out.
+ */
+export async function readAdminUsers(
+    limit: number,
+    offset: number,
+    environment: AdminDashboardEnvironment,
+    database: Sql = createDatabaseClient(),
+): Promise<AdminUsers> {
+    const sql = database;
+    const { stepPeople, referrals, userContests, friendPairs } = peopleRules(sql);
+    // NOTE: production has private.account_auth, the only way its read-only user reads emails, once
+    // 20261019120000_account_auth reaches `main`. Until then its emails and sign-in methods read null.
+    const { total, accounts } = adminUsersCountRowSchema.parse((await sql`
+        select count(*)::int as total, to_regclass('private.account_auth') is not null as accounts
+        from public.profiles where deleted_at is null
+    `)[0]);
+    const users = await sql`
+        with page as (
+            select user_id, handle, handle_set_at, display_name, created_at, time_zone
+            from public.profiles where deleted_at is null
+            order by created_at desc, user_id limit ${limit} offset ${offset}
+        ),
+        friends as (
+            select side.user_id, count(*)::int as friends
+            from (
+                select pair.user_low as user_id from (${friendPairs}) as pair where pair.state = 'accepted'
+                union all select pair.user_high from (${friendPairs}) as pair where pair.state = 'accepted'
+            ) as side
+            group by side.user_id
+        )
+        select p.user_id, p.handle, p.handle_set_at is not null as handle_set, p.display_name,
+            ${accounts ? sql`account.email, account.providers` : sql`null::text as email, null::text[] as providers`},
+            to_char(p.created_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') as created_at,
+            coalesce(friends.friends, 0) as friends,
+            exists (
+                select 1 from public.fight_series_members as member
+                join public.fight_series as series on series.id = member.series_id
+                where member.user_id = p.user_id and member.state = 'accepted' and series.join_code = 'PGG7'
+            ) as everybody_fight,
+            (select count(distinct f.series_id)::int from public.fight_members as m
+                join (${userContests}) as f on f.id = m.fight_id
+                where m.user_id = p.user_id and m.state = 'accepted' and m.user_id::text is distinct from f.host) as fights,
+            (select referrer.handle from (${referrals}) as r
+                join public.profiles as referrer on referrer.user_id = r.user_id
+                where r.referred_user_id = p.user_id) as referred_by,
+            (select count(*)::int from (${referrals}) as r where r.user_id = p.user_id) as referrals,
+            p.user_id in (${stepPeople}) as health_connected,
+            (select to_char(max(source.last_success_at) at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')
+                from public.data_sources as source
+                where source.user_id = p.user_id and source.provider = 'apple_health') as last_synced_at,
+            (select attempt.app_version || ' (' || attempt.app_build || ')' from private.healthkit_sync_attempts as attempt
+                where attempt.user_id = p.user_id order by attempt.received_at desc limit 1) as app_version,
+            exists (
+                select 1 from private.device_installations as device
+                where device.user_id = p.user_id and device.revoked_at is null
+                    and device.permission_status in ('authorized', 'provisional', 'ephemeral')
+            ) as notifications,
+            p.time_zone
+        from page as p
+        left join friends on friends.user_id = p.user_id
+        ${accounts ? sql`left join private.account_auth as account on account.user_id = p.user_id` : sql``}
+        order by p.created_at desc, p.user_id
+    `;
+    return adminUsersSchema.parse({
+        environment,
+        total,
+        users,
+        note: accounts ? null : "Emails and sign-in methods show here once this database has the 19 Oct 2026 migration.",
+    });
+}
+
+/**
+ * Tables by section. Each reads its rows already written as cells, so the apps draw a new table or
+ * column without an update. The dashboard holds the `first` rows; "Show more" reads `page_size` more.
+ */
+const adminTables: (Omit<AdminDashboardTable, "total" | "rows" | "note"> & {
+    section: AdminDashboardSection;
+    first: number;
+    read: (limit: number, offset: number, environment: AdminDashboardEnvironment, database: Sql) => Promise<AdminDashboardTablePage>;
+})[] = [
+    {
+        id: "newest_users", section: "users", title: "Newest users", first: 10, page_size: 20,
+        description: "Newest signup first. Deleted accounts are left out. Times are Paris time.",
+        columns: [
+            { title: "Handle", definition: "No username: the account still has the one FitFight generated at signup." },
+            { title: "Name", definition: null },
+            { title: "Email", definition: null },
+            { title: "Joined", definition: "When the account was created." },
+            { title: "Friends", definition: "Friends now. Blocked pairs and deleted accounts are not counted." },
+            { title: "Everybody fight", definition: "In the Everybody fight now: joined in onboarding or later, and not left." },
+            {
+                title: "Fights",
+                definition: "Fights joined, a repeating Fight once. A Fight counts once someone else joins it. Cancelled, Everybody, suggested and friend Fights do not count. Founder Fights count for the challenger only.",
+            },
+            { title: "Referred by", definition: "Whose referral link they signed up with. A referral counts only when claimed within 7 days of signing up." },
+            { title: "Referrals", definition: "People who signed up with their referral link." },
+            { title: "Apple Health", definition: "Their phone has sent at least one day with steps." },
+            { title: "Last sync", definition: "Their phone's last Apple Health upload." },
+            { title: "App", definition: "The version and build of their newest Apple Health sync." },
+            { title: "Notifications", definition: "A device registered for push notifications. Turning them off later in iOS Settings does not show here." },
+            { title: "Sign-in", definition: null },
+            { title: "Time zone", definition: null },
+        ],
+        read: async (limit, offset, environment, database) => {
+            const page = await readAdminUsers(limit, offset, environment, database);
+            const value = (text: string | null) => ({ text: text ?? "-", muted: text === null, bold: false });
+            const yesNo = (on: boolean) => ({ text: on ? "Yes" : "No", muted: !on, bold: false });
+            // "19 Oct 2026, 17:10" in Paris.
+            const time = (at: string) => {
+                const part = Object.fromEntries(new Intl.DateTimeFormat("en-CA", {
+                    timeZone: "Europe/Paris", year: "numeric", month: "numeric", day: "numeric",
+                    hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+                }).formatToParts(new Date(at)).map((item) => [item.type, item.value]));
+                return `${Number(part.day)} ${months[Number(part.month) - 1]} ${part.year}, ${part.hour}:${part.minute}`;
+            };
+            return {
+                total: page.total,
+                note: page.note,
+                rows: page.users.map((user) => ({
+                    id: user.user_id,
+                    cells: [
+                        user.handle_set
+                            ? { text: `@${user.handle}`, muted: false, bold: true }
+                            : { text: "No username", muted: true, bold: false },
+                        value(user.display_name),
+                        value(user.email),
+                        value(time(user.created_at)),
+                        value(String(user.friends)),
+                        yesNo(user.everybody_fight),
+                        value(String(user.fights)),
+                        value(user.referred_by && `@${user.referred_by}`),
+                        value(String(user.referrals)),
+                        yesNo(user.health_connected),
+                        value(user.last_synced_at && time(user.last_synced_at)),
+                        value(user.app_version),
+                        yesNo(user.notifications),
+                        value(user.providers?.length
+                            ? user.providers.map((provider) => provider[0].toUpperCase() + provider.slice(1)).join(", ")
+                            : null),
+                        value(user.time_zone),
+                    ],
+                })),
+            };
+        },
+    },
+];
+
+/** A page of one table's rows, for its "Show more". */
+export async function readAdminTablePage(
+    id: string,
+    limit: number,
+    offset: number,
+    environment: AdminDashboardEnvironment,
+    database: Sql = createDatabaseClient(),
+): Promise<AdminDashboardTablePage> {
+    const table = adminTables.find((item) => item.id === id);
+    if (!table) throw new ApiError(404, ERROR_CODES.not_found, "No admin table has this id");
+    return adminDashboardTablePageSchema.parse(await table.read(limit, offset, environment, database));
 }

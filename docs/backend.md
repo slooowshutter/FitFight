@@ -9,7 +9,7 @@ The backend saves incoming records, resolves current measurements, and publishes
 Fight standings and compatible older-client mirrors. There are no app-facing
 Postgres RPCs.
 
-[`system-design.md`](system-design.md) is the golden guide. This folder is the first slice of it, not the whole thing. Do not add Active Minutes, Workout Count, WHOOP, Strava, payments, or a website until the backlog says so. Fight posts and photo uploads go through the API below.
+[`system-design.md`](system-design.md) is the golden guide. This folder is the first slice of it, not the whole thing. Do not add Active Minutes, Workout Count, Strava, payments, or a website until the backlog says so. The WHOOP connection (raw data pull, see [WHOOP connection](#whoop-connection-prepared-18-oct-2026)) was approved on 18 Oct 2026; WHOOP-based Fights and other WHOOP UI still wait for the backlog. Fight posts and photo uploads go through the API below.
 
 Hosted production (no secrets): https://pvqntpteehdvhqyctwum.supabase.co  
 Hosted staging / git `develop` (no secrets): https://zstzbfocunthczzubggz.supabase.co
@@ -226,6 +226,31 @@ query only marks its own tile with `Query failed: ...`.
   changes. `admin-dashboard.integration.ts` runs every card and chart on the
   migrated disposable database.
 
+## Admin dashboard tables (prepared 19 Oct 2026)
+
+Tables are server-defined, like sections, cards and charts, so a new table or column needs no
+app build. Each `/admin/dashboard` payload has `tables` (drawn after the charts):
+`id`, `title`, `description`, `columns` (`title`, `definition`), `total`, the first page of `rows`
+(`id`, one `cells` entry per column: `text`, `muted`, `bold`, already written for display),
+`note` and `page_size`. The iPhone app (`AdminTableCard`) and the web page (`TableCard`) draw any
+table the same way: the first column stays put while the others scroll sideways, and **Show N
+more** reads `GET /api/v1/admin/table?id=<id>&[environment=…]&limit=<page_size>&offset=<rows shown>`
+(`{ total, rows, note }`). Tables live in `adminTables` in `admin-dashboard-supabase-query.ts`: add
+one there with its section, columns and a `read` that returns cells. Access and the Production /
+Staging choice are the dashboard's (`openAdminDatabase`). Builds before 19 Oct 2026 ignore `tables`.
+
+- **Newest users** (Users tab, `newest_users`): 10 rows, then 20 per tap, newest signup first,
+  deleted accounts left out, times in Paris. Columns: Handle, Name, Email, Joined, Friends,
+  Everybody fight, Fights, Referred by, Referrals, Apple Health, Last sync, App, Notifications,
+  Sign-in, Time zone. `readAdminUsers` reads them with the dashboard's own rules (`peopleRules`),
+  so a person reads the same in the table and the tiles.
+- **Emails:** they live in `auth.users`, which production's read-only `fitfight_analytics` user
+  cannot read. `private.account_auth` (migration `20261019120000_account_auth`) is a view of
+  `auth.users` (user ID, email, providers) that reads with its owner's rights and copies nothing.
+  Only `fitfight_analytics` gets SELECT on it; `anon`, `authenticated` and `service_role` do not.
+  A database without the view shows "-" for Email and Sign-in, with a `note` saying why:
+  production until this migration reaches `main`.
+
 ## Recent syncs (prepared 12 Oct 2026)
 
 `GET /api/v1/admin/recent-syncs` returns `{ "people": [...] }` with `user_id`,
@@ -301,6 +326,48 @@ where raw.user_id = (
 order by raw.collected_at desc, raw.id, metric.metric
 limit 100;
 ```
+
+## WHOOP connection (prepared 18 Oct 2026)
+
+Marc approved pulling all WHOOP API data on 18 Oct 2026. Fight Steps still come
+only from Apple Health. Code only, not deployed: see [status](status.md#whoop-connection-prepared-18-oct-2026).
+
+- **Routes:** `POST /api/v1/whoop/connect` (bearer, empty body) returns
+  `{ "url" }`, the WHOOP sign-in page. `GET /api/v1/whoop/connection` returns
+  `{ "connected", "last_synced_at", "history_synced_at" }`. `GET /api/whoop/callback`
+  is the OAuth redirect: it only forwards WHOOP's code and state to the app at
+  `fitfight://whoop?code=...&state=...` (or `?status=denied`). The app posts them with its
+  own sign-in to `POST /api/v1/whoop/finish`, which accepts only a state that account
+  started, so a sign-in link sent to someone else connects nothing.
+  `POST /api/whoop/webhook` takes WHOOP v2 webhooks, HMAC-SHA256 signed with the
+  client secret. `GET|POST /api/internal/whoop/sync` is the hourly cron, behind the
+  cron secret.
+- **Storage:** `private.whoop_connections` holds each account's encrypted WHOOP
+  tokens (AES-256-GCM, `WHOOP_TOKEN_ENCRYPTION_KEY`) and sync times. Records are
+  stored raw in `private.activity_raw` under a `data_sources` row with provider
+  `whoop` and connection_route `oauth`, as `record_type` `whoop_cycle`,
+  `whoop_recovery`, `whoop_sleep`, `whoop_workout`, or `whoop_body`. Nothing
+  resolves them into `activity_metrics` yet.
+- **Sync:** connecting pulls the full WHOOP history (`history_synced_at`). A
+  verified webhook syncs that user's recent window from the WHOOP API, and the
+  hourly cron syncs every connection. WHOOP rotates the refresh token on every
+  refresh, so a refresh happens under a row lock on the connection; two
+  concurrent refreshes would spend the same token and lose the connection.
+- **Limits:** 100 requests per minute and 10,000 per day for the whole app, not
+  per user. The sandbox tier allows up to 10 WHOOP members until WHOOP approves a
+  higher tier.
+- **WHOOP app:** one app for staging and production. Redirect URLs
+  `https://staging.fitfight.app/api/whoop/callback` and
+  `https://fitfight.app/api/whoop/callback`; v2 webhooks at `/api/whoop/webhook`
+  on both hosts. The client ID is committed in `web/lib/whoop/whoop.ts`;
+  `WHOOP_CLIENT_SECRET` and `WHOOP_TOKEN_ENCRYPTION_KEY` are Vercel secrets.
+- **Admin:** the admin dashboard's **Metrics** tab lists raw records by source and
+  type, cleaned metrics by source, and live WHOOP connections. Which source scores
+  Fights is a constant in `admin-dashboard-supabase-query.ts` (Steps from Apple
+  Health), never a setting on the page.
+- **Retention:** WHOOP data is kept while the account exists, and account
+  deletion removes it. A user can ask support to delete their WHOOP data. If
+  WHOOP ends our API access, its terms require deleting WHOOP data.
 
 ## Application database boundary
 
@@ -946,7 +1013,9 @@ with its own Apple Account and buys in Sandbox: a Special or character charge th
 names Sandbox moves an account with no purchases to the Sandbox shelf, and the
 charge is verified there. Production opens that shelf only while the release
 registry lists a production build in review. App Store users only make
-Production charges.
+Production charges. A Production charge moves an account back to the Production
+shelf even after Sandbox purchases, so a tester who bought in Sandbox can still
+pay for real. Sandbox Specials stay recorded but are not listed on that shelf.
 
 Deploy `20260920222056_paid_specials.sql`, then the backend, then distribute the
 app. Let older backend instances drain first, because their schemas list only

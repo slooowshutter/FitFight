@@ -56,6 +56,16 @@ enum FitFightAPIError: LocalizedError {
                 return message ?? String(appLocalized: "You’ve posted a few times recently. Try again later.")
             case "not_found":
                 return message ?? String(appLocalized: "That isn’t available anymore.")
+            case "strava_required":
+                return String(appLocalized: "This Fight counts Strava activities. Connect Strava to join it.")
+            case "strava_consent_required":
+                return String(appLocalized: "Read what this Fight shows its members, then tap Share again.")
+            case "strava_unavailable":
+                return String(appLocalized: "Strava Fights aren’t open to your account right now. Strava is in a small test.")
+            case "strava_full":
+                return String(appLocalized: "Every spot in the Strava test is taken. Try again in a few days.")
+            case "strava_invitee_not_eligible":
+                return message ?? String(appLocalized: "Some people you added aren’t in the Strava test yet. Remove them to start.")
             default:
                 return message ?? String(
                     appLocalized: "api.request-failed",
@@ -286,6 +296,14 @@ struct FitFightCreateFight: Encodable, Equatable {
     var start: String?
     var visibility: String?
     var recurring: Bool?
+    /// Left out for Steps, so the request stays what servers before 21 Oct 2026 accept.
+    var metric: String? = nil
+    var source: String? = nil
+    var aggregation: String? = nil
+    var sportGroup: String? = nil
+    var effortDistance: String? = nil
+    /// Strava Fights only: the creator slid Share and start under these consent words.
+    var shareConsentVersion: Int? = nil
 }
 
 struct FitFightUpdateFight: Encodable, Equatable {
@@ -1473,12 +1491,13 @@ struct FitFightAPI {
         code: String? = nil,
         fightID: UUID? = nil,
         accessToken: String,
-        start: String = "now"
+        start: String = "now",
+        shareConsentVersion: Int? = nil
     ) async throws -> FitFightSummary {
         let fight: FitFightSummary = try await post(
             path: "fights/join",
             accessToken: accessToken,
-            body: JoinFightBody(code: code, fightId: fightID, start: start)
+            body: JoinFightBody(code: code, fightId: fightID, start: start, shareConsentVersion: shareConsentVersion)
         )
         PostHogSDK.shared.capture("fight_joined")
         return fight
@@ -1501,12 +1520,13 @@ struct FitFightAPI {
         fightID: UUID,
         accessToken: String,
         personalTarget: Double? = nil,
-        start: String = "now"
+        start: String = "now",
+        shareConsentVersion: Int? = nil
     ) async throws -> FitFightSummary {
         let fight: FitFightSummary = try await post(
             path: "fights/\(fightID.uuidString.lowercased())/accept",
             accessToken: accessToken,
-            body: AcceptBody(personalTarget: personalTarget, start: start)
+            body: AcceptBody(personalTarget: personalTarget, start: start, shareConsentVersion: shareConsentVersion)
         )
         PostHogSDK.shared.capture("fight_accepted")
         return fight
@@ -1628,6 +1648,45 @@ struct FitFightAPI {
         )
     }
 
+    func stravaConnection(accessToken: String) async throws -> FitFightStravaConnection {
+        try await get(path: "strava/connection", accessToken: accessToken)
+    }
+
+    /// Strava's sign-in page. It ends on fitfight://strava?code=...&state=...&scope=..., or ?status=denied.
+    func startStravaConnection(accessToken: String) async throws -> URL {
+        let response: StravaConnectResponse = try await post(path: "strava/connect", accessToken: accessToken, body: EmptyJSON())
+        return response.url
+    }
+
+    /// Links the Strava sign-in to this account. The server only accepts a state this account started.
+    func finishStravaConnection(code: String, state: String, scope: String?, accessToken: String) async throws -> FitFightStravaConnection {
+        try await post(
+            path: "strava/finish",
+            accessToken: accessToken,
+            body: StravaFinishBody(code: code, state: state, scope: scope)
+        )
+    }
+
+    /// FitFight stops reading Strava. What it already copied stays until the account is deleted.
+    func disconnectStrava(accessToken: String) async throws -> FitFightStravaConnection {
+        try await post(path: "strava/disconnect", accessToken: accessToken, body: EmptyJSON())
+    }
+
+    /// The caller's own activities: around one Fight with whether each counts, or the last 30 days.
+    func stravaActivities(fightID: UUID?, accessToken: String) async throws -> FitFightStravaActivities {
+        let query = fightID.map { "?fight_id=\($0.uuidString.lowercased())" } ?? ""
+        return try await get(path: "strava/activities\(query)", accessToken: accessToken)
+    }
+
+    /// Share or stop sharing your total in a Strava Fight. Sharing sends the consent version on screen.
+    func setStravaSharing(fightID: UUID, share: Bool, accessToken: String) async throws -> FitFightStravaSharing {
+        try await post(
+            path: "fights/\(fightID.uuidString.lowercased())/sharing",
+            accessToken: accessToken,
+            body: StravaSharingBody(share: share, shareConsentVersion: share ? StravaConsent.version : nil)
+        )
+    }
+
     func whoopConnection(accessToken: String) async throws -> FitFightWhoopConnection {
         try await get(path: "whoop/connection", accessToken: accessToken)
     }
@@ -1735,6 +1794,9 @@ struct FitFightAPI {
             request.setValue("application/json", forHTTPHeaderField: "Accept")
             request.setValue(AppVersion.marketing, forHTTPHeaderField: "X-FitFight-Version")
             request.setValue(AppVersion.build, forHTTPHeaderField: "X-FitFight-Build")
+            // This build draws every unit and tolerates unknown value states, so it may receive Fights that
+            // count something other than Steps. Older builds never send it and never get those Fights.
+            request.setValue("fight-metrics", forHTTPHeaderField: "X-FitFight-Client-Features")
             if path.hasPrefix("ai/") {
                 request.setValue(UUID().uuidString.lowercased(), forHTTPHeaderField: "X-FitFight-Trace-ID")
             }
@@ -1772,6 +1834,17 @@ struct FitFightAPI {
                 if payload?.code.hasPrefix("ai_") == true,
                    let aiError = try? Self.decoder.decode(FitFightAIError.self, from: data) {
                     throw aiError
+                }
+                if payload?.code == "strava_invitee_not_eligible", let handles = payload?.handles, !handles.isEmpty {
+                    let names = handles.map { "@\($0)" }.formatted(.list(type: .and).locale(AppLocalization.locale))
+                    throw FitFightAPIError.http(
+                        status: status,
+                        code: payload?.code,
+                        message: String(
+                            appLocalized: "strava.invitees-not-eligible",
+                            defaultValue: "Not in the Strava test yet: \(names). Remove them to start."
+                        )
+                    )
                 }
                 throw FitFightAPIError.http(
                     status: status,
@@ -1833,6 +1906,38 @@ private struct EmptyJSON: Encodable {}
 
 private struct WhoopConnectResponse: Decodable {
     let url: URL
+}
+
+private struct StravaConnectResponse: Decodable {
+    let url: URL
+}
+
+private struct StravaFinishBody: Encodable {
+    let code: String
+    let state: String
+    let scope: String?
+}
+
+private struct StravaSharingBody: Encodable {
+    let share: Bool
+    let shareConsentVersion: Int?
+}
+
+/// `POST /fights/{id}/sharing`: the caller's new score state, such as counting or not_sharing.
+struct FitFightStravaSharing: Decodable {
+    let fightId: UUID
+    let scoreState: String
+
+    enum CodingKeys: String, CodingKey {
+        case fightId = "fight_id"
+        case scoreState = "score_state"
+    }
+}
+
+/// The words above Share and start and Share and join are consent version 1. Changing them needs a new
+/// version here and on the server (STRAVA_SHARE_CONSENT_VERSION).
+enum StravaConsent {
+    static let version = 1
 }
 
 private struct WhoopFinishBody: Encodable {
@@ -1979,12 +2084,15 @@ private struct FeedBlockBody: Encodable {
 private struct APIErrorResponse: Decodable {
     var code: String
     var error: String?
+    /// strava_invitee_not_eligible: the usernames outside the Strava test.
+    var handles: [String]?
 }
 
 private struct JoinFightBody: Encodable {
     var code: String?
     var fightId: UUID?
     var start: String?
+    var shareConsentVersion: Int?
 }
 
 private struct LeaveFightBody: Encodable {
@@ -1995,6 +2103,7 @@ private struct LeaveFightBody: Encodable {
 private struct AcceptBody: Encodable {
     var personalTarget: Double?
     var start: String?
+    var shareConsentVersion: Int?
 }
 
 private struct AppleAuthorizationBody: Encodable {

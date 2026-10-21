@@ -43,6 +43,9 @@
         A10000000000000000000427 /* FightComposer.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000426 /* FightComposer.swift */; };
         A1000000000000000000000F /* YouView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000001F /* YouView.swift */; };
         A10000000000000000C0A001 /* ConnectorsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000C0A002 /* ConnectorsView.swift */; };
+        A10000000000000000D5A001 /* StravaConnection.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000D5A002 /* StravaConnection.swift */; };
+        A10000000000000000D5A003 /* StravaActivitiesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000D5A004 /* StravaActivitiesView.swift */; };
+        A10000000000000000D5A005 /* FightMetric.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000D5A006 /* FightMetric.swift */; };
         A10000000000000000000341 /* RequestsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000340 /* RequestsView.swift */; };
         A10000000000000000000021 /* ScreenshotExport.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000022 /* ScreenshotExport.swift */; };
         A100000000000000000000B2 /* Nunito-Medium.ttf in Resources */ = {isa = PBXBuildFile; fileRef = A100000000000000000000A2 /* Nunito-Medium.ttf */; };
@@ -172,6 +175,9 @@
         A10000000000000000000426 /* FightComposer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FightComposer.swift; sourceTree = "<group>"; };
         A1000000000000000000001F /* YouView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = YouView.swift; sourceTree = "<group>"; };
         A10000000000000000C0A002 /* ConnectorsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConnectorsView.swift; sourceTree = "<group>"; };
+        A10000000000000000D5A002 /* StravaConnection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StravaConnection.swift; sourceTree = "<group>"; };
+        A10000000000000000D5A004 /* StravaActivitiesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StravaActivitiesView.swift; sourceTree = "<group>"; };
+        A10000000000000000D5A006 /* FightMetric.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FightMetric.swift; sourceTree = "<group>"; };
         A10000000000000000000340 /* RequestsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RequestsView.swift; sourceTree = "<group>"; };
         A10000000000000000000022 /* ScreenshotExport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScreenshotExport.swift; sourceTree = "<group>"; };
         A100000000000000000000A2 /* Nunito-Medium.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = Nunito-Medium.ttf; sourceTree = "<group>"; };
@@ -285,6 +291,9 @@
                 A10000000000000000000426 /* FightComposer.swift */,
                 A1000000000000000000001F /* YouView.swift */,
                 A10000000000000000C0A002 /* ConnectorsView.swift */,
+                A10000000000000000D5A002 /* StravaConnection.swift */,
+                A10000000000000000D5A004 /* StravaActivitiesView.swift */,
+                A10000000000000000D5A006 /* FightMetric.swift */,
                 A10000000000000000000340 /* RequestsView.swift */,
                 A10000000000000000000301 /* SupabaseConfig.swift */,
                 A10000000000000000000305 /* BuildEnv.swift */,
@@ -539,6 +548,9 @@
                 A10000000000000000000427 /* FightComposer.swift in Sources */,
                 A1000000000000000000000F /* YouView.swift in Sources */,
                 A10000000000000000C0A001 /* ConnectorsView.swift in Sources */,
+                A10000000000000000D5A001 /* StravaConnection.swift in Sources */,
+                A10000000000000000D5A003 /* StravaActivitiesView.swift in Sources */,
+                A10000000000000000D5A005 /* FightMetric.swift in Sources */,
                 A10000000000000000000341 /* RequestsView.swift in Sources */,
                 A10000000000000000000021 /* ScreenshotExport.swift in Sources */,
                 A10000000000000000000311 /* SupabaseConfig.swift in Sources */,
@@ -747,7 +759,7 @@
                 INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
                 INFOPLIST_KEY_LSApplicationCategoryType = public.app-category.sports;
                 INFOPLIST_KEY_NSCameraUsageDescription = "FitFight uses the camera so you can take a photo and attach it to a fight post.";
-                INFOPLIST_KEY_NSHealthShareUsageDescription = "FitFight reads your Apple Health steps and other movement: energy, distance, exercise, stand, flights, and workouts. Steps fights share only your step totals with accepted participants. Other activity stays on your account until a future challenge type uses it.";
+                INFOPLIST_KEY_NSHealthShareUsageDescription = "FitFight reads your Apple Health steps and other movement: energy, distance, exercise, stand, flights, and workouts. Steps fights share only your step totals, and distance fights only your distance totals, with accepted participants. Other activity stays on your account until a future challenge type uses it.";
                 INFOPLIST_KEY_NSHealthUpdateUsageDescription = "FitFight does not add to or change Apple Health. It only requests read-only access to the activity types in the read description.";
                 INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
                 INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
@@ -787,7 +799,7 @@
                 INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
                 INFOPLIST_KEY_LSApplicationCategoryType = public.app-category.sports;
                 INFOPLIST_KEY_NSCameraUsageDescription = "FitFight uses the camera so you can take a photo and attach it to a fight post.";
-                INFOPLIST_KEY_NSHealthShareUsageDescription = "FitFight reads your Apple Health steps and other movement: energy, distance, exercise, stand, flights, and workouts. Steps fights share only your step totals with accepted participants. Other activity stays on your account until a future challenge type uses it.";
+                INFOPLIST_KEY_NSHealthShareUsageDescription = "FitFight reads your Apple Health steps and other movement: energy, distance, exercise, stand, flights, and workouts. Steps fights share only your step totals, and distance fights only your distance totals, with accepted participants. Other activity stays on your account until a future challenge type uses it.";
                 INFOPLIST_KEY_NSHealthUpdateUsageDescription = "FitFight does not add to or change Apple Health. It only requests read-only access to the activity types in the read description.";
                 INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
                 INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;

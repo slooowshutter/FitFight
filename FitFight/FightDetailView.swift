@@ -45,6 +45,11 @@ struct FightDetailView: View {
     @State private var board: SeriesBoard = .wins
     @State private var showsWholeBoard = false
     @State private var placeRound: Fight?
+    @State private var showingStrava = false
+    @State private var showingActivities = false
+    @State private var confirmStopSharing = false
+    @State private var sharingBusy = false
+    @ObservedObject private var strava = StravaConnectionStore.shared
     @AppStorage("fight.dismissedLastRounds") private var dismissedLastRounds = ""
 
     init(fight: Fight, pane: FightDetailPane = .stats) {
@@ -104,7 +109,9 @@ struct FightDetailView: View {
                                 model.openFightID = nil
                             }
                         }
-                    }
+                    },
+                    strava: strava.connection(for: session),
+                    onConnectStrava: { showingStrava = true }
                 )
                 .id(fightsRevision)
             } else {
@@ -147,6 +154,29 @@ struct FightDetailView: View {
             EditFightView(fight: fight)
                 .fitFightTheme(theme)
                 .presentationBackground(theme.bg)
+        }
+        .sheet(isPresented: $showingStrava) {
+            StravaSheet(privacy: YouView.sitePage("privacy"), terms: YouView.sitePage("terms"))
+                .fitFightTheme(theme)
+                .presentationBackground(theme.bg)
+        }
+        .sheet(isPresented: $showingActivities) {
+            StravaActivitiesView(fight: fight)
+                .fitFightTheme(theme)
+                .presentationBackground(theme.bg)
+        }
+        .task(id: fight.metric.isStrava) {
+            // Join, Share and Stop sharing depend on the caller's own Strava connection.
+            if fight.metric.isStrava { await strava.refresh(session: session) }
+        }
+        .pausesReplay(fight.metric.isStrava)
+        .confirmationDialog(String(appLocalized: "Stop sharing in this Fight?"), isPresented: $confirmStopSharing, titleVisibility: .visible) {
+            Button(String(appLocalized: "Stop sharing"), role: .destructive) {
+                Task { await setSharing(false) }
+            }
+            Button(String(appLocalized: "Cancel"), role: .cancel) {}
+        } message: {
+            Text(String(appLocalized: "The others see “Not sharing” instead of your total. You stay in the Fight but can’t win it. You can share again later."))
         }
         .task(id: session.authSession?.user.id) {
             canAdminister = false
@@ -231,6 +261,9 @@ struct FightDetailView: View {
 
     @ViewBuilder
     private var statsPane: some View {
+        if fight.metric.ownOnly {
+            sharingOffNotice
+        }
         Group {
             if youDeferred {
                 deferredHero
@@ -274,6 +307,9 @@ struct FightDetailView: View {
     private var standingsSection: some View {
         FFSection(title: String(appLocalized: "Standings")) {
             VStack(alignment: .leading, spacing: theme.space.cardGap) {
+                if fight.metric.garminData {
+                    GarminAttributionLine()
+                }
                 if let meta = fight.standingsMeta {
                     Text(meta)
                         .ffType(.caption)
@@ -283,8 +319,42 @@ struct FightDetailView: View {
                 ForEach(fight.standings.filter { $0.invited || $0.deferred }) { row in
                     standingRow(index: 0, row: row, contextFight: fight)
                 }
+                if fight.metric.isStrava {
+                    StravaPoweredBy()
+                        .frame(maxWidth: .infinity)
+                        .padding(.top, 4)
+                }
             }
             .id(fightsRevision)
+        }
+    }
+
+    /// Strava sharing is off: every other member shows Hidden, and the Fight can restart on Apple
+    /// Health distance with the same people.
+    private var sharingOffNotice: some View {
+        let restart = fight.metric.choice.appleHealthRestart
+        return VStack(alignment: .leading, spacing: 10) {
+            FFNotice(
+                text: fight.status == .finished
+                    ? String(appLocalized: "Strava sharing is off. Only you see your Strava numbers.")
+                    : String(appLocalized: "Strava sharing is off. Only you see your Strava numbers, and this Fight ends without a winner."),
+                tone: .neutral,
+                systemImage: "eye.slash"
+            )
+            if let restart, fight.status != .invited {
+                FFButton(
+                    title: model.isCreatingFight ? String(appLocalized: "Starting…") : String(appLocalized: "Restart on Apple Health"),
+                    kind: .secondary,
+                    enabled: !model.isCreatingFight,
+                    busy: model.isCreatingFight,
+                    fullWidth: true
+                ) {
+                    Task { await model.restartOnAppleHealth(fight, metric: restart) }
+                }
+                Text(String(appLocalized: "restart.explain", defaultValue: "Starts a new Fight with the same people, counting \(restart.label.lowercased(with: AppLocalization.locale)) from Apple Health from now."))
+                    .ffType(.caption)
+                    .foregroundStyle(theme.textSecondary)
+            }
         }
     }
 
@@ -578,8 +648,10 @@ struct FightDetailView: View {
     /// `expandable` is a History round: a plain ranking, the top three plus you until Show all.
     @ViewBuilder
     private func standingsBands(for fight: Fight, expandable: Bool = false) -> some View {
-        let racing = fight.standings.filter { !$0.invited && !$0.deferred }
-        let winners = winnerStandings(in: racing, fight: fight)
+        // Hidden, not sharing and no-activity rows have no number, so they rank after everyone else.
+        let racing = fight.standings.filter { !$0.invited && !$0.deferred && $0.showsValue }
+        let unranked = fight.standings.filter { !$0.invited && !$0.deferred && !$0.showsValue }
+        let winners = fight.metric.ownOnly || fight.hasNoWinner ? [] : winnerStandings(in: racing, fight: fight)
         let losers = racing.filter { row in !winners.contains(where: { $0.id == row.id }) }
 
         VStack(alignment: .leading, spacing: theme.space.cardGap) {
@@ -599,24 +671,70 @@ struct FightDetailView: View {
                     }
                 }
             } else {
-                VStack(alignment: .leading, spacing: theme.space.cardGap) {
-                    ForEach(Array(winners.enumerated()), id: \.element.id) { index, row in
-                        standingRow(index: index, row: row, contextFight: fight, inWinnerBand: true)
+                // Steps Fights keep the band even before anyone races; a Strava Fight without a
+                // winner, such as while sharing is off, lists everyone plainly.
+                if !winners.isEmpty || fight.metric.isSteps {
+                    VStack(alignment: .leading, spacing: theme.space.cardGap) {
+                        ForEach(Array(winners.enumerated()), id: \.element.id) { index, row in
+                            standingRow(index: index, row: row, contextFight: fight, inWinnerBand: true)
+                        }
                     }
+                    .padding(.horizontal, 4)
+                    .padding(.vertical, 4)
+                    .background(theme.mossWash, in: RoundedRectangle(cornerRadius: theme.radius.card, style: .continuous))
+                    .ffBorder(theme.mossEdge, radius: theme.radius.card)
                 }
-                .padding(.horizontal, 4)
-                .padding(.vertical, 4)
-                .background(theme.mossWash, in: RoundedRectangle(cornerRadius: theme.radius.card, style: .continuous))
-                .ffBorder(theme.mossEdge, radius: theme.radius.card)
 
                 if !losers.isEmpty {
-                    standingsSeparator(for: fight)
+                    if !winners.isEmpty {
+                        standingsSeparator(for: fight)
+                    }
                     ForEach(Array(losers.enumerated()), id: \.element.id) { index, row in
                         standingRow(index: index + winners.count, row: row, contextFight: fight, inWinnerBand: false)
                     }
                 }
             }
+            ForEach(unranked) { row in
+                stateRow(row, contextFight: fight)
+            }
         }
+    }
+
+    /// A member without a number on screen: Hidden, Not sharing, Disconnected, Removed, or no activity yet.
+    private func stateRow(_ row: Standing, contextFight: Fight) -> some View {
+        let label: String = switch row.valueState ?? "shown" {
+        case "shown":
+            contextFight.metric.aggregation == "fastest"
+                ? String(appLocalized: "No run yet") : String(appLocalized: "No activity yet")
+        case "not_sharing": String(appLocalized: "Not sharing")
+        case "disconnected": String(appLocalized: "Disconnected")
+        case "removed": String(appLocalized: "Removed")
+        default: String(appLocalized: "Hidden")
+        }
+        return Button {
+            if row.person.isYou, contextFight.metric.isStrava { showingActivities = true }
+        } label: {
+            HStack(spacing: 13) {
+                Text("-")
+                    .ffType(.button)
+                    .foregroundStyle(theme.textFaint)
+                    .frame(width: 22)
+                CompanionAvatar(row.person, size: 38, pending: true)
+                Text(row.person.name)
+                    .ffType(.rowTitle)
+                    .foregroundStyle(theme.textSecondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                FFPill(label, style: .neutral)
+            }
+            .padding(.horizontal, 15)
+            .padding(.vertical, 12)
+            .background(row.person.isYou ? theme.mossWash : theme.card, in: RoundedRectangle(cornerRadius: theme.radius.card, style: .continuous))
+            .ffBorder(row.person.isYou ? theme.mossEdge : theme.hairline, radius: theme.radius.card)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(FFHapticPlainStyle())
+        .disabled(!(row.person.isYou && contextFight.metric.isStrava))
+        .accessibilityElement(children: .combine)
     }
 
     private func standingsSeparator(for fight: Fight) -> some View {
@@ -644,7 +762,8 @@ struct FightDetailView: View {
             let leaders = racing.filter { $0.rank == 1 }
             if !leaders.isEmpty { return leaders }
         }
-        let topScore = racing.map(\.score).max() ?? 0
+        let scores = racing.map(\.score)
+        let topScore = (fight.metric.lowerWins ? scores.min() : scores.max()) ?? 0
         return racing.filter { $0.score == topScore }
     }
 
@@ -735,11 +854,14 @@ struct FightDetailView: View {
                         if fight.visibility != "joinable" {
                             Text(String(appLocalized: "Only public Fights can be suggested."))
                         }
-                        Button(fight.visibility == "joinable" ? String(appLocalized: "Make private") : String(appLocalized: "Make public")) {
-                            Task { await administer(AdministerFightRequest(visibility: fight.visibility == "joinable" ? "invite_only" : "joinable")) }
-                        }
-                        Button(fight.recurring ? String(appLocalized: "Turn recurrence off") : String(appLocalized: "Turn recurrence on")) {
-                            Task { await administer(AdministerFightRequest(recurring: !fight.recurring)) }
+                        // Strava Fights stay invite-only and one-off; the server refuses both changes.
+                        if !fight.metric.isStrava {
+                            Button(fight.visibility == "joinable" ? String(appLocalized: "Make private") : String(appLocalized: "Make public")) {
+                                Task { await administer(AdministerFightRequest(visibility: fight.visibility == "joinable" ? "invite_only" : "joinable")) }
+                            }
+                            Button(fight.recurring ? String(appLocalized: "Turn recurrence off") : String(appLocalized: "Turn recurrence on")) {
+                                Task { await administer(AdministerFightRequest(recurring: !fight.recurring)) }
+                            }
                         }
                         Button(String(appLocalized: "Stop future rounds"), role: .destructive) { adminAction = "pause_series" }
                         Button(String(appLocalized: "Stop current and future rounds"), role: .destructive) { adminAction = "stop_round" }
@@ -800,7 +922,12 @@ struct FightDetailView: View {
                 Text(fight.deadlineLabel)
                     .ffType(.caption)
                     .foregroundStyle(theme.textSecondary)
-                if let grace = fight.graceEndsAt {
+                if fight.metric.isStrava {
+                    // Strava totals can still move: late uploads count, so there is no early result.
+                    Text(fight.listSubtitle)
+                        .ffType(.caption)
+                        .foregroundStyle(theme.goldInk)
+                } else if let grace = fight.graceEndsAt {
                     TimelineView(.periodic(from: .now, by: 30)) { context in
                         if grace > context.date {
                             Text(
@@ -820,6 +947,7 @@ struct FightDetailView: View {
     }
 
     private var settlementTitleColor: Color {
+        if fight.metric.isStrava { return theme.text }
         guard let you, you.finalStepsComplete == true else { return theme.emberText }
         let racers = fight.standings.filter { !$0.invited && !$0.deferred && $0.person.id != you.person.id }
         if racers.contains(where: { $0.score > you.score }) { return theme.emberText }
@@ -856,6 +984,24 @@ struct FightDetailView: View {
         return VStack(alignment: .leading, spacing: theme.space.cardGap) {
             FFSectionHeader(title: String(appLocalized: "Details"))
             FFGroupedRows {
+                if !fight.metric.isSteps {
+                    FFGroupedRow(
+                        title: String(appLocalized: "What counts"),
+                        subtitle: fight.metric.choice.summary,
+                        systemImage: FightMeasure(fight.metric.choice).systemImage,
+                        subtitleTone: .neutral
+                    )
+                    if let group = fight.metric.sportGroup, fight.metric.aggregation != "fastest" {
+                        FFDivider()
+                        FFGroupedRow(
+                            title: String(appLocalized: "Sport"),
+                            subtitle: "\(FightSport.label(group)) · \(FightSport.detail(group))",
+                            systemImage: "sportscourt",
+                            subtitleTone: .neutral
+                        )
+                    }
+                    FFDivider()
+                }
                 FFGroupedRow(
                     title: String(appLocalized: "Start"),
                     subtitle: fight.windowStart.formatted(dateFormat),
@@ -896,12 +1042,68 @@ struct FightDetailView: View {
                     subtitleTone: .neutral
                 )
             }
-            if fight.joinCode != nil, fight.friends != true {
+            if fight.metric.isStrava {
+                stravaSharingSection
+            } else if fight.joinCode != nil, fight.friends != true {
+                // A Strava Fight has no code and no link: only people invited by username join it.
                 FFSection(title: String(appLocalized: "Share")) {
                     shareCard
                 }
             }
         }
+    }
+
+    /// Stop sharing withdraws your consent in this Fight; Share again gives it under the same words.
+    @ViewBuilder
+    private var stravaSharingSection: some View {
+        let state = you?.valueState ?? "shown"
+        let open = fight.status == .live || fight.status == .pending
+        if let you, !you.invited, !fight.metric.ownOnly, open, state == "shown" || state == "not_sharing" {
+            FFSection(title: String(appLocalized: "Your Strava total")) {
+                VStack(alignment: .leading, spacing: 10) {
+                    if state == "not_sharing" {
+                        Text(fight.metric.choice.consent)
+                            .ffType(.caption)
+                            .foregroundStyle(theme.textSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                        FFButton(
+                            title: String(appLocalized: "Share again"),
+                            kind: .primary,
+                            enabled: !sharingBusy,
+                            busy: sharingBusy,
+                            fullWidth: true
+                        ) {
+                            Task { await setSharing(true) }
+                        }
+                    } else {
+                        Text(String(appLocalized: "The members of this Fight see your total, daily progress and place. Never your activities or maps."))
+                            .ffType(.caption)
+                            .foregroundStyle(theme.textSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                        FFButton(
+                            title: String(appLocalized: "Stop sharing"),
+                            kind: .ghost,
+                            enabled: !sharingBusy,
+                            busy: sharingBusy,
+                            fullWidth: true
+                        ) {
+                            confirmStopSharing = true
+                        }
+                    }
+                    if let error = model.createError, !error.isEmpty {
+                        Text(error)
+                            .ffType(.caption)
+                            .foregroundStyle(theme.emberText)
+                    }
+                }
+            }
+        }
+    }
+
+    private func setSharing(_ share: Bool) async {
+        sharingBusy = true
+        defer { sharingBusy = false }
+        _ = await model.setStravaSharing(id: fight.id, share: share)
     }
 
     private var shareCard: some View {
@@ -966,11 +1168,67 @@ struct FightDetailView: View {
         }
     }
 
+    @ViewBuilder
     private func standingRow(
         index: Int,
         row: Standing,
         contextFight: Fight,
         inWinnerBand: Bool = false
+    ) -> some View {
+        if row.person.isYou, contextFight.metric.isStrava, !row.invited {
+            // Your own row opens your counted activities, which only you see.
+            Button { showingActivities = true } label: {
+                if contextFight.metric.ownOnly || row.rank == nil && contextFight.status == .finished {
+                    // No place to show: sharing is off, or your number left a finished Fight.
+                    HStack(spacing: 13) {
+                        Text("-")
+                            .ffType(.button)
+                            .foregroundStyle(theme.textFaint)
+                            .frame(width: 22)
+                        CompanionAvatar(row.person, size: 38)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(row.person.name)
+                                .ffType(.rowTitle)
+                                .foregroundStyle(theme.text)
+                                .lineLimit(1)
+                            Text(String(appLocalized: "Only you see this"))
+                                .ffType(.micro)
+                                .foregroundStyle(theme.textSecondary)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        Text(model.formatScore(row.score, metric: contextFight.metric))
+                            .font(.ff(17, 800))
+                            .tracking(17 * -0.02)
+                            .foregroundStyle(theme.text)
+                    }
+                    .padding(.horizontal, 15)
+                    .padding(.vertical, 12)
+                    .background(theme.mossWash, in: RoundedRectangle(cornerRadius: theme.radius.card, style: .continuous))
+                    .ffBorder(theme.mossEdge, radius: theme.radius.card)
+                } else {
+                    FFLeaderboardRow(
+                        rank: contextFight.status == .finished ? (row.rank ?? (index + 1)) : index + 1,
+                        monogram: row.person.initials,
+                        name: row.person.name,
+                        value: model.formatScore(row.score, metric: contextFight.metric),
+                        isYou: true,
+                        avatar: AnyView(CompanionAvatar(row.person, size: 38)),
+                        captionAt: { _ in String(appLocalized: "Tap for your activities") },
+                        radius: inWinnerBand ? theme.radius.card - 4 : theme.radius.card
+                    )
+                }
+            }
+            .buttonStyle(FFHapticPlainStyle())
+        } else {
+            otherStandingRow(index: index, row: row, contextFight: contextFight, inWinnerBand: inWinnerBand)
+        }
+    }
+
+    private func otherStandingRow(
+        index: Int,
+        row: Standing,
+        contextFight: Fight,
+        inWinnerBand: Bool
     ) -> some View {
         ProfileIdentityLink(userID: UUID(uuidString: row.person.id), source: "standings") {
             if row.invited || row.deferred {
@@ -993,7 +1251,7 @@ struct FightDetailView: View {
                 .padding(.vertical, 12)
                 .background(theme.card, in: RoundedRectangle(cornerRadius: theme.radius.card, style: .continuous))
                 .ffBorder(theme.hairline, radius: theme.radius.card)
-            } else if contextFight.status == .pending {
+            } else if contextFight.status == .pending, !contextFight.metric.isStrava {
                 pendingStandingRow(
                     row,
                     contextFight: contextFight,
@@ -1063,8 +1321,16 @@ struct FightDetailView: View {
 
     private func daysCard(initialKind: FightDayChartKind? = nil) -> some View {
         FFCard {
-            FightDayChartsView(days: fight.days, standings: fight.standings, initialKind: initialKind) { value in
-                model.formatScore(value, metric: fight.metric)
+            VStack(alignment: .leading, spacing: 12) {
+                if fight.metric.garminData {
+                    GarminAttributionLine()
+                }
+                FightDayChartsView(
+                    days: fight.days, standings: fight.standings.filter(\.showsValue), initialKind: initialKind,
+                    metric: fight.metric
+                ) { value in
+                    model.formatScore(value, metric: fight.metric)
+                }
             }
         }
     }
@@ -1077,6 +1343,9 @@ struct JoinFightPreview: View {
     let onJoinNow: () -> Void
     let onJoinNext: () -> Void
     let onDismiss: () -> Void
+    /// A Strava Fight's invite: the caller's connection decides Share and join or Connect Strava to join.
+    var strava: FitFightStravaConnection? = nil
+    var onConnectStrava: () -> Void = {}
 
     @EnvironmentObject private var model: AppModel
     @Environment(\.ffTheme) private var theme
@@ -1099,13 +1368,21 @@ struct JoinFightPreview: View {
 
                 VStack(alignment: .leading, spacing: 8) {
                     Text(
-                        String(
-                            appLocalized: "fight.duration-rule",
-                            defaultValue: "\(fight.durationLabel) · Most steps wins"
-                        )
+                        fight.metric.isSteps
+                            ? String(
+                                appLocalized: "fight.duration-rule",
+                                defaultValue: "\(fight.durationLabel) · Most steps wins"
+                            )
+                            : "\(fight.durationLabel) · \(fight.metric.choice.summary)"
                     )
                     .ffType(.label)
                     .foregroundStyle(theme.text)
+                    ForEach(fight.metric.choice.countingRules, id: \.self) { rule in
+                        Text(rule)
+                            .ffType(.caption)
+                            .foregroundStyle(theme.textSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                     Group {
                         if fight.pendingJoin || fight.suggested {
                             Text(verbatim: "\(Fight.deadlineStamp(fight.windowStart)) → \(Fight.deadlineStamp(fight.windowEnd))")
@@ -1136,7 +1413,9 @@ struct JoinFightPreview: View {
                 }
 
                 VStack(alignment: .leading, spacing: 16) {
-                    if fight.offersJoinNext {
+                    if fight.metric.isStrava {
+                        stravaJoin
+                    } else if fight.offersJoinNext {
                         VStack(alignment: .leading, spacing: 10) {
                             Text(
                                 String(
@@ -1202,5 +1481,36 @@ struct JoinFightPreview: View {
 
     private var joinRoundNext: String {
         Fight.deadlineStamp(fight.windowEnd)
+    }
+
+    /// Share and join under the consent words, or what is missing first. Until someone joins they see
+    /// names only, no numbers.
+    @ViewBuilder
+    private var stravaJoin: some View {
+        if let strava, strava.ownOnly {
+            FFNotice(text: String(appLocalized: "Strava sharing is off right now, so nobody can join Strava Fights."), tone: .neutral, systemImage: "eye.slash")
+        } else if let strava, strava.available, !strava.tester {
+            FFNotice(text: String(appLocalized: "Strava is in a small test right now. It opens to more people later."), tone: .neutral, systemImage: "hourglass")
+        } else if strava?.connected == true && strava?.activitiesAllowed == true {
+            VStack(alignment: .leading, spacing: 10) {
+                Text(fight.metric.choice.consent)
+                    .ffType(.caption)
+                    .foregroundStyle(theme.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                FFScreenCTA(
+                    title: joining ? String(appLocalized: "Joining…") : String(appLocalized: "Share and join"),
+                    busy: joining,
+                    action: onJoinNow
+                )
+            }
+        } else {
+            VStack(alignment: .leading, spacing: 10) {
+                Text(String(appLocalized: "This Fight counts Strava activities. Connect Strava, then come back here to join."))
+                    .ffType(.caption)
+                    .foregroundStyle(theme.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                FFScreenCTA(title: String(appLocalized: "Connect Strava to join"), action: onConnectStrava)
+            }
+        }
     }
 }

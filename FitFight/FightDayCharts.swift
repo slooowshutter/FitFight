@@ -24,6 +24,8 @@ struct FightDayChartsView: View {
     let days: [FightDay]
     let standings: [Standing]
     var initialKind: FightDayChartKind? = nil
+    /// Units for the scales, and a best-so-far line instead of a running sum for longest and fastest.
+    var metric: FightMetric = .steps
     let formatScore: (Double) -> String
 
     @AppStorage("fight.dayChart.kind.v2") private var kindRaw = FightDayChartKind.oval.rawValue
@@ -38,7 +40,9 @@ struct FightDayChartsView: View {
     }
 
     var body: some View {
-        let full = FightDayChartModel(days: days, standings: standings, theme: theme)
+        let full = FightDayChartModel(
+            days: days, standings: standings, theme: theme, bestSoFar: metric.isBestSoFar, lowerWins: metric.lowerWins
+        )
         let shown = Set(full.series.prefix(4).map(\.id) + full.series.filter(\.person.isYou).map(\.id))
             .symmetricDifference(toggledPeople)
         var model = full
@@ -72,7 +76,9 @@ struct FightDayChartsView: View {
                                 .ffType(.label)
                                 .foregroundStyle(theme.text)
                             Spacer()
-                            Text(kind == .pace ? String(appLocalized: "Cumulative steps") : String(appLocalized: "Daily steps"))
+                            Text(metric.isBestSoFar ? String(appLocalized: "Best so far")
+                                 : !metric.isSteps ? (kind == .pace ? String(appLocalized: "Running total") : String(appLocalized: "Each day"))
+                                 : kind == .pace ? String(appLocalized: "Cumulative steps") : String(appLocalized: "Daily steps"))
                                 .ffType(.micro)
                                 .foregroundStyle(theme.textSecondary)
                         }
@@ -88,10 +94,14 @@ struct FightDayChartsView: View {
                     }
                     Text(kind == .line || kind == .pace
                          ? String(appLocalized: "Touch or slide to inspect a day. Tap a name to show or hide it.")
-                         : String(appLocalized: "Tap a day to see its steps. Tap a name to show or hide it."))
+                         : metric.isSteps
+                            ? String(appLocalized: "Tap a day to see its steps. Tap a name to show or hide it.")
+                            : String(appLocalized: "Tap a day to see its numbers. Tap a name to show or hide it."))
                         .ffType(.micro)
                         .foregroundStyle(theme.textFaint)
-                    Text("Only synced steps are shown. Missing daily data is marked with a dash.")
+                    Text(metric.isSteps
+                         ? String(appLocalized: "Only synced steps are shown. Missing daily data is marked with a dash.")
+                         : String(appLocalized: "Missing daily data is marked with a dash."))
                         .ffType(.micro)
                         .foregroundStyle(theme.textFaint)
                 } else if kind == .bars {
@@ -135,13 +145,13 @@ struct FightDayChartsView: View {
     private func chart(_ model: FightDayChartModel) -> some View {
         switch kind {
         case .line:
-            FightDayLineChart(model: model, cumulative: false, selectedDay: $selectedDay)
+            FightDayLineChart(model: model, cumulative: false, selectedDay: $selectedDay, metric: metric)
         case .histogram:
-            FightDayHistogramChart(model: model, selectedDay: $selectedDay)
+            FightDayHistogramChart(model: model, selectedDay: $selectedDay, metric: metric)
         case .bars:
             FightDayBarsChart(model: model, formatScore: formatScore)
         case .pace:
-            FightDayLineChart(model: model, cumulative: true, selectedDay: $selectedDay)
+            FightDayLineChart(model: model, cumulative: true, selectedDay: $selectedDay, metric: metric)
         case .oval:
             FightDayOvalChart(model: model, formatScore: formatScore)
         }
@@ -161,8 +171,10 @@ struct FightDayChartsView: View {
                     Text(name)
                         .lineLimit(1)
                     if let day {
-                        Text((kind == .pace ? series.cumulative[day] : series.daily[day])?
-                            .formatted(.number.precision(.fractionLength(0))) ?? "-")
+                        let value = kind == .pace ? series.cumulative[day] : series.daily[day]
+                        Text(metric.isSteps
+                             ? value?.formatted(.number.precision(.fractionLength(0))) ?? "-"
+                             : value.map { metric.format($0) } ?? "-")
                             .fontWeight(.heavy)
                             .monospacedDigit()
                     }
@@ -199,13 +211,17 @@ private struct FightDayChartSeries: Identifiable {
 private struct FightDayChartModel {
     var labels: [String]
     var series: [FightDayChartSeries]
+    /// Fastest Fights: the lowest total leads the oval.
+    var lowerWins = false
 
     var dayCount: Int { labels.count }
     // Computed so the scale follows whoever is shown after legend toggles.
     var peakDaily: Double { max(series.flatMap(\.daily).compactMap { $0 }.max() ?? 0, 0) }
     var peakTotal: Double { max(series.map(\.total).max() ?? 0, 0) }
 
-    init(days: [FightDay], standings: [Standing], theme: Theme) {
+    /// `bestSoFar`: longest and fastest Fights send the best so far each day, so the line is not a sum.
+    init(days: [FightDay], standings: [Standing], theme: Theme, bestSoFar: Bool = false, lowerWins: Bool = false) {
+        self.lowerWins = lowerWins
         labels = days.map(\.label)
         let ordered = standings.filter { !$0.invited && !$0.deferred }
         var otherIndex = 0
@@ -218,7 +234,7 @@ private struct FightDayChartModel {
                 return score.value
             }
             var running: Double?
-            let cumulative = daily.map { value -> Double? in
+            let cumulative = bestSoFar ? daily : daily.map { value -> Double? in
                 if let value { running = (running ?? 0) + value }
                 return running
             }
@@ -318,22 +334,33 @@ private struct FightDayLineChart: View {
     let model: FightDayChartModel
     var cumulative: Bool
     @Binding var selectedDay: Int?
+    var metric: FightMetric = .steps
     @Environment(\.ffTheme) private var theme
+
+    /// Steps keep "12.4K"; other metrics show their unit, so the scale is wider.
+    private func tick(_ value: Double) -> String {
+        metric.isSteps
+            ? value.formatted(.number.notation(.compactName).precision(.fractionLength(0...1)))
+            : metric.format(value, compact: true)
+    }
 
     var body: some View {
         let peak = model.peak(cumulative: cumulative)
+        let axis: CGFloat = metric.isSteps ? 34 : 52
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
                 VStack(alignment: .trailing) {
-                    Text(peak.formatted(.number.notation(.compactName).precision(.fractionLength(0...1))))
+                    Text(tick(peak))
                     Spacer()
-                    Text((peak / 2).formatted(.number.notation(.compactName).precision(.fractionLength(0...1))))
+                    Text(tick(peak / 2))
                     Spacer()
                     Text("0")
                 }
                 .ffType(.micro)
                 .foregroundStyle(theme.textFaint)
-                .frame(width: 34, height: 156)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+                .frame(width: axis, height: 156)
                 GeometryReader { geo in
                     ZStack {
                         ForEach([0.0, 0.5, 1.0], id: \.self) { fraction in
@@ -394,12 +421,12 @@ private struct FightDayLineChart: View {
                             selectedDay = Int((fraction * CGFloat(model.dayCount - 1)).rounded())
                         }
                     )
-                    .accessibilityLabel(String(appLocalized: "Steps chart"))
+                    .accessibilityLabel(metric.isSteps ? String(appLocalized: "Steps chart") : metric.choice.label)
                 }
                 .frame(height: 156)
             }
             FightDayAxisLabels(labels: model.labels)
-                .padding(.leading, 42)
+                .padding(.leading, axis + 8)
         }
     }
 }
@@ -407,11 +434,14 @@ private struct FightDayLineChart: View {
 private struct FightDayHistogramChart: View {
     let model: FightDayChartModel
     @Binding var selectedDay: Int?
+    var metric: FightMetric = .steps
     @Environment(\.ffTheme) private var theme
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(String(appLocalized: "chart.scale", defaultValue: "0-\(model.peakDaily.formatted(.number.notation(.compactName).precision(.fractionLength(0...1)))) steps"))
+            Text(metric.isSteps
+                 ? String(appLocalized: "chart.scale", defaultValue: "0-\(model.peakDaily.formatted(.number.notation(.compactName).precision(.fractionLength(0...1)))) steps")
+                 : "0-\(metric.format(model.peakDaily))")
                 .ffType(.micro)
                 .foregroundStyle(theme.textSecondary)
             GeometryReader { geo in
@@ -529,9 +559,12 @@ private struct FightDayOvalChart: View {
                     }
                 }
                 ForEach(model.series) { series in
-                    let progress = model.peakTotal == 0
-                        ? 0.02
-                        : 0.04 + 0.90 * (series.total / model.peakTotal)
+                    // In a fastest Fight the lowest time has gone furthest round the oval.
+                    let best = model.series.map(\.total).filter { $0 > 0 }.min() ?? 0
+                    let share = model.lowerWins
+                        ? (series.total > 0 ? best / series.total : 0)
+                        : (model.peakTotal == 0 ? 0 : series.total / model.peakTotal)
+                    let progress = model.peakTotal == 0 ? 0.02 : 0.04 + 0.90 * share
                     let point = pointOnCircuit(progress: progress, in: rect, corner: corner)
                     CompanionAvatar(series.person, size: 30)
                         .overlay { Circle().strokeBorder(series.color, lineWidth: 2) }

@@ -32,6 +32,8 @@ struct FitFightFeedbackMetadata: Equatable, Hashable {
     var screenScale: Double?
     var screenWidth: Double?
     var screenHeight: Double?
+    /// Sent from a Strava screen, or soon after one: the server keeps the report away from Cursor.
+    var stravaScreen: Bool?
 
     @MainActor
     static func current() -> FitFightFeedbackMetadata {
@@ -113,7 +115,8 @@ struct FitFightFeedbackMetadata: Equatable, Hashable {
             backgroundRefresh: refresh,
             screenScale: UIScreen.main.scale,
             screenWidth: screen.width,
-            screenHeight: screen.height
+            screenHeight: screen.height,
+            stravaScreen: Analytics.recentStravaScreen ? true : nil
         )
     }
 }
@@ -150,5 +153,6 @@ extension FitFightFeedbackMetadata: Codable {
         case screenScale = "screen_scale"
         case screenWidth = "screen_width"
         case screenHeight = "screen_height"
+        case stravaScreen = "strava_screen"
     }
 }

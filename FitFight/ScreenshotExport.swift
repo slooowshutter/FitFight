@@ -222,6 +222,27 @@ enum ScreenshotExport {
                     )
                 }
             }
+            // Every Strava screen, on the same sample people: what Strava's review asks to see.
+            model.fights = CompanionPreview.stravaFights() + model.fights
+            let ride = model.fight(id: CompanionPreview.stravaIDs["ride"]!)!
+            let stravaShots: [(String, AnyView, FFTab)] = [
+                ("strava-fights", AnyView(FightsListView()), .fights),
+                ("strava-ride", AnyView(FightDetailView(fight: ride)), .fights),
+                ("strava-ride-details", AnyView(FightDetailView(fight: ride, pane: .details)), .fights),
+                ("strava-minutes", AnyView(FightDetailView(fight: model.fight(id: CompanionPreview.stravaIDs["minutes"]!)!)), .fights),
+                ("strava-fast5k", AnyView(FightDetailView(fight: model.fight(id: CompanionPreview.stravaIDs["fast5k"]!)!)), .fights),
+                ("strava-activities", AnyView(StravaActivitiesView(fight: ride)), .fights),
+                ("strava-what-counts", AnyView(NewFightView(opening: .create, initialStep: 0)), .newFight),
+            ]
+            for state in ["connected", "notConnected", "importing", "closedTest", "revoked"] {
+                StravaConnectionStore.shared.showPreview(state)
+                let sheet = StravaSheet(privacy: YouView.sitePage("privacy"), terms: YouView.sitePage("terms"))
+                write(wrap(AnyView(sheet), nil), name: "\(mode.rawValue)-strava-sheet-\(state)", height: tallHeight, to: folder, scale: 1)
+            }
+            StravaConnectionStore.shared.showPreview("connected")
+            for (name, view, tab) in stravaShots {
+                write(wrap(view, tab), name: "\(mode.rawValue)-\(name)", height: tallHeight, to: folder, scale: 1)
+            }
             for state in CompanionPreview.DisplayState.allCases where state != .populated && state != .offline {
                 model.showCompanionPreviewState(state)
                 steps.setCompanionPreviewStatus(state == .loading ? .reading : .empty)

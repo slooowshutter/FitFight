@@ -30,6 +30,10 @@ struct NewFightView: View {
     @State private var joinCode = ""
     @State private var lookingUp = false
     @State private var composing = false
+    @State private var metric = FightMetricChoice.steps
+    @State private var stravaEligibility: [String: Bool] = [:]
+    @State private var showingStrava = false
+    @ObservedObject private var strava = StravaConnectionStore.shared
     @FocusState private var usernameFocused: Bool
     @FocusState private var titleFocused: Bool
     @FocusState private var actionFocused: Bool
@@ -50,6 +54,7 @@ struct NewFightView: View {
         selectedTimeZone = nil
         customSchedule = false
         recurring = true
+        metric = .steps
         fightTitle = ""
         visibilityJoinable = false
         inviteHandles = [draft.handle]
@@ -81,11 +86,26 @@ struct NewFightView: View {
         return nil
     }
 
+    private var stravaConnection: FitFightStravaConnection? { strava.connection(for: session) }
+
+    /// A Strava Fight needs Strava connected with activities, and only people in the Strava test.
+    /// Steps and Apple Health distance need Apple Health.
+    private var sourceReady: Bool {
+        if CompanionPreview.isEnabled { return true }
+        guard metric.isStrava else { return steps.hasAsked }
+        return stravaConnection?.connected == true && stravaConnection?.activitiesAllowed == true
+            && stravaConnection?.ownOnly == false && ineligibleHandles.isEmpty
+    }
+
+    private var ineligibleHandles: [String] {
+        metric.isStrava ? inviteHandles.filter { stravaEligibility[$0.lowercased()] == false } : []
+    }
+
     private var canStart: Bool {
         let title = fightTitle.trimmingCharacters(in: .whitespacesAndNewlines)
         let action = actionText.trimmingCharacters(in: .whitespacesAndNewlines)
         return session.isSignedIn
-            && (steps.hasAsked || CompanionPreview.isEnabled)
+            && sourceReady
             && !title.isEmpty
             && title.count <= 120
             && action.count <= 240
@@ -110,14 +130,40 @@ struct NewFightView: View {
         }
         .onChange(of: model.profileChallenge, initial: true) { _, _ in applyProfileChallenge() }
         .task(id: opening) {
-            guard opening != .create, !staticRender else { return }
+            guard !staticRender else { return }
+            guard opening != .create else {
+                // What counts? offers Strava only to people in the Strava test.
+                await strava.refresh(session: session)
+                return
+            }
             await model.loadFightDiscovery(session: session)
+        }
+        .onChange(of: metric) { previous, current in
+            // The title follows what counts until someone types their own.
+            let typed = fightTitle.trimmingCharacters(in: .whitespacesAndNewlines)
+            if typed.isEmpty || typed == previous.label, !current.isSteps {
+                fightTitle = current.label
+            } else if typed == previous.label {
+                fightTitle = ""
+            }
+            if current.isSteps != previous.isSteps {
+                recurring = current.isSteps
+            }
+            if current.isStrava {
+                visibilityJoinable = false
+            }
         }
         .sheet(isPresented: $composing) {
             FeedComposeSheet()
                 .fitFightTheme(theme)
                 .presentationBackground(theme.bg)
         }
+        .sheet(isPresented: $showingStrava) {
+            StravaSheet(privacy: YouView.sitePage("privacy"), terms: YouView.sitePage("terms"))
+                .fitFightTheme(theme)
+                .presentationBackground(theme.bg)
+        }
+        .pausesReplay(opening == .create && step == FightComposerStep.review.rawValue && metric.isStrava)
         .onChange(of: model.pendingJoinable?.id, initial: true) { _, id in
             if id != nil, opening != .create {
                 opening = .join
@@ -151,9 +197,17 @@ struct NewFightView: View {
                 FFNotice(text: error, tone: .ember, systemImage: "exclamationmark.triangle")
             }
         } else if step == 4 {
+            if metric.isStrava {
+                // The consent words sit right above the control that agrees to them.
+                Text(metric.consent)
+                    .ffType(.caption)
+                    .foregroundStyle(theme.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             FFSlideToConfirm(
                 title: model.isCreatingFight
                     ? String(appLocalized: "Starting…")
+                    : metric.isStrava ? String(appLocalized: "Share and start")
                     : customSchedule ? String(appLocalized: "Slide to schedule") : String(appLocalized: "Slide to start"),
                 enabled: canStart,
                 busy: model.isCreatingFight
@@ -166,7 +220,12 @@ struct NewFightView: View {
                     .ffType(.caption)
                     .foregroundStyle(theme.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
-            } else if !steps.hasAsked {
+            } else if metric.isStrava, stravaConnection?.connected != true || stravaConnection?.activitiesAllowed != true {
+                Text(String(appLocalized: "Connect Strava above to start this Fight."))
+                    .ffType(.caption)
+                    .foregroundStyle(theme.textSecondary)
+                    .frame(maxWidth: .infinity, alignment: .center)
+            } else if !metric.isStrava, !steps.hasAsked {
                 Text("Connect Apple Health above to start this fight.")
                     .ffType(.caption)
                     .foregroundStyle(theme.textSecondary)
@@ -419,7 +478,7 @@ struct NewFightView: View {
     private var currentStep: some View {
         switch FightComposerStep(rawValue: step) ?? .review {
         case .metric:
-            FightComposerMetricPage()
+            FightComposerMetricPage(choice: $metric, strava: stravaConnection) { showingStrava = true }
         case .duration:
             FightComposerDurationPage(
                 durationDays: $durationDays,
@@ -431,7 +490,8 @@ struct NewFightView: View {
                 canEditStart: true,
                 startsImmediately: true,
                 constrainEnd: false,
-                scheduleError: scheduleError
+                scheduleError: scheduleError,
+                metric: metric
             )
         case .people:
             FightComposerPeoplePage(
@@ -441,14 +501,17 @@ struct NewFightView: View {
                 people: peopleBinding,
                 usernameFocused: $usernameFocused,
                 createMode: true,
-                onAdd: addUsername
+                onAdd: addUsername,
+                strava: metric.isStrava,
+                stravaEligibility: $stravaEligibility
             )
         case .details:
             FightComposerDetailsPage(
                 fightTitle: $fightTitle,
                 actionText: $actionText,
                 titleFocused: $titleFocused,
-                actionFocused: $actionFocused
+                actionFocused: $actionFocused,
+                titlePlaceholder: metric.isSteps ? String(appLocalized: "Weekend walk-off") : metric.label
             )
         case .review:
             FightComposerReviewPage(
@@ -468,7 +531,11 @@ struct NewFightView: View {
                 healthConnected: steps.hasAsked,
                 healthBusy: model.isRefreshingFights,
                 onChange: { step = $0.rawValue },
-                onConnectHealth: connectAppleHealth
+                onConnectHealth: connectAppleHealth,
+                metric: metric,
+                strava: stravaConnection,
+                ineligibleHandles: ineligibleHandles,
+                onConnectStrava: { showingStrava = true }
             )
         }
     }
@@ -561,14 +628,17 @@ struct NewFightView: View {
                 timeZone: fightTimeZone,
                 actionText: action,
                 inviteHandles: inviteHandles,
-                visibility: visibilityJoinable ? "joinable" : "invite_only",
-                recurring: recurring,
-                scheduled: customSchedule
+                // Strava Fights are invite-only, and only Steps repeat; the server refuses a repeating Strava Fight.
+                visibility: visibilityJoinable && !metric.isStrava ? "joinable" : "invite_only",
+                recurring: recurring && metric.isSteps,
+                scheduled: customSchedule,
+                metric: metric
             )
             if (model.createError ?? "").isEmpty {
                 opening = .choose
                 step = 0
                 visibilityJoinable = false
+                metric = .steps
                 model.tab = .fights
             }
         }

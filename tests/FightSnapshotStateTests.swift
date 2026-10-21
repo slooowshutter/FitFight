@@ -8,7 +8,10 @@ struct TestAvatar { let url: URL }
 struct TestProfile { let userId: UUID; var avatar: TestAvatar? = nil }
 struct Person: Codable { var photoURL: URL? = nil }
 struct Standing: Codable { var person = Person() }
-struct Fight: Codable { let score: Int; var standings: [Standing] = []; var days: [Int] = []; var groupImageURL: URL? = nil }
+struct Fight: Codable {
+    let score: Int; var standings: [Standing] = []; var days: [Int] = []; var groupImageURL: URL? = nil
+    var metric: Int? = nil
+}
 struct FightRow { let id = UUID(); let score: Int; var seriesId: UUID? = nil; var groupImageUrl: String? = nil }
 struct MemberRow { let fightId: UUID; let userId: UUID }
 struct SeriesRow { let id: UUID }
@@ -80,7 +83,7 @@ enum Stage { case session }
                          series: SeriesRow?, userId: UUID, formatScore: (Double) -> String) -> Fight? {
         Fight(score: row.score)
     }
-    static func dayCards(from members: [MemberRow], standings: [Standing]) -> [Int] { [] }
+    static func dayCards(from members: [MemberRow], standings: [Standing], metric: Int?) -> [Int] { [] }
     func formatScore(_ value: Double) -> String { String(value) }
 
     // PRODUCTION_METHODS

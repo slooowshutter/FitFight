@@ -26,6 +26,7 @@ struct EditFightView: View {
     @State private var friendRoundLength: String
     @State private var username = ""
     @State private var usernameError: String?
+    @State private var stravaEligibility: [String: Bool] = [:]
     @State private var confirmDelete = false
     @FocusState private var usernameFocused: Bool
     @FocusState private var titleFocused: Bool
@@ -163,7 +164,7 @@ struct EditFightView: View {
     private var composerStep: some View {
         switch step {
         case .metric:
-            FightComposerMetricPage()
+            FightComposerMetricPage(choice: .constant(fight.metric.choice), locked: true)
         case .duration:
             FightComposerDurationPage(
                 durationDays: $durationDays,
@@ -175,7 +176,8 @@ struct EditFightView: View {
                 canEditStart: canEditStart,
                 startsImmediately: false,
                 constrainEnd: true,
-                scheduleError: scheduleError
+                scheduleError: scheduleError,
+                metric: fight.metric.choice
             )
         case .people:
             FightComposerPeoplePage(
@@ -185,7 +187,9 @@ struct EditFightView: View {
                 people: $people,
                 usernameFocused: $usernameFocused,
                 createMode: false,
-                onAdd: addUsername
+                onAdd: addUsername,
+                strava: fight.metric.isStrava,
+                stravaEligibility: $stravaEligibility
             )
         case .details:
             FightComposerDetailsPage(
@@ -212,12 +216,21 @@ struct EditFightView: View {
                 healthConnected: steps.hasAsked,
                 healthBusy: model.isRefreshingFights,
                 onChange: { step = $0 },
-                onConnectHealth: connectAppleHealth
+                onConnectHealth: connectAppleHealth,
+                metric: fight.metric.choice,
+                metricLocked: true,
+                strava: StravaConnectionStore.shared.connection(for: session),
+                ineligibleHandles: fight.metric.isStrava
+                    ? people.filter { $0.pendingAdd && stravaEligibility[$0.handle.lowercased()] == false }.map(\.handle)
+                    : []
             )
             if fight.joinCode != nil {
                 codeField
             }
-            deadlineRow
+            // Strava Fights always close 24 hours after the end: uploads can arrive late.
+            if !fight.metric.isStrava {
+                deadlineRow
+            }
         }
     }
 

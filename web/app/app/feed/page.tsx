@@ -97,7 +97,7 @@ import {
     reportFightPostCommentResponseSchema,
     reportFightPostResponseSchema,
 } from "@/lib/types/feed/fight-post";
-import { fightSnapshotSchema } from "@/lib/types/fights/fight-snapshot";
+import { webFightSnapshotSchema } from "@/lib/types/fights/web-fight";
 import { deletedResponseSchema } from "@/lib/types/http/deleted";
 
 const quickEmoji = ["🔥", "💪", "😂", "❤️", "👏", "😮"];
@@ -1003,7 +1003,7 @@ function ComposeDialog({
     const me = useMe();
     const snapshot = useFitFightApi(
         open ? "fights/snapshot" : null,
-        fightSnapshotSchema,
+        webFightSnapshotSchema,
         {
             time_zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
         },

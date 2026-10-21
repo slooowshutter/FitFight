@@ -4,7 +4,7 @@ import Link from "next/link";
 export const metadata: Metadata = {
     title: "Privacy Policy | FitFight",
     description:
-        "How FitFight collects, uses, shares, and deletes account, Fight, Apple Health, and WHOOP data.",
+        "How FitFight collects, uses, shares, and deletes account, Fight, Apple Health, WHOOP, and Strava data.",
     robots: { index: true, follow: true },
 };
 
@@ -20,6 +20,7 @@ export default function PrivacyPage() {
                     <Link href="/privacy" aria-current="page">
                         Privacy
                     </Link>
+                    <Link href="/terms">Terms</Link>
                     <Link href="/support">Support</Link>
                 </nav>
             </header>
@@ -27,12 +28,13 @@ export default function PrivacyPage() {
             <article className="legal-content">
                 <p className="eyebrow">YOUR DATA, IN PLAIN LANGUAGE</p>
                 <h1>Privacy Policy</h1>
-                <p className="legal-updated">Effective 18 October 2026</p>
+                <p className="legal-updated">Effective 21 October 2026</p>
                 <p className="legal-intro">
-                    FitFight lets named participants compete on who records the
-                    most Steps during a private Fight. This policy explains the
-                    data used by the FitFight iPhone app and its support
-                    website.
+                    FitFight lets named participants compete in private Fights
+                    on Steps, on distance from Apple Health, or, for a small
+                    test group, on activities from Strava. This policy explains
+                    the data used by the FitFight iPhone app, its web app, and
+                    its support website.
                 </p>
 
                 <section>
@@ -71,15 +73,22 @@ export default function PrivacyPage() {
                             across the history you allow FitFight to read,
                             exact Fight-window Steps totals and chart
                             checkpoints, workout summaries, and explicit
-                            workout deletion IDs. Only Steps score current
-                            Fights. Other activity stays private to your
-                            account.
+                            workout deletion IDs. Steps score Steps Fights, and
+                            daily walking and running, cycling, or swimming
+                            distance scores distance Fights. Other activity
+                            stays private to your account.
                         </li>
                         <li>
                             <strong>WHOOP:</strong> if you connect WHOOP, your
                             WHOOP user ID and the strain, recovery, sleep,
                             workout, heart rate, and body measurement data WHOOP
                             shares with FitFight. See WHOOP below.
+                        </li>
+                        <li>
+                            <strong>Strava:</strong> if you connect Strava, your
+                            Strava athlete ID and the profile, activity, and
+                            training data Strava shares with FitFight, never GPS
+                            maps or where you live. See Strava below.
                         </li>
                         <li>
                             <strong>Photos, videos, and posts:</strong> your
@@ -141,9 +150,10 @@ export default function PrivacyPage() {
                     </p>
                     <p>
                         Participants in the same private Fight can see each
-                        other&apos;s username, aggregate Steps total for the
-                        Fight, relevant daily Steps totals shown in the Fight
-                        chart, rank, Fight title, Fight action, and duration.
+                        other&apos;s username, aggregate Steps or distance
+                        total for the Fight, relevant daily totals shown in the
+                        Fight chart, rank, Fight title, Fight action, and
+                        duration.
                         They never receive another participant&apos;s raw Apple
                         Health samples. Daily Steps beyond the Fight are shared
                         only through the separate choices described below.
@@ -177,8 +187,8 @@ export default function PrivacyPage() {
                         Fight Steps still come only from Apple Health. We may
                         show your WHOOP stats to you and to the people you
                         fight. We do not sell WHOOP data, use it for
-                        advertising, or use it to train AI models. Your WHOOP
-                        login tokens are stored encrypted on our server.
+                        advertising, or use it to train automated models. Your
+                        WHOOP login tokens are stored encrypted on our server.
                     </p>
                     <p>
                         We keep WHOOP data, including past history, while your
@@ -186,6 +196,106 @@ export default function PrivacyPage() {
                         data at any time, and deleting your account deletes it.
                         If WHOOP ends FitFight&apos;s access to its API, we
                         delete WHOOP data as WHOOP&apos;s terms require.
+                    </p>
+                </section>
+
+                <section id="strava">
+                    <h2>Strava</h2>
+                    <p>
+                        Connecting Strava is optional, and for now only people
+                        in a small test group can connect. You start it under
+                        Profile → Settings → Connectors → Strava, sign in to
+                        Strava, and approve access. Before you connect, the app
+                        shows you these five points. By connecting, you agree to
+                        this Privacy Policy and to the{" "}
+                        <Link href="/terms">Terms of Use</Link>.
+                    </p>
+                    <ul>
+                        <li>
+                            <strong>What FitFight copies:</strong> your Strava
+                            athlete ID and profile, your totals and training
+                            zones, clubs, gear, your routes and starred segments,
+                            and every activity. That means a summary of every
+                            activity, plus full detail for recent ones and for
+                            those inside a Fight: laps, splits, best efforts,
+                            calories, and second-by-second heart rate, power,
+                            and cadence. FitFight never copies GPS maps, route
+                            lines or start points, where you live, or the names
+                            of other athletes in kudos and comments.
+                        </li>
+                        <li>
+                            <strong>How:</strong> through Strava&apos;s official
+                            API, when you connect, each time you save or change
+                            an activity on Strava, and by checking Strava once a
+                            day. Your Strava login tokens are stored encrypted
+                            on our server.
+                        </li>
+                        <li>
+                            <strong>Who sees it:</strong> only you, unless you
+                            share a Fight total, as described below.
+                        </li>
+                        <li>
+                            <strong>How to stop:</strong> tap Disconnect Strava
+                            under Profile → Settings → Connectors → Strava, or
+                            remove FitFight in Strava&apos;s settings. FitFight
+                            then stops reading Strava. When you disconnect in
+                            FitFight, it also asks Strava to end its access.
+                        </li>
+                        <li>
+                            <strong>Deleting:</strong> Disconnect stops FitFight
+                            from reading Strava. What FitFight already copied
+                            stays in your FitFight account until you delete your
+                            account. Deleting your account deletes that data,
+                            and the app confirms when your account is deleted.
+                        </li>
+                    </ul>
+                    <p>
+                        <strong>Sharing in a Fight.</strong> A Fight can count
+                        Strava activities, for example total ride distance for
+                        one week. Only people invited by username can join these
+                        Fights: there is no join code or link. Your Fight total,
+                        daily progress, and place are shown to that Fight&apos;s
+                        members, the people who joined it, and only after you
+                        tap Share and start or Share and join under a sentence
+                        that says so. People who are only invited, declined, or
+                        left see names only. Members never see your activities,
+                        their titles, routes, or maps. Only activities you share
+                        with Everyone or Followers on Strava count. Activities
+                        set to Only You never count and are never shown to
+                        anyone else.
+                    </p>
+                    <p>
+                        Tap Stop sharing in the Fight&apos;s details at any
+                        time. The other members then see &quot;Not
+                        sharing&quot;, and you can no longer win that Fight. If
+                        you disconnect Strava during a Fight, they see
+                        &quot;Disconnected&quot; instead. We record when you
+                        shared or stopped, and the words you saw. When a total
+                        includes data from a Garmin device, the Fight says so,
+                        as Garmin requires.
+                    </p>
+                    <p>
+                        <strong>How we use it.</strong> FitFight uses Strava
+                        data only to show you your own Strava activities and to
+                        score the Fights you share it in. It never appears on
+                        profiles, records, or rivalries, in the Feed, in
+                        notifications, or in daily-status messages. Session
+                        recordings pause on screens that show it, and analytics
+                        events never contain it. We never use Strava data to
+                        train or feed automated models, for analytics, for
+                        advertising, or to charge you, and we never sell it.
+                    </p>
+                    <p>
+                        <strong>How long we keep it.</strong> We keep Strava
+                        data while your FitFight account exists, including after
+                        you disconnect. An activity you set to Only You stops
+                        counting. When you delete an activity on Strava,
+                        FitFight stops counting it and keeps its copy, marked as
+                        removed. If that happens after a Fight is final, your
+                        number leaves that Fight and the places stay. If Strava
+                        ends FitFight&apos;s access to its API, FitFight stops
+                        reading Strava, and we handle the Strava data we hold as
+                        Strava&apos;s terms require.
                     </p>
                 </section>
 
@@ -325,8 +435,8 @@ export default function PrivacyPage() {
                     </ul>
                     <p>
                         FitFight does not sell personal data, show advertising,
-                        or use account, Health, or WHOOP data for advertising,
-                        cross-app tracking, or data brokerage.
+                        or use account, Health, WHOOP, or Strava data for
+                        advertising, cross-app tracking, or data brokerage.
                     </p>
                 </section>
 
@@ -372,6 +482,21 @@ export default function PrivacyPage() {
                         WHOOP keeps.
                     </p>
                     <p>
+                        When you connect Strava, Strava sends FitFight the data
+                        described above through its API. FitFight sends Strava
+                        only what it needs to sign you in, request that data,
+                        and end its access when you disconnect. FitFight keeps
+                        Strava data only in its Supabase database and processes
+                        it only on Vercel, which hosts FitFight&apos;s servers.
+                        No other company receives it from FitFight. Strava may collect and use data about how
+                        you use Strava through FitFight (&quot;Usage
+                        Data&quot;), as{" "}
+                        <a href="https://www.strava.com/legal/privacy">
+                            Strava&apos;s privacy policy
+                        </a>{" "}
+                        describes.
+                    </p>
+                    <p>
                         We may also disclose information when required by law,
                         to protect users or the service, or as part of a
                         business transfer subject to appropriate safeguards.
@@ -399,10 +524,17 @@ export default function PrivacyPage() {
                         data.
                     </p>
                     <p>
+                        Connecting Strava is your choice too. You can disconnect
+                        it in FitFight, or remove FitFight in Strava&apos;s
+                        settings, at any time. You can withdraw from sharing in
+                        a Fight with Stop sharing.
+                    </p>
+                    <p>
                         We keep account, Fight, posts, media, bugs and
-                        feature-request, uploaded Health data, and WHOOP data
-                        while your account exists. Support emails are kept only
-                        as long as needed to answer the request. Limited
+                        feature-request, uploaded Health data, WHOOP data, and
+                        Strava data while your account exists. Support emails
+                        are kept only as long as needed to answer the request.
+                        Limited
                         security and request logs follow Supabase&apos;s and
                         Vercel&apos;s configured retention periods. Deleted data
                         may remain temporarily in routine backups until those
@@ -423,7 +555,8 @@ export default function PrivacyPage() {
                         profile, username, uploaded photos, videos, files, Fight
                         posts and comments, uploaded Apple Health Fight and
                         daily totals, individual samples, workout summaries,
-                        WHOOP data, friendships, invitations, Fight memberships,
+                        WHOOP data, Strava data and FitFight&apos;s Strava
+                        login, friendships, invitations, Fight memberships,
                         scores, bugs and feature requests you posted, and every
                         Fight you created. It also removes your participation
                         from Fights created by someone else.
@@ -442,7 +575,11 @@ export default function PrivacyPage() {
                         If automatic revocation is unavailable, the app tells
                         you how to disconnect FitFight in Apple settings.
                         Deletion does not remove information stored in Apple
-                        Health or WHOOP, or delete your Apple ID or Google
+                        Health, WHOOP, or Strava, or delete your Apple ID or
+                        Google account. Without its Strava login, FitFight can
+                        no longer read Strava, but Strava may still list
+                        FitFight in its settings until you remove it there or
+                        disconnect Strava in FitFight before you delete your
                         account. For Google sign-in, the app also attempts to
                         revoke its locally saved Google authorization. You can
                         remove FitFight access in your Google Account&apos;s
@@ -454,10 +591,19 @@ export default function PrivacyPage() {
                     <h2>Your choices</h2>
                     <p>
                         You may ask to access, correct, or delete information
-                        associated with your account. Email{" "}
+                        associated with your account, ask for a copy of it, or
+                        object to or restrict how we use it. Email{" "}
                         <a href="mailto:marc@marclamy.com">marc@marclamy.com</a>{" "}
                         from the address connected to your account so we can
                         verify the request.
+                    </p>
+                    <p>
+                        We use Strava data, and share your Strava Fight totals,
+                        because you agreed to it. You can withdraw that agreement at any
+                        time with Disconnect or Stop sharing. Withdrawing does
+                        not affect what happened before. You can also complain
+                        to a data protection authority, such as the CNIL in
+                        France.
                     </p>
                 </section>
 
@@ -477,6 +623,7 @@ export default function PrivacyPage() {
 
             <footer className="legal-footer">
                 <span>© 2026 FitFight</span>
+                <Link href="/terms">Terms of Use</Link>
                 <Link href="/support">Support</Link>
                 <a href="/privacy?lang=fr" hrefLang="fr" lang="fr">
                     Français

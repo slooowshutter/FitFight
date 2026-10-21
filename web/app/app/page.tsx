@@ -29,18 +29,21 @@ import {
     FightTimeText,
 } from "@/components/web-app/fight-status";
 import { PersonAvatar } from "@/components/web-app/person-avatar";
+import { PoweredByStrava } from "@/components/web-app/powered-by-strava";
 import { useMe } from "@/components/web-app/web-app-shell";
 import { useFitFightApi } from "@/hooks/use-fitfight-api";
-import { webFights } from "@/lib/domain/fights/web-fight-view";
-import { fightSnapshotSchema } from "@/lib/types/fights/fight-snapshot";
-import type { WebFight } from "@/lib/types/fights/web-fight";
+import { standingText, webFights } from "@/lib/domain/fights/web-fight-view";
+import {
+    type WebFight,
+    webFightSnapshotSchema,
+} from "@/lib/types/fights/web-fight";
 
 export default function FightsPage() {
     const me = useMe();
     const [filter, setFilter] = useState<"current" | "invited" | "past">(
         "current",
     );
-    const snapshot = useFitFightApi("fights/snapshot", fightSnapshotSchema, {
+    const snapshot = useFitFightApi("fights/snapshot", webFightSnapshotSchema, {
         time_zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
     });
     const fights = snapshot.data ? webFights(snapshot.data, me.user_id) : [];
@@ -49,8 +52,13 @@ export default function FightsPage() {
     );
     const invited = fights.filter((fight) => fight.status === "invited");
     const past = fights.filter((fight) => fight.status === "finished");
-    const leading = current.filter(
-        (fight) => fight.standings[0]?.you && fight.standings[0].steps > 0,
+    const leading = current.filter((fight) =>
+        fight.standings.some(
+            (standing) =>
+                standing.you &&
+                standing.place === 1 &&
+                (standing.value ?? 0) > 0,
+        ),
     );
     const shown = (
         filter === "current" ? current : filter === "invited" ? invited : past
@@ -172,10 +180,13 @@ export default function FightsPage() {
 }
 
 function FightCard({ fight }: { fight: WebFight }) {
-    const best = Math.max(
-        1,
-        ...fight.standings.map((standing) => standing.steps),
+    const values = fight.standings.flatMap((standing) =>
+        standing.playing && standing.value !== null ? [standing.value] : [],
     );
+    // Bars fill toward the leader: the highest value, or the lowest time when lower wins.
+    const best = fight.metric.lower_wins
+        ? Math.min(...values)
+        : Math.max(1, ...values);
 
     return (
         <Link
@@ -187,21 +198,36 @@ function FightCard({ fight }: { fight: WebFight }) {
                     <CardTitle className="text-lg font-extrabold">
                         {fight.fight.name}
                     </CardTitle>
-                    <CardDescription>
-                        <FightTimeText fight={fight} />
+                    <CardDescription className="flex flex-col gap-0.5">
+                        {fight.metric.key === "steps" ? null : (
+                            <span className="font-bold">
+                                {fight.label} ·{" "}
+                                {fight.metric.source === "strava"
+                                    ? "Strava"
+                                    : "Apple Health"}
+                            </span>
+                        )}
+                        <span>
+                            <FightTimeText fight={fight} />
+                        </span>
                     </CardDescription>
                     <CardAction>
                         <FightResultBadge fight={fight} />
                     </CardAction>
                 </CardHeader>
                 <CardContent className="flex flex-col gap-3">
-                    {fight.standings.slice(0, 5).map((standing, index) => (
+                    {fight.metric.garmin_data ? (
+                        <p className="text-xs text-muted-foreground">
+                            Includes data from Garmin devices
+                        </p>
+                    ) : null}
+                    {fight.standings.slice(0, 5).map((standing) => (
                         <div
                             key={standing.profile.user_id}
                             className="flex items-center gap-3"
                         >
                             <span className="w-4 text-sm font-bold text-muted-foreground tabular-nums">
-                                {standing.playing ? index + 1 : ""}
+                                {standing.place ?? ""}
                             </span>
                             <PersonAvatar person={standing.profile} size="sm" />
                             <div className="flex min-w-0 flex-1 flex-col gap-1">
@@ -211,10 +237,15 @@ function FightCard({ fight }: { fight: WebFight }) {
                                             ? "You"
                                             : standing.profile.display_name}
                                     </span>
-                                    <span className="text-sm font-extrabold tabular-nums">
-                                        {standing.playing
-                                            ? standing.steps.toLocaleString()
-                                            : "Invited"}
+                                    <span
+                                        className={
+                                            standing.playing &&
+                                            standing.value !== null
+                                                ? "shrink-0 text-sm font-extrabold tabular-nums"
+                                                : "shrink-0 text-sm text-muted-foreground"
+                                        }
+                                    >
+                                        {standingText(fight, standing)}
                                     </span>
                                 </div>
                                 <div className="h-1.5 overflow-hidden rounded-full bg-track">
@@ -225,7 +256,19 @@ function FightCard({ fight }: { fight: WebFight }) {
                                                 : "h-full rounded-full bg-muted-foreground/50"
                                         }
                                         style={{
-                                            width: `${(standing.steps / best) * 100}%`,
+                                            width: `${
+                                                standing.value === null
+                                                    ? 0
+                                                    : fight.metric.lower_wins
+                                                      ? standing.value > 0
+                                                          ? (best /
+                                                                standing.value) *
+                                                            100
+                                                          : 0
+                                                      : (standing.value /
+                                                            best) *
+                                                        100
+                                            }%`,
                                         }}
                                     />
                                 </div>
@@ -238,9 +281,14 @@ function FightCard({ fight }: { fight: WebFight }) {
                         </span>
                     ) : null}
                 </CardContent>
-                {fight.fight.action_text ? (
-                    <CardFooter className="mt-auto text-sm text-muted-foreground">
-                        Loser: {fight.fight.action_text}
+                {fight.fight.action_text || fight.metric.source === "strava" ? (
+                    <CardFooter className="mt-auto flex-wrap justify-between gap-3 text-sm text-muted-foreground">
+                        {fight.fight.action_text ? (
+                            <span>Loser: {fight.fight.action_text}</span>
+                        ) : null}
+                        {fight.metric.source === "strava" ? (
+                            <PoweredByStrava className="ml-auto" />
+                        ) : null}
                     </CardFooter>
                 ) : null}
             </Card>

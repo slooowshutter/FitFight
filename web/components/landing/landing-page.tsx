@@ -490,6 +490,9 @@ export function LandingPage({
                         <Link href={copy.footer.privacy[1]}>
                             {copy.footer.privacy[0]}
                         </Link>
+                        <Link href={copy.footer.terms[1]}>
+                            {copy.footer.terms[0]}
+                        </Link>
                         <Link href={copy.footer.support[1]}>
                             {copy.footer.support[0]}
                         </Link>

@@ -4,7 +4,7 @@ import Link from "next/link";
 export const metadata: Metadata = {
     title: "Politique de confidentialité | FitFight",
     description:
-        "Comment FitFight collecte, utilise, partage et supprime les données de compte, de défis, de pas de Santé d’Apple et de WHOOP.",
+        "Comment FitFight collecte, utilise, partage et supprime les données de compte, de défis, de pas et de distance de Santé d’Apple, de WHOOP et de Strava.",
     robots: { index: true, follow: true },
 };
 
@@ -23,6 +23,7 @@ export default function PrivacyPage() {
                     <Link href="/fr/privacy" aria-current="page">
                         Confidentialité
                     </Link>
+                    <Link href="/fr/terms">Conditions</Link>
                     <Link href="/fr/support">Assistance</Link>
                 </nav>
             </header>
@@ -30,12 +31,14 @@ export default function PrivacyPage() {
             <article className="legal-content">
                 <p className="eyebrow">VOS DONNÉES, EN TOUTE CLARTÉ</p>
                 <h1>Politique de confidentialité</h1>
-                <p className="legal-updated">En vigueur le 18 octobre 2026</p>
+                <p className="legal-updated">En vigueur le 21 octobre 2026</p>
                 <p className="legal-intro">
-                    FitFight permet à des participants identifiés de comparer le
-                    nombre de pas enregistrés pendant un défi privé. Cette
-                    politique décrit les données utilisées par l’app FitFight
-                    pour iPhone et son site d’assistance.
+                    FitFight permet à des participants identifiés de
+                    s’affronter dans des défis privés, sur les pas, sur la
+                    distance de Santé d’Apple ou, pour un petit groupe de test,
+                    sur leurs activités Strava. Cette politique décrit les
+                    données utilisées par l’app FitFight pour iPhone, son app
+                    web et son site d’assistance.
                 </p>
 
                 <section>
@@ -75,9 +78,11 @@ export default function PrivacyPage() {
                             l’historique auquel vous lui donnez accès, les
                             totaux de pas et points du graphique des défis,
                             les résumés d’entraînement et les identifiants
-                            des entraînements supprimés. Seuls les pas
-                            comptent pour les défis actuels. Les autres
-                            activités restent privées sur votre compte.
+                            des entraînements supprimés. Les pas comptent pour
+                            les défis de pas, et la distance quotidienne de
+                            marche et course, de vélo ou de natation compte
+                            pour les défis de distance. Les autres activités
+                            restent privées sur votre compte.
                         </li>
                         <li>
                             <strong>WHOOP :</strong> si vous connectez WHOOP,
@@ -85,6 +90,13 @@ export default function PrivacyPage() {
                             récupération, de sommeil, d’entraînement, de
                             fréquence cardiaque et de mesures corporelles que
                             WHOOP partage avec FitFight. Voir WHOOP ci-dessous.
+                        </li>
+                        <li>
+                            <strong>Strava :</strong> si vous connectez Strava,
+                            votre identifiant d’athlète Strava et les données de
+                            profil, d’activité et d’entraînement que Strava
+                            partage avec FitFight, jamais les cartes GPS ni
+                            votre lieu de résidence. Voir Strava ci-dessous.
                         </li>
                         <li>
                             <strong>Photos, vidéos et publications :</strong>{" "}
@@ -152,8 +164,9 @@ export default function PrivacyPage() {
                     </p>
                     <p>
                         Les participants d’un même défi privé peuvent voir les
-                        noms d’utilisateur, le total agrégé de pas du défi, les
-                        totaux quotidiens affichés dans le graphique, le
+                        noms d’utilisateur, le total agrégé de pas ou de
+                        distance du défi, les totaux quotidiens affichés dans le
+                        graphique, le
                         classement, le gage et la durée. Ils ne reçoivent jamais
                         les échantillons Santé bruts. Les pas quotidiens hors du
                         Fight ne sont partagés qu’avec les réglages séparés
@@ -193,8 +206,9 @@ export default function PrivacyPage() {
                         d’Apple. Nous pouvons montrer vos statistiques WHOOP à
                         vous-même et aux personnes que vous affrontez. Nous ne
                         vendons pas les données WHOOP et ne les utilisons ni
-                        pour la publicité ni pour entraîner des modèles d’IA.
-                        Vos jetons de connexion WHOOP sont stockés chiffrés sur
+                        pour la publicité ni pour entraîner des modèles
+                        automatisés. Vos jetons de connexion WHOOP sont stockés
+                        chiffrés sur
                         notre serveur.
                     </p>
                     <p>
@@ -205,6 +219,124 @@ export default function PrivacyPage() {
                         met fin à l’accès de FitFight à son API, nous supprimons
                         les données WHOOP comme l’exigent les conditions de
                         WHOOP.
+                    </p>
+                </section>
+
+                <section id="strava">
+                    <h2>Strava</h2>
+                    <p>
+                        La connexion à Strava est facultative et, pour
+                        l’instant, réservée à un petit groupe de test. Vous la
+                        lancez sous Profil → Réglages → Connexions → Strava,
+                        puis vous vous connectez à Strava pour autoriser
+                        l’accès. Avant la connexion, l’app vous montre ces cinq
+                        points. En connectant Strava, vous acceptez cette
+                        politique de confidentialité et les{" "}
+                        <Link href="/fr/terms">conditions d’utilisation</Link>.
+                    </p>
+                    <ul>
+                        <li>
+                            <strong>Ce que FitFight copie :</strong> votre
+                            identifiant d’athlète et votre profil Strava, vos
+                            totaux et zones d’entraînement, vos clubs, votre
+                            matériel, vos itinéraires et segments favoris, et
+                            toutes vos activités. Cela comprend un résumé de
+                            chaque activité, et le détail complet des activités
+                            récentes et de celles comprises dans un défi :
+                            tours, intervalles, meilleurs efforts, calories, et
+                            fréquence cardiaque, puissance et cadence seconde
+                            par seconde. FitFight ne copie jamais les cartes
+                            GPS, les tracés ou points de départ, votre lieu de
+                            résidence, ni le nom des autres athlètes dans les
+                            kudos et commentaires.
+                        </li>
+                        <li>
+                            <strong>Comment :</strong> via l’API officielle de
+                            Strava, à la connexion, chaque fois que vous
+                            enregistrez ou modifiez une activité sur Strava, et
+                            par une vérification quotidienne. Vos jetons de
+                            connexion Strava sont stockés chiffrés sur notre
+                            serveur.
+                        </li>
+                        <li>
+                            <strong>Qui les voit :</strong> vous seul, sauf si
+                            vous partagez un total dans un défi, comme décrit
+                            ci-dessous.
+                        </li>
+                        <li>
+                            <strong>Comment arrêter :</strong> déconnectez
+                            Strava sous Profil → Réglages → Connexions → Strava,
+                            ou retirez FitFight dans les réglages de Strava.
+                            FitFight cesse alors de lire Strava. Si vous vous
+                            déconnectez dans FitFight, l’app demande aussi à
+                            Strava de mettre fin à son accès.
+                        </li>
+                        <li>
+                            <strong>Suppression :</strong> la déconnexion
+                            empêche FitFight de lire Strava. Ce que FitFight a
+                            déjà copié reste dans votre compte FitFight jusqu’à
+                            ce que vous supprimiez votre compte. La suppression
+                            du compte efface ces données, et l’app confirme
+                            lorsque votre compte est supprimé.
+                        </li>
+                    </ul>
+                    <p>
+                        <strong>Partage dans un défi.</strong> Un défi peut
+                        compter les activités Strava, par exemple la distance
+                        totale à vélo sur une semaine. Seules les personnes
+                        invitées par leur nom d’utilisateur peuvent rejoindre
+                        ces défis : il n’existe ni code ni lien. Votre total, votre
+                        progression quotidienne et votre classement sont
+                        visibles des membres du défi, c’est-à-dire des personnes
+                        qui l’ont rejoint, et seulement après que vous avez
+                        appuyé sur le bouton de partage, sous une phrase qui
+                        l’explique. Les personnes seulement invitées, qui ont
+                        refusé ou qui sont parties ne voient que les noms. Les
+                        membres ne voient jamais vos activités, leurs titres,
+                        vos itinéraires ni vos cartes. Seules les activités que
+                        vous partagez avec tout le monde ou avec vos abonnés sur
+                        Strava comptent. Les activités visibles par vous seul ne
+                        comptent jamais et ne sont jamais montrées à personne
+                        d’autre.
+                    </p>
+                    <p>
+                        Vous pouvez arrêter le partage à tout moment dans les
+                        détails du défi. Les autres membres voient alors que
+                        vous ne partagez plus, et vous ne pouvez plus gagner ce
+                        défi. Si vous déconnectez Strava pendant un défi, ils
+                        voient que vous êtes déconnecté. Nous enregistrons quand
+                        vous avez partagé ou arrêté, et le texte que vous avez
+                        vu. Lorsqu’un total comprend des données d’un appareil
+                        Garmin, le défi l’indique, comme Garmin l’exige.
+                    </p>
+                    <p>
+                        <strong>Utilisation.</strong> FitFight utilise les
+                        données Strava uniquement pour vous montrer vos propres
+                        activités Strava et pour comptabiliser les défis dans
+                        lesquels vous les partagez. Elles n’apparaissent jamais
+                        sur les profils, les palmarès ou les rivalités, dans le
+                        fil, dans les notifications ni dans les bilans
+                        quotidiens. Les enregistrements de session s’interrompent
+                        sur les écrans qui les affichent, et les événements de
+                        mesure d’audience ne les contiennent jamais. Nous
+                        n’utilisons jamais les données Strava pour entraîner ou
+                        alimenter des modèles automatisés, pour des analyses
+                        statistiques, pour la publicité ni pour vous faire
+                        payer, et nous ne les vendons jamais.
+                    </p>
+                    <p>
+                        <strong>Conservation.</strong> Nous conservons les
+                        données Strava tant que votre compte FitFight existe, y
+                        compris après la déconnexion. Une activité que vous
+                        rendez visible par vous seul cesse de compter. Lorsque
+                        vous supprimez une activité sur Strava, FitFight cesse
+                        de la compter et conserve sa copie, marquée comme
+                        supprimée. Si cela arrive après le résultat définitif
+                        d’un défi, votre total disparaît de ce défi et le
+                        classement reste inchangé. Si Strava met fin à l’accès
+                        de FitFight à son API, FitFight cesse de lire Strava, et
+                        nous traitons les données Strava conservées comme
+                        l’exigent les conditions de Strava.
                     </p>
                 </section>
 
@@ -358,8 +490,8 @@ export default function PrivacyPage() {
                     <p>
                         FitFight ne vend pas de données personnelles, n’affiche
                         pas de publicité et n’utilise pas les données du compte,
-                        de Santé ou de WHOOP pour la publicité, le suivi entre
-                        apps ou le courtage de données.
+                        de Santé, de WHOOP ou de Strava pour la publicité, le
+                        suivi entre apps ou le courtage de données.
                     </p>
                 </section>
 
@@ -413,6 +545,24 @@ export default function PrivacyPage() {
                         conserve.
                     </p>
                     <p>
+                        Lorsque vous connectez Strava, Strava transmet à
+                        FitFight les données décrites ci-dessus via son API.
+                        FitFight n’envoie à Strava que ce qui est nécessaire pour
+                        vous connecter, demander ces données et mettre fin à son
+                        accès lorsque vous vous déconnectez. FitFight conserve
+                        les données Strava uniquement dans sa base de données
+                        Supabase et les traite uniquement chez Vercel, qui
+                        héberge les serveurs de FitFight. Aucune autre
+                        entreprise ne les reçoit de FitFight. Strava peut
+                        collecter et utiliser des données sur votre utilisation
+                        de Strava via FitFight (« données d’utilisation »), comme
+                        le décrit la{" "}
+                        <a href="https://www.strava.com/legal/privacy">
+                            politique de confidentialité de Strava
+                        </a>
+                        .
+                    </p>
+                    <p>
                         Nous pouvons également communiquer des informations
                         lorsque la loi l’exige, pour protéger les utilisateurs
                         ou le service, ou dans le cadre d’un transfert
@@ -442,10 +592,16 @@ export default function PrivacyPage() {
                         de déconnecter WHOOP et de supprimer vos données WHOOP.
                     </p>
                     <p>
+                        La connexion à Strava est aussi votre choix. Vous pouvez
+                        déconnecter Strava dans FitFight, ou retirer FitFight
+                        dans les réglages de Strava, à tout moment. Vous pouvez
+                        arrêter le partage dans un défi depuis ses détails.
+                    </p>
+                    <p>
                         Nous conservons les données du compte, des défis, des
                         publications, des médias, des bugs et demandes, les
-                        données de Santé envoyées et les données WHOOP tant que
-                        votre compte existe.
+                        données de Santé envoyées, les données WHOOP et les
+                        données Strava tant que votre compte existe.
                         Les e-mails d’assistance sont conservés le temps
                         nécessaire au traitement de la demande. Les journaux
                         limités de sécurité et de requêtes suivent les durées de
@@ -471,7 +627,8 @@ export default function PrivacyPage() {
                         fichiers envoyés, les publications et commentaires, les
                         totaux de pas et d’activité, les échantillons
                         individuels et les résumés d’entraînement, les
-                        données WHOOP, les relations d’amitié, les
+                        données WHOOP, les données Strava et l’accès Strava de
+                        FitFight, les relations d’amitié, les
                         invitations, participations et scores, les bugs et
                         demandes que vous avez publiés, ainsi que tous les défis
                         que vous avez créés. Elle vous retire également des
@@ -492,8 +649,13 @@ export default function PrivacyPage() {
                         déconnecte. Si la révocation automatique est
                         indisponible, l’app explique comment déconnecter
                         FitFight dans les réglages Apple. La suppression
-                        n’efface aucune donnée stockée dans Santé d’Apple ou
-                        chez WHOOP et ne supprime pas votre identifiant Apple.
+                        n’efface aucune donnée stockée dans Santé d’Apple, chez
+                        WHOOP ou chez Strava et ne supprime pas votre
+                        identifiant Apple. Sans son accès Strava, FitFight ne
+                        peut plus lire Strava, mais Strava peut encore afficher
+                        FitFight dans ses réglages, jusqu’à ce que vous l’y
+                        retiriez ou que vous déconnectiez Strava dans FitFight
+                        avant de supprimer votre compte.
                     </p>
                 </section>
 
@@ -501,11 +663,23 @@ export default function PrivacyPage() {
                     <h2>Vos choix</h2>
                     <p>
                         Vous pouvez demander l’accès, la correction ou la
-                        suppression des informations associées à votre compte.
-                        Écrivez à{" "}
-                        <a href="mailto:marc@marclamy.com">marc@marclamy.com</a>
+                        suppression des informations associées à votre compte,
+                        en demander une copie, ou vous opposer à leur
+                        utilisation ou la faire limiter. Écrivez à{" "}
+                        <a href="mailto:marc@marclamy.com">marc@marclamy.com</a>{" "}
                         depuis l’adresse liée à votre compte afin que nous
                         puissions vérifier la demande.
+                    </p>
+                    <p>
+                        Nous utilisons les données Strava, et partageons vos
+                        totaux dans les défis Strava, parce que vous l’avez
+                        accepté.
+                        Vous pouvez retirer cet accord à tout moment en
+                        déconnectant Strava ou en arrêtant le partage. Ce
+                        retrait ne remet pas en cause ce qui a eu lieu avant.
+                        Vous pouvez aussi adresser une réclamation à une
+                        autorité de protection des données, comme la CNIL en
+                        France.
                     </p>
                 </section>
 
@@ -526,6 +700,7 @@ export default function PrivacyPage() {
 
             <footer className="legal-footer">
                 <span>© 2026 FitFight</span>
+                <Link href="/fr/terms">Conditions d’utilisation</Link>
                 <Link href="/fr/support">Assistance</Link>
                 <a href="/privacy?lang=en" hrefLang="en" lang="en">
                     English

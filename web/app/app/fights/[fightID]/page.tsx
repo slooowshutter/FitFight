@@ -1,10 +1,23 @@
 "use client";
 
-import { ChevronLeftIcon, MessageCircleIcon, SwordsIcon } from "lucide-react";
+import {
+    ChevronLeftIcon,
+    MessageCircleIcon,
+    SmartphoneIcon,
+    SwordsIcon,
+} from "lucide-react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useState } from "react";
-import { Bar, BarChart, CartesianGrid, XAxis } from "recharts";
+import {
+    Bar,
+    BarChart,
+    CartesianGrid,
+    Line,
+    LineChart,
+    XAxis,
+    YAxis,
+} from "recharts";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -12,6 +25,7 @@ import {
     Card,
     CardContent,
     CardDescription,
+    CardFooter,
     CardHeader,
     CardTitle,
 } from "@/components/ui/card";
@@ -53,13 +67,21 @@ import {
     FightTimeText,
 } from "@/components/web-app/fight-status";
 import { PersonAvatar } from "@/components/web-app/person-avatar";
+import { PoweredByStrava } from "@/components/web-app/powered-by-strava";
 import { useMe } from "@/components/web-app/web-app-shell";
 import { fitfightApi, useFitFightApi } from "@/hooks/use-fitfight-api";
-import { webFights } from "@/lib/domain/fights/web-fight-view";
+import { FIGHT_SPORT_GROUP_LABELS } from "@/lib/domain/fights/fight-metrics";
+import { formatFightValue } from "@/lib/domain/fights/fight-value-format";
+import {
+    gapText,
+    standingText,
+    webFights,
+} from "@/lib/domain/fights/web-fight-view";
 import { timeAgo } from "@/lib/format/time-ago";
+import { STRAVA_MIN_COUNTED_MOVING_SECONDS } from "@/lib/strava/strava-settings";
 import { fightPostListResponseSchema } from "@/lib/types/feed/fight-post";
-import { fightSnapshotSchema } from "@/lib/types/fights/fight-snapshot";
 import { fightSummaryResponseSchema } from "@/lib/types/fights/fight-summary";
+import { webFightSnapshotSchema } from "@/lib/types/fights/web-fight";
 
 export default function FightDetailPage() {
     const { fightID } = useParams<{ fightID: string }>();
@@ -68,7 +90,7 @@ export default function FightDetailPage() {
     const [confirmDelete, setConfirmDelete] = useState(false);
     const [busy, setBusy] = useState(false);
     const [actionError, setActionError] = useState<string | null>(null);
-    const snapshot = useFitFightApi("fights/snapshot", fightSnapshotSchema, {
+    const snapshot = useFitFightApi("fights/snapshot", webFightSnapshotSchema, {
         time_zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
     });
     const fight = snapshot.data
@@ -175,8 +197,13 @@ export default function FightDetailPage() {
         fight.fight.time_zone ??
         Intl.DateTimeFormat().resolvedOptions().timeZone;
     const you = fight.standings.find((standing) => standing.you);
-    const leader = fight.standings[0];
     const racers = fight.standings.filter((standing) => standing.playing);
+    // Only values the caller may see are charted: Steps from shared step days, other metrics from checkpoints.
+    const charted = racers.filter(
+        (standing) => standing.valueState === "shown",
+    );
+    const steps = fight.metric.key === "steps";
+    const strava = fight.metric.source === "strava";
     const stepDays = snapshot.data.step_days;
     const owner = snapshot.data.profiles.find(
         (profile) => profile.user_id === fight.fight.owner_id,
@@ -216,25 +243,67 @@ export default function FightDetailPage() {
                 timeZone: "UTC",
             }),
             ...Object.fromEntries(
-                racers.map((standing) => [
-                    standing.profile.user_id,
-                    stepDays.find(
-                        (row) =>
-                            row.user_id === standing.profile.user_id &&
-                            row.day === day,
-                    )?.steps ?? null,
-                ]),
+                charted.map((standing) => {
+                    if (steps) {
+                        return [
+                            standing.profile.user_id,
+                            stepDays.find(
+                                (row) =>
+                                    row.user_id === standing.profile.user_id &&
+                                    row.day === day,
+                            )?.steps ?? null,
+                        ];
+                    }
+                    const checkpoints =
+                        standing.member.metric_checkpoints ?? [];
+                    const index = checkpoints.findIndex(
+                        (checkpoint) => checkpoint.day === day,
+                    );
+                    // Checkpoints are running values: a total charts each day's gain, longest and fastest the best so far.
+                    return [
+                        standing.profile.user_id,
+                        index === -1
+                            ? null
+                            : fight.metric.aggregation === "total"
+                              ? checkpoints[index].value -
+                                (checkpoints[index - 1]?.value ?? 0)
+                              : checkpoints[index].value,
+                    ];
+                }),
             ),
         });
     }
     const chartConfig: ChartConfig = Object.fromEntries(
-        racers.map((standing) => [
+        charted.map((standing) => [
             standing.profile.user_id,
             {
                 label: standing.you ? "You" : standing.profile.display_name,
                 color: standing.you ? "var(--chart-1)" : "var(--chart-4)",
             },
         ]),
+    );
+    // Each tooltip value reads in the Fight's unit: "8,012 steps", "42.0 km", "1h 5m", "24:59".
+    const tooltipRow = (
+        value: unknown,
+        name: unknown,
+        item: { color?: string },
+    ) => (
+        <div className="flex w-full items-center gap-2">
+            <span
+                className="size-2.5 shrink-0 rounded-[2px]"
+                style={{ background: item.color }}
+            />
+            <span className="flex-1 text-muted-foreground">
+                {chartConfig[String(name)]?.label}
+            </span>
+            <span className="font-mono font-medium text-foreground tabular-nums">
+                {formatFightValue(
+                    Number(value),
+                    fight.metric,
+                    Intl.NumberFormat().resolvedOptions().locale,
+                )}
+            </span>
+        </div>
     );
 
     return (
@@ -267,54 +336,58 @@ export default function FightDetailPage() {
                         <FightTimeText fight={fight} />
                     </p>
                 </div>
-                <div className="flex flex-wrap gap-2">
-                    {fight.status === "invited" ? (
-                        <>
-                            <Button
-                                disabled={busy}
-                                onClick={() => run("accept")}
-                            >
-                                {busy ? (
-                                    <Spinner data-icon="inline-start" />
-                                ) : null}
-                                Accept challenge
-                            </Button>
+                {/* Strava Fights are read-only on the web until Strava approves: the iPhone app joins and changes them. */}
+                {strava ? null : (
+                    <div className="flex flex-wrap gap-2">
+                        {fight.status === "invited" ? (
+                            <>
+                                <Button
+                                    disabled={busy}
+                                    onClick={() => run("accept")}
+                                >
+                                    {busy ? (
+                                        <Spinner data-icon="inline-start" />
+                                    ) : null}
+                                    Accept challenge
+                                </Button>
+                                <Button
+                                    variant="outline"
+                                    disabled={busy}
+                                    onClick={() => run("decline")}
+                                >
+                                    Decline
+                                </Button>
+                            </>
+                        ) : null}
+                        {!isOwner &&
+                        (fight.status === "live" ||
+                            fight.status === "pending") &&
+                        (you?.member.state === "accepted" ||
+                            you?.member.state === "deferred") ? (
                             <Button
                                 variant="outline"
                                 disabled={busy}
-                                onClick={() => run("decline")}
+                                onClick={() => run("leave")}
                             >
-                                Decline
+                                Leave fight
                             </Button>
-                        </>
-                    ) : null}
-                    {!isOwner &&
-                    (fight.status === "live" || fight.status === "pending") &&
-                    (you?.member.state === "accepted" ||
-                        you?.member.state === "deferred") ? (
-                        <Button
-                            variant="outline"
-                            disabled={busy}
-                            onClick={() => run("leave")}
-                        >
-                            Leave fight
-                        </Button>
-                    ) : null}
-                    {isOwner &&
-                    fight.fight.state !== "final" &&
-                    fight.fight.state !== "cancelled" ? (
-                        <Button
-                            variant="destructive"
-                            disabled={busy}
-                            onClick={() => {
-                                setActionError(null);
-                                setConfirmDelete(true);
-                            }}
-                        >
-                            Delete fight
-                        </Button>
-                    ) : null}
-                </div>
+                        ) : null}
+                        {isOwner &&
+                        fight.fight.state !== "final" &&
+                        fight.fight.state !== "cancelled" ? (
+                            <Button
+                                variant="destructive"
+                                disabled={busy}
+                                onClick={() => {
+                                    setActionError(null);
+                                    setConfirmDelete(true);
+                                }}
+                            >
+                                Delete fight
+                            </Button>
+                        ) : null}
+                    </div>
+                )}
             </div>
 
             {actionError && !confirmDelete ? (
@@ -324,21 +397,59 @@ export default function FightDetailPage() {
                 </Alert>
             ) : null}
 
+            {fight.status === "invited" && strava ? (
+                <Alert>
+                    <SmartphoneIcon />
+                    <AlertTitle>Open the iPhone app to join</AlertTitle>
+                    <AlertDescription>
+                        This Fight counts Strava activities. Connect Strava and
+                        join it in the FitFight iPhone app.
+                    </AlertDescription>
+                </Alert>
+            ) : null}
+
             <Card>
                 <CardHeader>
                     <CardTitle className="text-lg font-extrabold">
                         Standings
                     </CardTitle>
-                    <CardDescription>Most steps wins.</CardDescription>
+                    <CardDescription>
+                        {steps
+                            ? "Most steps wins."
+                            : `${fight.label} · ${
+                                  fight.metric.lower_wins
+                                      ? "fastest time wins"
+                                      : fight.metric.aggregation === "longest"
+                                        ? "longest single activity wins"
+                                        : "highest total wins"
+                              } · from ${strava ? "Strava" : "Apple Health"}`}
+                    </CardDescription>
                 </CardHeader>
-                <CardContent>
+                <CardContent className="flex flex-col gap-3">
+                    {fight.metric.garmin_data ? (
+                        <p className="text-sm text-muted-foreground">
+                            Includes data from Garmin devices
+                        </p>
+                    ) : null}
+                    {fight.metric.sharing === "own_only" &&
+                    you?.playing &&
+                    you.value !== null ? (
+                        <p className="text-sm font-bold">
+                            Your Strava: {standingText(fight, you)}. Only you
+                            see this.
+                        </p>
+                    ) : null}
                     <Table>
                         <TableHeader>
                             <TableRow>
                                 <TableHead className="w-12">#</TableHead>
                                 <TableHead>Name</TableHead>
                                 <TableHead className="text-right">
-                                    Steps
+                                    {fight.metric.lower_wins
+                                        ? "Best time"
+                                        : fight.metric.aggregation === "longest"
+                                          ? "Longest"
+                                          : "Total"}
                                 </TableHead>
                                 <TableHead className="text-right">
                                     Gap
@@ -349,7 +460,7 @@ export default function FightDetailPage() {
                             </TableRow>
                         </TableHeader>
                         <TableBody>
-                            {fight.standings.map((standing, index) => (
+                            {fight.standings.map((standing) => (
                                 <TableRow
                                     key={standing.profile.user_id}
                                     className={
@@ -359,12 +470,7 @@ export default function FightDetailPage() {
                                     }
                                 >
                                     <TableCell className="font-bold text-muted-foreground tabular-nums">
-                                        {standing.playing
-                                            ? fight.status === "finished"
-                                                ? (standing.member.rank ??
-                                                  index + 1)
-                                                : index + 1
-                                            : "-"}
+                                        {standing.place ?? "-"}
                                     </TableCell>
                                     <TableCell>
                                         <Link
@@ -395,28 +501,24 @@ export default function FightDetailPage() {
                                         </Link>
                                     </TableCell>
                                     <TableCell className="text-right font-extrabold tabular-nums">
-                                        {standing.playing ? (
-                                            standing.steps.toLocaleString()
+                                        {standing.playing &&
+                                        standing.value !== null ? (
+                                            standingText(fight, standing)
                                         ) : (
                                             <Badge variant="secondary">
-                                                {standing.member.state ===
-                                                "deferred"
-                                                    ? "Next round"
-                                                    : "Invited"}
+                                                {standingText(fight, standing)}
                                             </Badge>
                                         )}
                                     </TableCell>
                                     <TableCell className="text-right text-muted-foreground tabular-nums">
-                                        {standing.playing &&
-                                        leader &&
-                                        leader.steps > standing.steps
-                                            ? `${(leader.steps - standing.steps).toLocaleString()} behind`
-                                            : "-"}
+                                        {gapText(fight, standing) ?? "-"}
                                     </TableCell>
                                     <TableCell className="text-right text-muted-foreground">
-                                        {!standing.playing
+                                        {!standing.playing ||
+                                        standing.valueState !== "shown"
                                             ? "-"
-                                            : fight.status !== "live" &&
+                                            : steps &&
+                                                fight.status !== "live" &&
                                                 standing.member
                                                     .final_steps_complete
                                               ? "Final steps synced"
@@ -432,53 +534,135 @@ export default function FightDetailPage() {
                         </TableBody>
                     </Table>
                 </CardContent>
+                {strava ? (
+                    <CardFooter className="flex-wrap justify-between gap-3 text-xs text-muted-foreground">
+                        <p className="max-w-xl">
+                            Activities that start during the Fight and that
+                            their owner shares with Everyone or Followers on
+                            Strava count. Activities typed in by hand
+                            don&apos;t.
+                            {fight.metric.key === "activity_count"
+                                ? ` Activities shorter than ${STRAVA_MIN_COUNTED_MOVING_SECONDS / 60} minutes don't count.`
+                                : null}{" "}
+                            The result is final 24 hours after the end, so late
+                            uploads count.
+                        </p>
+                        <PoweredByStrava />
+                    </CardFooter>
+                ) : null}
             </Card>
 
             <div className="grid gap-4 lg:grid-cols-2">
                 <Card>
                     <CardHeader>
                         <CardTitle className="text-lg font-extrabold">
-                            Every day so far
+                            {fight.metric.aggregation === "total"
+                                ? "Every day so far"
+                                : "Best so far"}
                         </CardTitle>
                         <CardDescription>
-                            Daily steps. Only synced steps are shown.
+                            {steps
+                                ? "Daily steps. Only synced steps are shown."
+                                : fight.metric.aggregation === "total"
+                                  ? `Daily ${fight.label.toLowerCase()}, from ${strava ? "Strava" : "Apple Health"}.`
+                                  : `Each day's ${fight.label.toLowerCase()} so far, from Strava.`}
+                            {fight.metric.garmin_data
+                                ? " Includes data from Garmin devices."
+                                : null}
                         </CardDescription>
                     </CardHeader>
                     <CardContent>
                         {fight.status === "invited" ||
                         chartRows.length === 0 ||
-                        racers.length === 0 ? (
+                        charted.length === 0 ? (
                             <p className="text-sm text-muted-foreground">
                                 {fight.status === "invited"
-                                    ? "Accept the challenge to see daily steps."
-                                    : "No steps yet."}
+                                    ? strava
+                                        ? "Join in the iPhone app to see daily progress."
+                                        : steps
+                                          ? "Accept the challenge to see daily steps."
+                                          : "Accept the challenge to see daily progress."
+                                    : steps
+                                      ? "No steps yet."
+                                      : "No activity yet."}
                             </p>
                         ) : (
                             <ChartContainer
                                 config={chartConfig}
                                 className="aspect-auto h-64 w-full"
                             >
-                                <BarChart data={chartRows} accessibilityLayer>
-                                    <CartesianGrid vertical={false} />
-                                    <XAxis
-                                        dataKey="label"
-                                        tickLine={false}
-                                        axisLine={false}
-                                        tickMargin={8}
-                                    />
-                                    <ChartTooltip
-                                        content={<ChartTooltipContent />}
-                                    />
-                                    {racers.map((standing) => (
-                                        <Bar
-                                            key={standing.profile.user_id}
-                                            dataKey={standing.profile.user_id}
-                                            fill={`var(--color-${standing.profile.user_id})`}
-                                            radius={4}
-                                            isAnimationActive={false}
+                                {fight.metric.aggregation === "total" ? (
+                                    <BarChart
+                                        data={chartRows}
+                                        accessibilityLayer
+                                    >
+                                        <CartesianGrid vertical={false} />
+                                        <XAxis
+                                            dataKey="label"
+                                            tickLine={false}
+                                            axisLine={false}
+                                            tickMargin={8}
                                         />
-                                    ))}
-                                </BarChart>
+                                        <ChartTooltip
+                                            content={
+                                                <ChartTooltipContent
+                                                    formatter={tooltipRow}
+                                                />
+                                            }
+                                        />
+                                        {charted.map((standing) => (
+                                            <Bar
+                                                key={standing.profile.user_id}
+                                                dataKey={
+                                                    standing.profile.user_id
+                                                }
+                                                fill={`var(--color-${standing.profile.user_id})`}
+                                                radius={4}
+                                                isAnimationActive={false}
+                                            />
+                                        ))}
+                                    </BarChart>
+                                ) : (
+                                    <LineChart
+                                        data={chartRows}
+                                        accessibilityLayer
+                                    >
+                                        <CartesianGrid vertical={false} />
+                                        <XAxis
+                                            dataKey="label"
+                                            tickLine={false}
+                                            axisLine={false}
+                                            tickMargin={8}
+                                        />
+                                        {/* The fastest time sits on top, so up is always better. */}
+                                        <YAxis
+                                            hide
+                                            reversed={fight.metric.lower_wins}
+                                            domain={["auto", "auto"]}
+                                        />
+                                        <ChartTooltip
+                                            content={
+                                                <ChartTooltipContent
+                                                    formatter={tooltipRow}
+                                                />
+                                            }
+                                        />
+                                        {charted.map((standing) => (
+                                            <Line
+                                                key={standing.profile.user_id}
+                                                dataKey={
+                                                    standing.profile.user_id
+                                                }
+                                                type="stepAfter"
+                                                stroke={`var(--color-${standing.profile.user_id})`}
+                                                strokeWidth={2}
+                                                dot={false}
+                                                connectNulls
+                                                isAnimationActive={false}
+                                            />
+                                        ))}
+                                    </LineChart>
+                                )}
                             </ChartContainer>
                         )}
                     </CardContent>
@@ -507,6 +691,18 @@ export default function FightDetailPage() {
                                     value: isOwner
                                         ? "You"
                                         : owner?.display_name,
+                                },
+                                {
+                                    label: "Counts",
+                                    value: `${fight.label}, from ${strava ? "Strava" : "Apple Health"}`,
+                                },
+                                {
+                                    label: "Sports",
+                                    value: fight.metric.sport_group
+                                        ? FIGHT_SPORT_GROUP_LABELS[
+                                              fight.metric.sport_group
+                                          ]
+                                        : null,
                                 },
                                 {
                                     label: "Participants",

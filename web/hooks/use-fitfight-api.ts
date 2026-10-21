@@ -3,9 +3,13 @@
 import { useEffect, useState } from "react";
 import { z } from "zod";
 import { apiBase, browserSupabase } from "@/lib/supabase/browser-client";
+import { CLIENT_FEATURES_HEADER } from "@/lib/types/fights/fight-metric";
 import { apiErrorResponseSchema, type ErrorCode } from "@/lib/types/http/error";
 
-/** Calls the same `/api/v1` the iPhone app uses, as the signed-in person, and parses the answer with its schema. */
+/**
+ * Calls the same `/api/v1` the iPhone app uses, as the signed-in person, and parses the answer with its schema. Every
+ * call is same-origin and says the web app renders every Fight metric, so Strava and distance Fights come back too.
+ */
 export async function fitfightApi<Schema extends z.ZodTypeAny>(
     path: string,
     schema: Schema,
@@ -18,6 +22,7 @@ export async function fitfightApi<Schema extends z.ZodTypeAny>(
     const { data } = await browserSupabase.auth.getSession();
     const headers = new Headers({
         authorization: `Bearer ${data.session?.access_token ?? ""}`,
+        [CLIENT_FEATURES_HEADER]: "fight-metrics",
     });
     if (options.body !== undefined)
         headers.set("content-type", "application/json");

@@ -5,7 +5,7 @@ import { appDownload } from "@/lib/releases/app-download";
 export const metadata: Metadata = {
     title: "Assistance | FitFight",
     description:
-        "Obtenez de l’aide pour votre compte FitFight, les pas de Santé d’Apple, les invitations, la synchronisation et la suppression.",
+        "Obtenez de l’aide pour votre compte FitFight, les pas de Santé d’Apple, Strava, les invitations, la synchronisation et la suppression.",
     robots: { index: true, follow: true },
 };
 
@@ -24,6 +24,7 @@ export default function SupportPage() {
                     aria-label="Confidentialité et assistance"
                 >
                     <Link href="/fr/privacy">Confidentialité</Link>
+                    <Link href="/fr/terms">Conditions</Link>
                     <Link href="/fr/support" aria-current="page">
                         Assistance
                     </Link>
@@ -113,6 +114,30 @@ export default function SupportPage() {
                 </section>
 
                 <section>
+                    <h2>Strava</h2>
+                    <p>
+                        Strava est en test restreint pour l’instant : seuls les
+                        testeurs invités peuvent le connecter. Ouvrez{" "}
+                        <strong>Profil → Réglages → Connexions → Strava</strong>{" "}
+                        et touchez le bouton de connexion Strava. Les défis qui
+                        comptent Strava se créent et se rejoignent dans l’app
+                        iPhone, uniquement sur invitation par nom
+                        d’utilisateur. L’app web sur fitfight.app/app les
+                        affiche sans permettre de les modifier.
+                    </p>
+                    <p>
+                        Pour arrêter, déconnectez Strava sur le même écran, ou
+                        retirez FitFight dans les réglages de Strava. Ce que
+                        FitFight a déjà copié reste dans votre compte jusqu’à ce
+                        que vous supprimiez votre compte. Consultez la{" "}
+                        <Link href="/fr/privacy#strava">
+                            section Strava de la politique de confidentialité
+                        </Link>{" "}
+                        pour savoir ce que FitFight copie et qui le voit.
+                    </p>
+                </section>
+
+                <section>
                     <h2>Bugs et demandes</h2>
                     <p>
                         Ouvrez{" "}
@@ -144,6 +169,14 @@ export default function SupportPage() {
                         pas effectués après l’heure de fin ne comptent pas dans
                         le résultat.
                     </p>
+                    <p>
+                        Les défis de distance comparent de la même façon la
+                        distance quotidienne de Santé d’Apple pour le sport
+                        choisi. Les défis Strava comptent les activités qui
+                        commencent pendant le défi, et leur résultat devient
+                        définitif 24 heures après la fin, pour que les envois
+                        tardifs comptent encore.
+                    </p>
                 </section>
 
                 <section>
@@ -152,7 +185,8 @@ export default function SupportPage() {
                         Ouvrez{" "}
                         <strong>Profil → Réglages → Supprimer le compte</strong>{" "}
                         et confirmez. Cette action supprime définitivement votre
-                        profil, les pas envoyés, les invitations et
+                        profil, les pas envoyés, les données Strava, les
+                        invitations et
                         participations, les bugs et demandes que vous avez
                         publiés, vous retire des défis créés par d’autres
                         personnes et supprime pour tous les participants les
@@ -168,6 +202,11 @@ export default function SupportPage() {
                         suppression échoue, réessayez puis écrivez à
                         l’assistance depuis l’adresse liée à votre compte.
                     </p>
+                    <p>
+                        Si vous avez connecté Strava, déconnectez-le dans
+                        FitFight avant de supprimer votre compte, ou retirez
+                        FitFight dans les réglages de Strava ensuite.
+                    </p>
                 </section>
 
                 <section>
@@ -178,8 +217,10 @@ export default function SupportPage() {
                             politique de confidentialité FitFight
                         </Link>
                         pour en savoir plus sur les données du compte, les défis
-                        privés, les pas de Santé d’Apple, les prestataires et la
-                        suppression.
+                        privés, les pas de Santé d’Apple, Strava, les
+                        prestataires et la suppression. Les{" "}
+                        <Link href="/fr/terms">conditions d’utilisation</Link>{" "}
+                        fixent les règles d’utilisation de FitFight.
                     </p>
                 </section>
             </article>
@@ -187,6 +228,7 @@ export default function SupportPage() {
             <footer className="legal-footer">
                 <span>© 2026 FitFight</span>
                 <Link href="/fr/privacy">Politique de confidentialité</Link>
+                <Link href="/fr/terms">Conditions d’utilisation</Link>
                 <a href="/support?lang=en" hrefLang="en" lang="en">
                     English
                 </a>

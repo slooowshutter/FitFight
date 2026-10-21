@@ -487,6 +487,7 @@ const en = {
     footer: {
         tagline: "Challenge friends. Move to win.",
         privacy: ["Privacy", "/privacy"],
+        terms: ["Terms", "/terms"],
         support: ["Support", "/support"],
         otherLanguage: ["Français", "/?lang=fr", "fr"],
     },
@@ -1061,6 +1062,7 @@ const fr: typeof en = {
     footer: {
         tagline: "Défiez vos amis. Bougez pour gagner.",
         privacy: ["Confidentialité", "/fr/privacy"],
+        terms: ["Conditions", "/fr/terms"],
         support: ["Assistance", "/fr/support"],
         otherLanguage: ["English", "/?lang=en", "en"],
     },

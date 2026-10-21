@@ -1,146 +1,35 @@
 import { createHash } from "node:crypto";
 import type { Sql } from "postgres";
-import { z } from "zod";
 import type { sealAes256Gcm } from "@/lib/crypto/aes-256-gcm";
 import { STRAVA_CONNECT_CONSENT_VERSION } from "@/lib/strava/strava-settings";
 import { createDatabaseClient } from "@/lib/supabase/postgres";
 import {
-    fightEffortDistanceSchema,
-    fightManualActivitiesSchema,
-    fightMetricAggregationSchema,
-    fightMetricKeySchema,
-} from "@/lib/types/fights/fight-metric";
+    stravaScoreFightRowSchema,
+    type StravaScoreFightRow,
+} from "@/lib/types/fights/strava-score";
 import {
+    stravaActivityReadRowSchema,
+    stravaAppStateSchema,
+    stravaConnectionRowSchema,
     stravaConnectionStateSchema,
-    stravaDisconnectReasonSchema,
-    stravaVisibilitySchema,
+    stravaFightWindowRowSchema,
+    stravaWebhookEventRowSchema,
+    type StravaActivityReadRow,
     type StravaActivityRemovedReason,
+    type StravaActivityWrite,
+    type StravaAppState,
+    type StravaConnectionRow,
     type StravaConnectionState,
     type StravaDisconnectReason,
+    type StravaFightWindowRow,
     type StravaRateLimit,
     type StravaRecordPayload,
     type StravaRecordType,
-    type StravaVisibility,
     type StravaWebhookEvent,
+    type StravaWebhookEventRow,
 } from "@/lib/types/strava/strava";
 
 type SealedTokens = ReturnType<typeof sealAes256Gcm>;
-
-// TODO: move these row schemas, their types and StravaActivityWrite to web/lib/types/strava/strava.ts,
-// which another worker owned during the parallel Strava build.
-const stravaConnectionRowSchema = z.object({
-    user_id: z.string().uuid(),
-    source_id: z.string().uuid().nullable(),
-    strava_athlete_id: z.coerce.number().int().positive().nullable(),
-    tokens_ciphertext: z.string().nullable(),
-    tokens_iv: z.string().nullable(),
-    tokens_tag: z.string().nullable(),
-    access_token_expires_at: z.date().nullable(),
-    granted_scopes: z.array(z.string()),
-    connected_at: z.date().nullable(),
-    history_page: z.number().int().positive().nullable(),
-    history_listed_at: z.date().nullable(),
-    profile_refreshed_at: z.date().nullable(),
-    last_synced_at: z.date().nullable(),
-    disconnected_at: z.date().nullable(),
-    disconnect_reason: stravaDisconnectReasonSchema.nullable(),
-    revoke_pending: z.boolean(),
-    athlete_firstname: z.string().nullable(),
-    athlete_lastname: z.string().nullable(),
-});
-
-const stravaAppStateSchema = z.object({
-    webhook_subscription_id: z.coerce.number().int().positive().nullable(),
-    webhook_callback_host: z.string().nullable(),
-    read_limit_15m: z.number().int().nullable(),
-    read_limit_day: z.number().int().nullable(),
-    read_usage_15m: z.number().int().nullable(),
-    read_usage_day: z.number().int().nullable(),
-    observed_at: z.date().nullable(),
-    blocked_until: z.date().nullable(),
-});
-
-const stravaWebhookEventRowSchema = z.object({
-    id: z.string().uuid(),
-    user_id: z.string().uuid(),
-    object_id: z.coerce.number().int().positive(),
-    object_type: z.enum(["activity", "athlete"]),
-    aspect_type: z.enum(["create", "update", "delete"]),
-    updates: z.record(z.unknown()),
-    processed_at: z.date().nullable(),
-});
-
-const stravaFightWindowRowSchema = z.object({
-    fight_id: z.string().uuid(),
-    user_id: z.string().uuid(),
-    starts_at: z.date(),
-    ends_at: z.date(),
-});
-
-const stravaActivityReadRowSchema = z.object({
-    strava_activity_id: z.coerce.number().int().positive(),
-    name: z.string().nullable(),
-    sport_type: z.string(),
-    start_date: z.date(),
-    start_date_local: z.string(),
-    distance_m: z.coerce.number(),
-    moving_time_s: z.number().int(),
-    elapsed_time_s: z.number().int(),
-    elevation_gain_m: z.coerce.number(),
-    calories: z.coerce.number().nullable(),
-    hidden_stats: z.array(z.string()),
-    best_efforts: z.record(z.number()),
-    manual: z.boolean(),
-    flagged: z.boolean(),
-    visibility: stravaVisibilitySchema,
-    device_name: z.string().nullable(),
-    garmin: z.boolean(),
-});
-
-const stravaActivityFightRowSchema = z.object({
-    metric: fightMetricKeySchema,
-    metric_aggregation: fightMetricAggregationSchema,
-    sport_types: z.array(z.string()).nullable(),
-    effort_distance: fightEffortDistanceSchema.nullable(),
-    manual_activities: fightManualActivitiesSchema,
-    starts_at: z.date(),
-    ends_at: z.date(),
-});
-
-export type StravaConnectionRow = z.infer<typeof stravaConnectionRowSchema>;
-export type StravaAppState = z.infer<typeof stravaAppStateSchema>;
-export type StravaWebhookEventRow = z.infer<typeof stravaWebhookEventRowSchema>;
-export type StravaActivityReadRow = z.infer<typeof stravaActivityReadRowSchema>;
-export type StravaActivityFightRow = z.infer<
-    typeof stravaActivityFightRowSchema
->;
-
-/** One normalized activity, as private.strava_activities stores it. `detail` is null for a list summary. */
-export type StravaActivityWrite = {
-    strava_activity_id: number;
-    name: string | null;
-    sport_type: string;
-    start_date: string;
-    start_date_local: string;
-    time_zone: string | null;
-    distance_m: number;
-    moving_time_s: number;
-    elapsed_time_s: number;
-    elevation_gain_m: number;
-    kilojoules: number | null;
-    manual: boolean;
-    flagged: boolean;
-    trainer: boolean | null;
-    commute: boolean | null;
-    visibility: StravaVisibility;
-    detail: {
-        calories: number | null;
-        hidden_stats: string[];
-        best_efforts: Record<string, number>;
-        device_name: string | null;
-        garmin: boolean;
-    } | null;
-};
 
 /**
  * What the Strava Fight guards need about one person: their username for the tester check, whether
@@ -167,8 +56,8 @@ export async function readStravaConnectionState(
 }
 
 /**
- * Connections holding tokens, which is what Strava's athlete capacity counts. This is the admin card's
- * "Strava connections N of 10". It reads only access_token_expires_at, the one column besides the
+ * Connections holding tokens, which is what Strava's athlete capacity counts, as the admin card
+ * "Strava spots used, of 10" does. It reads only access_token_expires_at, the one column besides the
  * timestamps that the production analytics user may select.
  */
 export async function countStravaConnections(
@@ -874,7 +763,7 @@ export async function listPendingStravaWebhookEvents(
 export async function listStravaFightRelists(
     includeLive: boolean,
     database: Sql = createDatabaseClient(),
-): Promise<z.infer<typeof stravaFightWindowRowSchema>[]> {
+): Promise<StravaFightWindowRow[]> {
     const rows = await database`
         select fight.id as fight_id, member.user_id, fight.starts_at, fight.ends_at
         from public.fights as fight
@@ -888,20 +777,20 @@ export async function listStravaFightRelists(
     return stravaFightWindowRowSchema.array().parse(rows);
 }
 
-/** A Strava Fight's metric and window, when the caller is one of its members (any state). */
+/** A Strava Fight's rules and window, as the scorer reads them, when the caller is one of its members (any state). */
 export async function readStravaActivitiesFight(
     fightId: string,
     userId: string,
     database: Sql = createDatabaseClient(),
-): Promise<StravaActivityFightRow | null> {
+): Promise<StravaScoreFightRow | null> {
     const [row] = await database`
-        select fight.metric, fight.metric_aggregation, fight.sport_types, fight.effort_distance,
-            fight.manual_activities, fight.starts_at, fight.ends_at
+        select fight.id, fight.state::text, fight.starts_at, fight.ends_at, fight.time_zone, fight.metric,
+            fight.metric_aggregation, fight.sport_types, fight.effort_distance, fight.manual_activities
         from public.fights as fight
         join public.fight_members as member on member.fight_id = fight.id and member.user_id = ${userId}
         where fight.id = ${fightId} and fight.metric_source = 'strava'
     `;
-    return row ? stravaActivityFightRowSchema.parse(row) : null;
+    return row ? stravaScoreFightRowSchema.parse(row) : null;
 }
 
 /** The owner's own stored activities that start in [from, to), newest first. Removed ones are left out. */

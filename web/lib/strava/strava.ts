@@ -28,8 +28,6 @@ import {
     saveStravaState,
     saveStravaSyncOutcome,
     withLockedStravaConnection,
-    type StravaActivityWrite,
-    type StravaAppState,
 } from "@/lib/supabase/queries/strava-supabase-query";
 import type { JsonValue } from "@/lib/types/activity/activity-pipeline";
 import { fightEffortDistanceValues } from "@/lib/types/fights/fight-metric";
@@ -42,6 +40,8 @@ import {
     stravaTokenRefreshResponseSchema,
     stravaTokensSchema,
     type StravaActivity,
+    type StravaActivityWrite,
+    type StravaAppState,
     type StravaConnection,
     type StravaDisconnectReason,
     type StravaEnvironment,

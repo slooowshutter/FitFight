@@ -2,7 +2,7 @@
 
 Read this before building. Last updated **21 Oct 2026**. Production release: **1.2.1 (234)** (live release endpoint, 21 Oct).
 
-Do **not** restore removed surfaces. Do **not** build Apple Health Active Minutes or Workout Count, payments beyond the approved Specials and custom-character purchases, or a broader marketing site unless the [Notion Product Backlog](https://app.notion.com/p/3d38907c7ecf816facdff36cb59f463e) says so. The WHOOP connection (raw data pull) was approved on 18 Oct 2026; WHOOP-based Fights and other WHOOP UI still wait for the backlog. The direct Strava connection, Strava Fights for up to 10 testers and Apple Health distance Fights for everyone were approved on 20 Oct 2026 and built on 21 Oct 2026, code only: see [Strava connection](#strava-connection-prepared-21-oct-2026). Agents never read Strava data (`AGENTS.md`). Fight posts, the Feedback tab, challenge-reminder pushes, and feed social notifications are in this build. On the web, the home page, the privacy and support pages, the invite and referral pages, and the signed-in web app at `/app` exist.
+Do **not** restore removed surfaces. Do **not** build Apple Health Active Minutes or Workout Count, payments beyond the approved Specials and custom-character purchases, or a broader marketing site unless the [Notion Product Backlog](https://app.notion.com/p/3d38907c7ecf816facdff36cb59f463e) says so. The WHOOP connection (raw data pull) was approved on 18 Oct 2026; WHOOP-based Fights and other WHOOP UI still wait for the backlog. The direct Strava connection, Strava Fights for up to 10 testers and Apple Health distance Fights for everyone were approved on 20 Oct 2026 and built on 21 Oct 2026, code only: see [Strava connection](#strava-connection-prepared-21-oct-2026). Agents never read Strava data (`AGENTS.md`). Fight posts, the Feedback tab, challenge-reminder pushes, and feed social notifications are in this build. On the web, the home page, the privacy, terms and support pages, the invite and referral pages, and the signed-in web app at `/app` exist. The terms page is new on the Strava branch and waits for Marc's approval.
 
 ---
 
@@ -42,7 +42,7 @@ a PR, so there is none.
   FitFight to join".
 - **Web /app** shows Strava Fights read-only. Connecting, creating and joining stay on the
   iPhone until Strava approves.
-- **Admin:** one card, "Strava connections N of 10", on the iPhone and the web.
+- **Admin:** one card in Metrics, "Strava spots used, of 10", on the iPhone and the web.
 - **Privacy:** a Strava section on the English and French Privacy Policy.
 - **Settings in code:** staging `connect: "testers"`, `friendDisplay: true`,
   `webhook: true`; production all off. `STRAVA_CLIENT_ID` is `0`, so nobody can connect
@@ -50,8 +50,24 @@ a PR, so there is none.
 
 **Evidence, kept separate.**
 
-- **Code:** local checks only, on the local Supabase stack. The integrator records the
-  final test results here.
+- **Code (21 Oct 2026, integrated branch, local only):** every check below passed on a
+  local Supabase stack and this Mac.
+  - `web`: `npx next typegen`, `npm run typecheck`, `npm test` (603 tests), and
+    `npm run build` with the staging Supabase URL.
+  - Database, in CI order: `supabase db reset`, `supabase db lint` (no errors),
+    `npm run test:legacy-113` before the staging cutoff, then the cutoff and pgTAP
+    (22 files, 351 tests), `npm run test:database` (165 tests), the deferred client
+    cutoff with its pgTAP (18 tests) and `test:database` (161 passed, 4 skipped as
+    before), the Strava metric migration replayed after the staging cutoff (351
+    tests), and the legacy deletion boundary (45 tests, compatibility test passed).
+  - iOS: the Simulator build, `check_localizations.py`, the Swift contract tests
+    against `contracts/fixtures`, and the other native checks in `ios-build.yml`.
+    `AppUpdateCheckerTests` and `test_ai_companion_state.py` refuse to run off
+    GitHub-hosted macOS, so CI must confirm them.
+  - `scripts/app-mirror-check.sh`: the app and the mirror show the same Fights list,
+    October Ride, Moving time and Fastest 5k. The 10K streak flame next to Fights
+    shows only in the mirror, as it did before this branch.
+  - No cloud database, deploy or Strava call was used.
 - **Cloud checks:** none yet. Before any deploy, run on the disposable cloud database:
   the two migrations; a byte-for-byte diff of every header-less response (snapshot,
   refresh, joinable, suggested, code lookup, `/provider-uploads/context`) before and
@@ -78,8 +94,11 @@ a PR, so there is none.
    Sensitive.
 5. Send the Client ID in chat. It is a public number and goes in code.
 6. Name the testers by FitFight username: up to 9 friends who use Strava, plus 2 backups.
-7. Approve the Terms page wording before any tester connects. Strava's agreement asks for
-   terms that disclaim warranties on its behalf, and fitfight.app has no terms page today.
+7. Approve the Terms page wording (`fitfight.app/terms`, English and French) before any
+   tester connects. Strava's agreement asks for terms that disclaim warranties on its
+   behalf. The page is a draft, not legal advice, and names no governing law or operator.
+   Also confirm 2 Privacy sentences: what happens if Strava ends FitFight's access (it
+   implies deletion), and the consent and data-rights paragraph that names the CNIL.
 8. Say yes to a PR and to the merges when you want testers to start.
 9. After the staging deploy, connect your own Strava first. If Strava rejects the staging
    address, change the callback domain to `staging.fitfight.app` for the test.
@@ -137,12 +156,13 @@ codes or key names. Marc does anything on strava.com. Record each result here.
 
 1. Does callback domain `fitfight.app` accept `https://staging.fitfight.app/api/strava/callback`? (agent: redirect status)
 2. Do webhook requests carry a signature header? (agent: header names)
-3. What do a refused refresh and a 429 return? (agent: status and key names)
+3. What do a refused refresh and a 429 return? The code expects a 400 or 401 whose `errors` name `field: refresh_token` or `resource: RefreshToken` (`code` or `AuthorizationCode` for a code exchange), and finds a full app by the words "limit of connected athletes". (agent: status and key names)
 4. Does the token scope reflect boxes Marc unticks on Strava's sign-in page? (Marc unticks one; the script prints whether the scopes match)
-5. **Gate:** Marc hides calories and pace on one test activity in Strava. The script prints which keys are present for that activity id. If no key or flag marks them hidden, `STRAVA_HIDDEN_STAT_METRICS_ENABLED` stays false.
+5. **Gate:** Marc hides calories and pace on one test activity in Strava. The script prints which keys are present for that activity id. The code reads Strava's undocumented `stats_visibility` entries with visibility `only_me`, and stores them as `calories` and `pace`. If no key or flag marks them hidden, `STRAVA_HIDDEN_STAT_METRICS_ENABLED` stays false.
 6. How fast does the 10-athlete counter drop after a revoke? (Marc reads strava.com/settings/api)
 7. Does `/athlete/activities` with `after` return ascending ids? (script: boolean)
 8. Which `api-v3` host spelling is right before Jan 2027? (Strava docs only; recheck in Dec 2026)
+9. On the first in-app disconnect, does `POST https://www.strava.com/oauth/deauthorize` answer 200, and 401 once FitFight is already removed? The code treats 401 as already revoked. (agent: status codes)
 
 **The Strava review submission.**
 
@@ -174,7 +194,7 @@ codes or key names. Marc does anything on strava.com. Record each result here.
   18. Notifications with no numbers
   19. Sharing off: own-only view, Hidden rows, No winner, Restart on Apple Health
   20. Web list and Fight page
-  21. Admin "Strava connections" card
+  21. Admin "Strava spots used, of 10" card
   22. Privacy and Terms sections
 - **Description:**
 

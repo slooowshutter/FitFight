@@ -238,7 +238,7 @@ export const stravaConnectionSchema = z.object({
     available: z.boolean(),
     /** The caller may start a connection now. False while STRAVA_CLIENT_ID is 0: the closed-test state. */
     tester: z.boolean(),
-    /** The caller's tokens are stored. */
+    /** The caller's tokens are stored and they did not disconnect. */
     connected: z.boolean(),
     athlete: z
         .object({
@@ -321,13 +321,114 @@ export const stravaConnectionStateSchema = z.object({
     user_id: z.string().uuid(),
     /** The caller's FitFight username, for the STRAVA_TESTER_HANDLES check. */
     handle: z.string(),
-    /** Sealed tokens are stored. */
+    /** Sealed tokens are stored and the person is not disconnected. */
     connected: z.boolean(),
     /** activity:read or activity:read_all is among the granted scopes. */
     activity_scope: z.boolean(),
     /** The person's Strava public.data_sources row: fight_members.selected_source_id in a Strava Fight. */
     source_id: z.string().uuid().nullable(),
 });
+
+/** One private.strava_connections row, with the athlete's name from the current athlete record. */
+export const stravaConnectionRowSchema = z.object({
+    user_id: z.string().uuid(),
+    source_id: z.string().uuid().nullable(),
+    strava_athlete_id: z.coerce.number().int().positive().nullable(),
+    tokens_ciphertext: z.string().nullable(),
+    tokens_iv: z.string().nullable(),
+    tokens_tag: z.string().nullable(),
+    access_token_expires_at: z.date().nullable(),
+    granted_scopes: z.array(z.string()),
+    connected_at: z.date().nullable(),
+    history_page: z.number().int().positive().nullable(),
+    history_listed_at: z.date().nullable(),
+    profile_refreshed_at: z.date().nullable(),
+    last_synced_at: z.date().nullable(),
+    disconnected_at: z.date().nullable(),
+    disconnect_reason: stravaDisconnectReasonSchema.nullable(),
+    revoke_pending: z.boolean(),
+    athlete_firstname: z.string().nullable(),
+    athlete_lastname: z.string().nullable(),
+});
+
+/** The single private.strava_app_state row. */
+export const stravaAppStateSchema = z.object({
+    webhook_subscription_id: z.coerce.number().int().positive().nullable(),
+    webhook_callback_host: z.string().nullable(),
+    read_limit_15m: z.number().int().nullable(),
+    read_limit_day: z.number().int().nullable(),
+    read_usage_15m: z.number().int().nullable(),
+    read_usage_day: z.number().int().nullable(),
+    observed_at: z.date().nullable(),
+    blocked_until: z.date().nullable(),
+});
+
+/** One stored private.strava_webhook_events row. */
+export const stravaWebhookEventRowSchema = z.object({
+    id: z.string().uuid(),
+    user_id: z.string().uuid(),
+    object_id: z.coerce.number().int().positive(),
+    object_type: z.enum(["activity", "athlete"]),
+    aspect_type: z.enum(["create", "update", "delete"]),
+    updates: z.record(z.unknown()),
+    processed_at: z.date().nullable(),
+});
+
+/** One accepted connected member of a Strava Fight the tick relists. */
+export const stravaFightWindowRowSchema = z.object({
+    fight_id: z.string().uuid(),
+    user_id: z.string().uuid(),
+    starts_at: z.date(),
+    ends_at: z.date(),
+});
+
+/** One private.strava_activities row as GET /api/v1/strava/activities reads it. */
+export const stravaActivityReadRowSchema = z.object({
+    strava_activity_id: z.coerce.number().int().positive(),
+    name: z.string().nullable(),
+    sport_type: z.string(),
+    start_date: z.date(),
+    start_date_local: z.string(),
+    distance_m: z.coerce.number(),
+    moving_time_s: z.number().int(),
+    elapsed_time_s: z.number().int(),
+    elevation_gain_m: z.coerce.number(),
+    calories: z.coerce.number().nullable(),
+    hidden_stats: z.array(z.string()),
+    best_efforts: z.record(z.number()),
+    manual: z.boolean(),
+    flagged: z.boolean(),
+    visibility: stravaVisibilitySchema,
+    device_name: z.string().nullable(),
+    garmin: z.boolean(),
+});
+
+/** One normalized activity, as private.strava_activities stores it. `detail` is null for a list summary. */
+export type StravaActivityWrite = {
+    strava_activity_id: number;
+    name: string | null;
+    sport_type: string;
+    start_date: string;
+    start_date_local: string;
+    time_zone: string | null;
+    distance_m: number;
+    moving_time_s: number;
+    elapsed_time_s: number;
+    elevation_gain_m: number;
+    kilojoules: number | null;
+    manual: boolean;
+    flagged: boolean;
+    trainer: boolean | null;
+    commute: boolean | null;
+    visibility: StravaVisibility;
+    detail: {
+        calories: number | null;
+        hidden_stats: string[];
+        best_efforts: Record<string, number>;
+        device_name: string | null;
+        garmin: boolean;
+    } | null;
+};
 
 /**
  * Which Strava Fights scoreStravaFights rescores: one Fight, or each live and awaiting Strava Fight of a
@@ -365,3 +466,8 @@ export type StravaActivityReason = z.infer<typeof stravaActivityReasonSchema>;
 export type StravaActivitiesResponse = z.infer<typeof stravaActivitiesResponseSchema>;
 export type StravaSharingResponse = z.infer<typeof stravaSharingResponseSchema>;
 export type StravaConnectionState = z.infer<typeof stravaConnectionStateSchema>;
+export type StravaConnectionRow = z.infer<typeof stravaConnectionRowSchema>;
+export type StravaAppState = z.infer<typeof stravaAppStateSchema>;
+export type StravaWebhookEventRow = z.infer<typeof stravaWebhookEventRowSchema>;
+export type StravaActivityReadRow = z.infer<typeof stravaActivityReadRowSchema>;
+export type StravaFightWindowRow = z.infer<typeof stravaFightWindowRowSchema>;

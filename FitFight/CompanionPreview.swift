@@ -45,15 +45,15 @@ extension CompanionPreview {
         "ride": "F0000000-0000-4000-8000-0000000000A1",
         "fast5k": "F0000000-0000-4000-8000-0000000000A2",
         "minutes": "F0000000-0000-4000-8000-0000000000A3",
+        "rideInvite": "F0000000-0000-4000-8000-0000000000A4",
     ]
 
     enum DisplayState: String, CaseIterable, Identifiable {
-        case populated, tied, solo, deferred, pending, finished, strava, empty, loading, offline
+        case populated, tied, solo, deferred, pending, finished, empty, loading, offline
         var id: String { rawValue }
         var title: String {
             switch self {
             case .populated: String(appLocalized: "Populated")
-            case .strava: "Strava"
             case .tied: String(appLocalized: "Tied")
             case .solo: String(appLocalized: "Solo")
             case .deferred: String(appLocalized: "Next round")
@@ -159,7 +159,8 @@ extension CompanionPreview {
 
         switch state {
         case .populated, .offline:
-            model.fights = [group, duel, weekend, showdown, invite, finished] + history
+            // Like the app mirror, only the full sample has the Strava Fights.
+            model.fights = [group, duel, weekend, showdown, invite, finished] + history + stravaFights(now: now)
         case .empty, .loading:
             model.fights = []
         case .tied:
@@ -187,121 +188,153 @@ extension CompanionPreview {
             model.fights = [duel]
         case .finished:
             model.fights = [finished]
-        case .strava:
-            model.fights = stravaFights() + [group]
         }
         return model
     }
 
-    /// October Ride, October Minutes and Fastest 5k for the same sample people, as the app mirror
-    /// shows them: Leo rides with a Garmin, Sam stopped sharing, and Theo is not in the Strava test.
+    /// The app mirror's Strava Fights for the same sample people, with the same numbers (75-strava.js in
+    /// docs/design/source/kit/app.html): October Ride, Moving time, Fastest 5k and Leo's Gravel weekend
+    /// invite. Leo rides with a Garmin. Alex, Leo, Nina and Sam are in the Strava test; Theo is not.
     @MainActor
     static func stravaFights(now: Date = Date()) -> [Fight] {
         let french = Bundle.main.preferredLocalizations.first?.hasPrefix("fr") == true
         let (alex, leo, nina, sam) = (people[0], people[1], people[2], people[3])
+        let calendar = Calendar.current
         let dayKey = DateFormatter()
         dayKey.dateFormat = "yyyy-MM-dd"
+        func midnight(_ daysAgo: Int) -> Date {
+            calendar.date(byAdding: .day, value: -daysAgo, to: calendar.startOfDay(for: now)) ?? now
+        }
+        let rides = FightMetricChoice(source: "strava", key: .distance, aggregation: "total", sportGroup: "rides")
 
-        /// `values` are each person's checkpoints, cumulative or best so far; nil means no value.
-        func strava(_ shot: String, name: String, metric choice: FightMetricChoice, length: Int, hoursLeft: Int,
-                    rows: [(person: Person, values: [Double]?, state: String)], garmin: Bool) -> Fight {
+        /// `daily` is each person's value on each day so far; nil is a day without one.
+        func strava(_ shot: String, name: String, owner: Person, action: String, metric choice: FightMetricChoice,
+                    start: Date, end: Date, rows: [(person: Person, daily: [Double?], garmin: Bool, invited: Bool)]) -> Fight {
             var metric = choice.metric
-            metric.sportTypes = choice.sportGroup == "rides"
-                ? ["Ride", "GravelRide", "MountainBikeRide", "VirtualRide", "Velomobile", "Handcycle"] : nil
-            metric.garminData = garmin
-            let end = now.addingTimeInterval(Double(hoursLeft) * 3_600)
-            let start = end.addingTimeInterval(-Double(length) * 86_400)
-            let shown = rows.filter { $0.state == "shown" && $0.values?.last != nil }
-            let final = hoursLeft < 0
-            let standings = rows.map { row -> Standing in
-                let value = row.values?.last
-                let better = shown.filter { other in
-                    guard let theirs = other.values?.last, let value else { return false }
+            metric.sportTypes = switch choice.sportGroup {
+            case "rides": ["Ride", "GravelRide", "MountainBikeRide", "VirtualRide", "Velomobile", "Handcycle"]
+            case "runs": ["Run", "TrailRun", "VirtualRun"]
+            default: nil
+            }
+            let combine: (Double, Double) -> Double = switch choice.aggregation {
+            case "longest": { max($0, $1) }
+            case "fastest": { min($0, $1) }
+            default: { $0 + $1 }
+            }
+            // Invited people have no number; a longest or fastest Fight has none before a qualifying activity.
+            let totals = rows.map { row -> Double? in
+                let seen = row.daily.compactMap { $0 }
+                if row.invited { return 0 }
+                guard let first = seen.first else { return choice.aggregation == "total" ? 0 : nil }
+                return seen.dropFirst().reduce(first, combine)
+            }
+            let counted = rows.indices.filter { !rows[$0].invited && totals[$0] != nil }
+            metric.garminData = counted.contains { rows[$0].garmin }
+            let final = end.addingTimeInterval(86_400) <= now
+            let ended = end <= now
+            let minutesAgo: [Double] = [4, 1, 26, 140]
+            let standings = rows.indices.map { index -> Standing in
+                let value = totals[index]
+                let better = counted.filter { other in
+                    guard let theirs = totals[other], let value else { return false }
                     return metric.lowerWins ? theirs < value : theirs > value
                 }
                 return Standing(
-                    person: row.person, score: value ?? 0,
-                    lastSyncedAt: row.state == "shown" ? now.addingTimeInterval(-600) : nil,
-                    rank: row.state == "shown" && value != nil ? better.count + 1 : nil,
-                    valueState: row.state, noValue: value == nil ? true : nil
+                    person: rows[index].person, score: value ?? 0, invited: rows[index].invited,
+                    lastSyncedAt: rows[index].invited ? nil : now.addingTimeInterval(-minutesAgo[index % 4] * 60),
+                    finalStepsComplete: final ? true : nil,
+                    rank: counted.contains(index) ? better.count + 1 : nil,
+                    valueState: "shown", noValue: value == nil ? true : nil
                 )
             }.sorted { lhs, rhs in
                 if lhs.showsValue != rhs.showsValue { return lhs.showsValue }
                 return metric.lowerWins ? lhs.score < rhs.score : lhs.score > rhs.score
             }
-            let dayCount = shown.map { $0.values?.count ?? 0 }.max() ?? 0
             var fight = Fight(
-                id: stravaIDs[shot] ?? shot, name: name, metric: metric, lengthDays: length,
-                daysLeft: final ? nil : max(1, hoursLeft / 24),
-                actionText: french ? "Acheter les croissants" : "Buy the croissants",
-                status: final ? .finished : .live,
-                rank: standings.first { $0.person.isYou }?.rank ?? 0, of: rows.count,
-                kickerEmphasis: "", listSubtitle: "", inviter: alex, standings: standings,
+                id: stravaIDs[shot] ?? shot, name: name, metric: metric,
+                lengthDays: Int((end.timeIntervalSince(start) / 86_400).rounded()),
+                actionText: action,
+                status: final ? .finished : ended ? .pending : .live,
+                rank: standings.first { $0.person.isYou }?.rank ?? 0, of: rows.filter { !$0.invited }.count,
+                kickerEmphasis: "", listSubtitle: "", inviter: owner, standings: standings,
                 windowStart: start, windowEnd: end, graceEndsAt: end.addingTimeInterval(86_400),
-                serverState: final ? "final" : "live", seriesId: nil, recurring: false, visibility: "invite_only",
-                timeZone: "Europe/Paris"
+                serverState: final ? "final" : ended ? "awaiting_final_sync" : "live",
+                seriesId: nil, recurring: false, visibility: "invite_only", timeZone: "Europe/Paris"
             )
-            fight.days = (0..<dayCount).map { day in
+            // As AppModel reads metric checkpoints: members whose number shows, with what each day added to a
+            // total, or the best so far in a longest or fastest Fight.
+            fight.days = (0..<(rows.first?.daily.count ?? 0)).map { day in
                 FightDay(
                     label: String(appLocalized: "companion.day", defaultValue: "Day \(day + 1)"),
-                    scores: shown.map { row in
-                        let values = row.values ?? []
-                        let value = values[min(day, values.count - 1)]
-                        let previous = day > 0 ? values[min(day - 1, values.count - 1)] : 0
-                        return DayScore(person: row.person, value: metric.isBestSoFar ? value : value - previous)
+                    scores: counted.map { index in
+                        let row = rows[index]
+                        guard metric.isBestSoFar else { return DayScore(person: row.person, value: row.daily[day] ?? 0) }
+                        let seen = row.daily.prefix(day + 1).compactMap { $0 }
+                        guard let first = seen.first else { return DayScore(person: row.person, value: 0, hasData: false) }
+                        return DayScore(person: row.person, value: seen.dropFirst().reduce(first, combine))
                     },
                     day: dayKey.string(from: start.addingTimeInterval(Double(day) * 86_400))
                 )
             }
-            let you = standings.first { $0.person.isYou }
-            let rival = standings.first { !$0.person.isYou && $0.showsValue }
             if final {
                 fight.endedLabel = String(appLocalized: "fight.ended-on", defaultValue: "Ended \(Fight.deadlineStamp(end))")
                 fight.kickerEmphasis = AppModel.ordinal(fight.rank)
                 fight.listSubtitle = fight.endedLabel ?? ""
-            } else if let you, let rival {
-                fight.kickerEmphasis = metric.format(abs(you.score - rival.score))
+            } else {
+                fight.daysLeft = max(1, Int(end.timeIntervalSince(now) / 86_400))
                 fight.listSubtitle = fight.timeLeftLabel
             }
             return fight
         }
 
+        // October Ride started at midnight 3 days ago: today is its day 4 of 7.
+        let rideStart = midnight(3)
         let ride = strava(
-            "ride", name: french ? "Sortie d’octobre" : "October Ride",
-            metric: FightMetricChoice(source: "strava", key: .distance, aggregation: "total", sportGroup: "rides"),
-            length: 7, hoursLeft: 82,
+            "ride", name: french ? "Sortie d’octobre" : "October Ride", owner: alex,
+            action: french ? "Paie les croissants" : "Buys the croissants", metric: rides,
+            start: rideStart, end: rideStart.addingTimeInterval(7 * 86_400),
             rows: [
-                (alex, [42_000, 98_500, 140_200, 180_100], "shown"),
-                (leo, [61_000, 61_000, 122_400, 212_400], "shown"),
-                (nina, [0, 35_100, 35_100, 96_300], "shown"),
-                (sam, nil, "not_sharing"),
-            ],
-            garmin: true
+                (alex, [42_000, 56_500, 41_700, 39_900], false, false),
+                (leo, [61_000, 0, 61_400, 90_000], true, false),
+                (nina, [0, 35_100, 0, 61_200], false, false),
+                (sam, [0, 0, 0, 0], false, false),
+            ]
         )
         let minutes = strava(
-            "minutes", name: french ? "Minutes d’octobre" : "October Minutes",
+            "minutes", name: french ? "Temps en mouvement" : "Moving time", owner: nina,
+            action: french ? "Porte le pique-nique" : "Carries the picnic",
             metric: FightMetricChoice(source: "strava", key: .movingTime, aggregation: "total", sportGroup: "all"),
-            length: 14, hoursLeft: 200,
+            start: midnight(8), end: midnight(8).addingTimeInterval(14 * 86_400),
             rows: [
-                (alex, [3_600, 9_000, 15_300, 24_000], "shown"),
-                (leo, [5_400, 12_600, 19_800, 28_500], "shown"),
-                (nina, [2_700, 6_300, 11_700, 18_600], "shown"),
-                (sam, [1_800, 5_400, 9_000, 12_000], "shown"),
-            ],
-            garmin: true
+                (nina, [4_200, 3_900, 0, 9_000, 4_800, 3_600, 7_200, 6_600, 5_700], false, false),
+                (alex, [0, 2_700, 0, 13_200, 2_460, 5_400, 5_520, 6_300, 5_100], false, false),
+            ]
         )
         let fast5k = strava(
-            "fast5k", name: french ? "5 km le plus rapide" : "Fastest 5k",
+            "fast5k", name: french ? "5 km le plus rapide" : "Fastest 5k", owner: leo, action: "",
             metric: FightMetricChoice(source: "strava", key: .bestEffort, aggregation: "fastest", sportGroup: "runs", effortDistance: "5k"),
-            length: 7, hoursLeft: -48,
+            start: midnight(10), end: midnight(3),
             rows: [
-                (alex, [1_560, 1_560, 1_499], "shown"),
-                (leo, [1_388, 1_388, 1_388], "shown"),
-                (nina, nil, "shown"),
-            ],
-            garmin: false
+                (leo, [1_388, nil, nil, 1_402, nil, nil, nil], false, false),
+                (alex, [1_560, 1_499, nil, nil, nil, nil, 1_521], false, false),
+                (nina, [nil, nil, nil, nil, nil, nil, nil], false, false),
+            ]
         )
-        return [ride, minutes, fast5k]
+        var rideInvite = strava(
+            "rideInvite", name: french ? "Week-end gravel" : "Gravel weekend", owner: leo,
+            action: french ? "Choisit l’arrêt café" : "Picks the coffee stop", metric: rides,
+            start: midnight(0), end: midnight(0).addingTimeInterval(3 * 86_400),
+            rows: [
+                (leo, [28_400], true, false),
+                (nina, [31_200], false, false),
+                (alex, [0], false, true),
+            ]
+        )
+        rideInvite.status = .invited
+        rideInvite.invitePitch = String(appLocalized: "fight.challenged-you", defaultValue: "\(leo.name) challenged you")
+        rideInvite.kickerEmphasis = rideInvite.invitePitch ?? ""
+        rideInvite.listSubtitle = "\(leo.name) · \(rideInvite.durationLabel)"
+        return [ride, minutes, fast5k, rideInvite]
     }
 
     @MainActor

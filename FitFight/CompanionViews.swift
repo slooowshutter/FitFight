@@ -1089,6 +1089,10 @@ struct CompanionFightSummary: View {
                 }
             }
             .padding(.bottom, 8)
+            // Garmin asks for its line near the top wherever a total includes Garmin data.
+            if fight.metric.garminData {
+                GarminAttributionLine()
+            }
             FFDivider(inset: 0)
         }
     }

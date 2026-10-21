@@ -223,7 +223,7 @@ enum ScreenshotExport {
                 }
             }
             // Every Strava screen, on the same sample people: what Strava's review asks to see.
-            model.fights = CompanionPreview.stravaFights() + model.fights
+            model.fights += CompanionPreview.stravaFights().filter { fight in !model.fights.contains { $0.id == fight.id } }
             let ride = model.fight(id: CompanionPreview.stravaIDs["ride"]!)!
             let stravaShots: [(String, AnyView, FFTab)] = [
                 ("strava-fights", AnyView(FightsListView()), .fights),

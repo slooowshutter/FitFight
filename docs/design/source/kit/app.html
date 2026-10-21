@@ -328,7 +328,7 @@
         <script>
             "use strict";
             // Which app this page matches. Update both lines whenever a Swift change is mirrored here.
-            const MIRROR = { matches: "develop 1.3.0 + Strava connection and Strava Fights", updated: "21 Oct 2026" };
+            const MIRROR = { matches: "develop 1.3.0 + the integrated Strava build", updated: "21 Oct 2026" };
             const STORE_KEY = "fitfight-app-mirror";
             // Bump when the fake data shape changes, so saved data from an older page is replaced.
             const DATA_VERSION = 4;
@@ -643,6 +643,14 @@
                 skating: ["Skating", "Skating", "activities"], gym_other: ["Gym and other", "Gym", "activities"],
                 all: ["All sports", null, "activities"], runs_walks: ["Runs and walks", "Run and walk", "runs and walks"],
             };
+            // FightSport.detail: the line under a sport.
+            const SPORT_DETAILS = {
+                rides: "Road, mountain, gravel and indoor. E-bikes are their own sport.", ebike_rides: "E-bike and e-mountain bike rides.",
+                runs: "Road, trail and treadmill runs.", walks_hikes: "Walks and hikes.", swims: "Pool and open water.",
+                water: "Rowing, kayak, canoe, paddleboard, surf, kitesurf, windsurf and sailing.", winter: "Ski, snowboard and snowshoe.",
+                skating: "Ice skating, inline, skateboard and roller ski.", gym_other: "Workouts, weights, yoga, climbing, racket sports and everything else.",
+                all: "Every activity except e-bike rides.", runs_walks: "Walking and running distance.",
+            };
             // Effort distance: [picker label, words in "Fastest 5k"].
             const EFFORTS = { "1k": ["1k", "1k"], "1mile": ["1 mile", "mile"], "5k": ["5k", "5k"], "10k": ["10k", "10k"], half_marathon: ["Half", "half marathon"], marathon: ["Marathon", "marathon"] };
             function fightMetric(f) {
@@ -685,20 +693,19 @@
                     default: return fmt.n(Math.round(value));
                 }
             }
-            // The rule under a Fight's name: "Most km wins", "Longest ride wins", "Fastest 5k wins".
+            // FightMetricChoice.winRule: "Most km wins", "Longest one wins", "Fastest time wins".
             function metricWins(m) {
                 if (m.key === "steps") return "Most steps wins";
-                if (m.aggregation === "fastest") return `${metricLabel(m)} wins`;
-                if (m.aggregation === "longest") return `${metricLabel(m)} wins`;
-                return { distance: `Most ${distanceUnit()} wins`, moving_time: "Most time wins", elevation_gain: "Most climbing wins", activity_count: "Most activities win", calories: "Most calories win" }[m.key];
+                if (m.aggregation === "fastest") return "Fastest time wins";
+                if (m.aggregation === "longest") return "Longest one wins";
+                return { distance: imperialUnits() ? "Most miles wins" : "Most km wins", moving_time: "Most time wins", elevation_gain: "Most climbing wins", activity_count: "Most activities wins", calories: "Most calories wins" }[m.key];
             }
             const lowerFirst = (text) => text.charAt(0).toLowerCase() + text.slice(1);
             // The SF Symbol of a measure (the Strava area draws the ones the shell lacks).
-            const metricIcon = (m) => (m.steps ? "figure.walk" : m.aggregation === "fastest" ? "hare" : m.aggregation === "longest" ? (m.key === "moving_time" ? "hourglass" : "arrow.left.and.right")
-                : { distance: "point.bottomleft.forward.to.point.topright.scurvepath", moving_time: "timer", elevation_gain: "mountain.2", activity_count: "number", calories: "flame" }[m.key]);
+            const metricIcon = (m) => (m.steps ? "figure.walk" : m.aggregation === "longest" ? "arrow.up.right" : m.aggregation === "fastest" ? "hare"
+                : { distance: "point.topleft.down.to.point.bottomright.curvepath", moving_time: "stopwatch", elevation_gain: "mountain.2", activity_count: "number", calories: "flame" }[m.key]);
             // Plural for what a Fight counts: "rides", "runs", "activities".
             const metricActivities = (m) => (m.sportGroup ? SPORT_WORDS[m.sportGroup][2] : "activities");
-            const metricActivity = (m) => ({ rides: "ride", ebike_rides: "e-bike ride", runs: "run", walks_hikes: "walk or hike", swims: "swim", runs_walks: "run or walk" })[m.sportGroup] || "activity";
             // How far a member is ahead (positive) or behind (negative) a rival; lower wins in a fastest Fight.
             const advantage = (mine, rival, m) => (m.lowerWins ? rival - mine : mine - rival);
             // A standing whose number counts: not invited, not waiting for next round, sharing and with a value.
@@ -1876,7 +1883,7 @@
             const allowed = (ui.allowed ||= {});
             const all = HEALTH_TYPES.every((name) => allowed[name]);
             const any = HEALTH_TYPES.some((name) => allowed[name]);
-            return `<div class="rt-sys"><div class="rt-ios-nav"><button type="button" class="rt-capsule"${on("rootSysDeny")}>Don’t Allow</button><b>Health Access</b><button type="button" class="rt-capsule end tint"${on("rootSysThen")}${any ? "" : " disabled"}>Allow</button></div><div class="rt-ios-scroll" data-scroll><div class="rt-hk-head"><span class="rt-hk-icon">${icon("heart.fill")}</span><p>“FitFight” would like to access your Health data in the categories below.</p></div><div class="rt-ios-group"><button type="button" class="rt-ios-row link"${on(`rootHealthAll:${all ? 0 : 1}`)}>${all ? "Turn Off All" : "Turn On All"}</button></div><div class="rt-ios-header">Allow “FitFight” to read</div><div class="rt-ios-group">${HEALTH_TYPES.map((name, i) => `<button type="button" class="rt-ios-row inset"${on(`rootHealthToggle:${i}`)}><span class="rt-hk-tile">${icon("flame.fill")}</span><span class="grow">${esc(name)}</span><span class="rt-ios-switch" aria-checked="${!!allowed[name]}"></span></button>`).join("")}</div><p class="rt-ios-footer"><b>App Explanation:</b> FitFight reads your Apple Health steps and other movement: energy, distance, exercise, stand, flights, and workouts. Steps fights share only your step totals with accepted participants, and distance fights share only your distance totals. Other activity stays on your account until a future challenge type uses it.</p></div></div>`;
+            return `<div class="rt-sys"><div class="rt-ios-nav"><button type="button" class="rt-capsule"${on("rootSysDeny")}>Don’t Allow</button><b>Health Access</b><button type="button" class="rt-capsule end tint"${on("rootSysThen")}${any ? "" : " disabled"}>Allow</button></div><div class="rt-ios-scroll" data-scroll><div class="rt-hk-head"><span class="rt-hk-icon">${icon("heart.fill")}</span><p>“FitFight” would like to access your Health data in the categories below.</p></div><div class="rt-ios-group"><button type="button" class="rt-ios-row link"${on(`rootHealthAll:${all ? 0 : 1}`)}>${all ? "Turn Off All" : "Turn On All"}</button></div><div class="rt-ios-header">Allow “FitFight” to read</div><div class="rt-ios-group">${HEALTH_TYPES.map((name, i) => `<button type="button" class="rt-ios-row inset"${on(`rootHealthToggle:${i}`)}><span class="rt-hk-tile">${icon("flame.fill")}</span><span class="grow">${esc(name)}</span><span class="rt-ios-switch" aria-checked="${!!allowed[name]}"></span></button>`).join("")}</div><p class="rt-ios-footer"><b>App Explanation:</b> FitFight reads your Apple Health steps and other movement: energy, distance, exercise, stand, flights, and workouts. Steps fights share only your step totals, and distance fights only your distance totals, with accepted participants. Other activity stays on your account until a future challenge type uses it.</p></div></div>`;
         },
     });
     action("rootHealthAll", (value, ctx) => { HEALTH_TYPES.forEach((name) => { (ctx.ui.allowed ||= {})[name] = value === "1"; }); render(); });
@@ -3487,9 +3494,9 @@
         return fightRank(f) === 1 ? "W" : "L";
     }
     function freshness(row, f, now = Date.now()) {
-        if (ms(f.windowEnd) > now) return lastSync(row.lastSyncedAt, now);
-        // Strava has no final sync: late uploads count until the result is final, a day after the end.
-        if (isStrava(f)) return f.serverState === "final" ? "Final total" : lastSync(row.lastSyncedAt, now);
+        // Strava totals update on their own, and Apple Health distance has no final-steps sync.
+        if (isStrava(f)) return row.lastSyncedAt ? lastSync(row.lastSyncedAt, now) : "No Strava update yet";
+        if (ms(f.windowEnd) > now || !fightMetric(f).steps) return lastSync(row.lastSyncedAt, now);
         if (row.finalStepsComplete === true) return row.lastSyncedAt ? `Final steps synced · ${lastSync(row.lastSyncedAt, now)}` : "Final steps synced";
         if (f.serverState === "final" && !row.invited && !row.deferred) return row.rank === 1 && !tiedForFirst(f) ? "Last sync counted" : "Didn’t sync in time";
         const finalized = f.serverState === "final" || f.serverState === "cancelled";
@@ -3640,19 +3647,16 @@
         const gap = !isUpcoming(f) && counting && !ownOnly && best != null ? advantage(mine.score, best, m) : null;
         const rank = fightRank(f);
         const joined = racing(f).length;
+        // CompanionFightSummary.place: a finished Strava Fight where nobody has a place has no winner.
+        const noWinner = m.strava && f.serverState === "final" && !racing(f).some((s) => s.rank != null);
         let rankText;
         if (isUpcoming(f)) rankText = "Scheduled";
-        else if (ownOnly) rankText = f.status === "finished" ? "No winner" : "Strava sharing is off";
-        else if (!counting) rankText = f.status === "finished" && mine?.rank ? `Finished #${mine.rank}` : "No place";
-        else if (tiedForFirst(f) && mine.rank === 1) rankText = "Tied";
+        else if (ownOnly) rankText = "Only you see your Strava numbers";
+        else if (noWinner) rankText = "No winner";
+        else if (tiedForFirst(f) && mine?.rank === 1) rankText = "Tied";
+        else if (rank === 0) rankText = "No place yet";
         else rankText = f.status === "finished" ? `Finished #${rank}` : `#${rank} of ${joined}`;
-        const state = mine?.valueState || "shown";
-        const caption = ownOnly ? "Your Strava · Only you see this"
-            : state === "not_sharing" ? "You stopped sharing · Share again in Details"
-            : state === "disconnected" ? "Strava disconnected · Connect it in Settings"
-            : state === "removed" ? "Your number was removed after the result"
-            : mine && mine.score == null ? `No qualifying ${metricActivity(m)} yet`
-            : `Your ${lowerFirst(metricLabel(m))} · ${durationLabel(f)}`;
+        const caption = `Your ${lowerFirst(metricLabel(m))} · ${durationLabel(f)}`;
         const gapTone = gap == null ? "" : gap < 0 ? "c-ember" : gap > 0 ? "c-moss" : "c-2";
         const big = counting ? metricValue(mine.score, m) : "-";
         return `<div class="fdv-sum">${art}<div class="rankrow"><span class="t-label grow ${!isUpcoming(f) && counting && !ownOnly && rank === 1 ? "c-moss" : "c-2"}">${esc(rankText)}</span><span class="t-caption c-2" style="text-align:right">${esc(timeLeftLabel(f))}</span></div><div class="steps"><div class="vstack grow" style="gap:3px"><span class="fdv-big">${esc(big)}</span><span class="t-caption c-2">${esc(caption)}</span></div>${gap != null ? `<div class="vstack ${gapTone}" style="gap:3px;align-items:flex-end"><span class="fdv-gap">${gap === 0 ? "Tied" : esc(`${gap > 0 ? "+" : "−"}${metricValue(Math.abs(gap), m)}`)}</span>${gap !== 0 ? `<span class="t-caption">${gap > 0 ? "ahead" : "behind"}</span>` : ""}</div>` : ""}</div>${garminData(f) ? `<span class="fdv-garmin">Includes data from Garmin devices</span>` : ""}${FF.divider(0)}</div>`;
@@ -3685,15 +3689,9 @@
         // A member with no number to show (FightMemberValueState): no place, a word instead of the value.
         const state = row.valueState || "shown";
         if (state !== "shown" || row.score == null) {
-            const word = { hidden: "Hidden", not_sharing: "Not sharing", disconnected: "Disconnected", removed: "Removed" }[state];
-            const caption = {
-                hidden: isYou(row.person) ? "Only you see your number" : "Strava sharing is off",
-                not_sharing: isYou(row.person) ? "You stopped sharing. You can’t win." : "Stopped sharing. Can’t win.",
-                disconnected: "Strava disconnected",
-                removed: `A counted ${metricActivity(fightMetric(f))} left Strava`,
-            }[state] || `No qualifying ${metricActivity(fightMetric(f))}`;
-            const keepsPlace = state === "removed" && row.rank != null;
-            return `<button type="button" class="fdv-lrow ${isYou(row.person) ? "you" : ""}" style="border-radius:${radius}px" data-on="${esc(tap)}"><span class="rank ${keepsPlace ? "" : "faint"}">${keepsPlace ? row.rank : "-"}</span>${avatar(row.person, 38, { pending: !keepsPlace })}<span class="grow vstack" style="gap:2px"><span class="t-rowTitle ellipsis c-2">${esc(who(row.person).name)}</span><span class="t-micro ellipsis c-2">${esc(caption)}</span></span>${word ? FF.pill(word, "neutral") : `<span class="val c-2">-</span>`}</button>`;
+            const word = { shown: fightMetric(f).aggregation === "fastest" ? "No run yet" : "No activity yet", not_sharing: "Not sharing", disconnected: "Disconnected", removed: "Removed" }[state] || "Hidden";
+            const mine = isYou(row.person) && isStrava(f);
+            return `<button type="button" class="fdv-lrow ${isYou(row.person) ? "you" : ""}" style="border-radius:${radius}px"${mine ? ` data-on="${esc(tap)}"` : " disabled"}><span class="rank faint">-</span>${avatar(row.person, 38, { pending: true })}<span class="grow t-rowTitle ellipsis c-2">${esc(who(row.person).name)}</span>${FF.pill(word, "neutral")}</button>`;
         }
         if (f.status === "pending" && !isStrava(f)) {
             const needsSync = row.finalStepsComplete !== true;
@@ -3706,7 +3704,8 @@
             value: valueText(row.score, f),
             isYou: isYou(row.person),
             trophies: trophies(f)[row.person] || 0,
-            caption: f.sharing === "own_only" && isYou(row.person) ? "Only you see this" : freshness(row, f),
+            // Your own row in a Strava Fight opens your counted activities, which only you see.
+            caption: isYou(row.person) && isStrava(f) ? (f.sharing === "own_only" ? "Only you see this" : "Tap for your activities") : freshness(row, f),
             captionUrgent: !inBand && isYou(row.person) && f.status === "live" && !isStrava(f),
             radius,
             on: tap,
@@ -3714,17 +3713,13 @@
     }
     // `expandable` is a History round: a plain ranking, the top three plus you until Show all.
     function standingsBands(f, ui, expandable = false) {
-        // Members without a number (stopped sharing, disconnected, hidden, no qualifying activity) come last. A number
-        // removed after the result keeps its place (D11), so that row stays in order.
-        const others = racing(f).filter((s) => !countsInRanking(s));
-        const placed = f.status === "finished" ? others.filter((s) => s.valueState === "removed" && s.rank != null) : [];
-        const rest = others.filter((s) => !placed.includes(s)).map((row) => standingRow(0, row, f)).join("");
+        // Members without a number (stopped sharing, disconnected, removed, hidden, no qualifying activity) come last.
+        const rest = racing(f).filter((s) => !countsInRanking(s)).map((row) => standingRow(0, row, f)).join("");
         if (f.sharing === "own_only") {
             const mine = racing(f).filter((s) => isYou(s.person) && countsInRanking(s));
             return mine.map((row) => standingRow(0, row, f)).join("") + rest;
         }
-        let rows = fightMetric(f).steps ? racing(f) : ranked(f);
-        if (placed.length) rows = [...rows, ...placed].sort((a, b) => (a.rank ?? 99) - (b.rank ?? 99));
+        const rows = fightMetric(f).steps ? racing(f) : ranked(f);
         if (!rows.length) return rest;
         const winners = winnerStandings(rows, f);
         const losers = rows.filter((row) => !winners.includes(row));
@@ -3743,9 +3738,8 @@
         const strava = isStrava(f) ? globalThis.STRAVA : null;
         // Garmin's line sits above the standings; "Powered by Strava" sits under them.
         const garmin = garminData(f) ? `<p class="fdv-garmin">Includes data from Garmin devices</p>` : "";
-        const off = f.sharing === "own_only" ? FF.notice(f.status === "finished" ? "Strava sharing was off when this Fight ended, so it has no winner." : "Strava sharing is off. Only you see your Strava numbers, and nobody has a place.", { tone: "neutral", icon: "eye.slash" }) : "";
-        const after = strava ? `${strava.poweredBy?.() || ""}${f.sharing === "own_only" ? strava.restartButton?.(f) || "" : ""}` : "";
-        return FF.section("Standings", `${meta}${off}${garmin}${standingsBands(f, ui)}${f.standings.filter((s) => s.invited || s.deferred).map((row) => standingRow(0, row, f)).join("")}${after}`);
+        const after = strava ? strava.poweredBy?.() || "" : "";
+        return FF.section("Standings", `${garmin}${meta}${standingsBands(f, ui)}${f.standings.filter((s) => s.invited || s.deferred).map((row) => standingRow(0, row, f)).join("")}${after}`);
     }
     function statsPane(f, ui) {
         const mine = youRow(f);
@@ -3759,7 +3753,9 @@
             const spec = f.friends ? `present:fightLeaveFriend?id=${f.id}` : owner ? `present:fightOwnerLeave?id=${f.id}` : `fdLeave:${f.id}`;
             leave = `<div style="padding-top:20px">${FF.button(owner && alone && !f.friends ? "Delete fight" : "Leave fight", { kind: "ghost", full: true, on: spec })}</div>${ui.fdLeaveError ? `<p class="t-caption c-ember" style="padding-top:10px">${esc(ui.fdLeaveError)}</p>` : ""}`;
         }
-        return hero + standingsSection(f, ui) + charts + leave;
+        // Strava sharing is off: the notice and Restart on Apple Health sit above everything.
+        const off = f.sharing === "own_only" ? globalThis.STRAVA?.sharingOffNotice?.(f) || "" : "";
+        return off + hero + standingsSection(f, ui) + charts + leave;
     }
 
     // ─── FightDayChartsView ─────────────────────────────────────────
@@ -4062,12 +4058,13 @@
         };
         const row = (title, subtitle, glyph) => FF.groupedRow({ title, subtitle, icon: glyph, subtitleTone: "neutral" });
         const rows = FF.grouped([
+            m.steps ? "" : row("What counts", `${metricLabel(m)} · ${lowerFirst(metricWins(m))} · ${m.strava ? "from Strava" : "from Apple Health"}`, metricIcon(m)),
+            !m.steps && m.sportGroup && m.aggregation !== "fastest" ? row("Sport", `${SPORT_WORDS[m.sportGroup][0]} · ${SPORT_DETAILS[m.sportGroup]}`, "sportscourt") : "",
             row("Start", zoned(f.windowStart), "calendar"),
             row("End", zoned(f.windowEnd), "calendar.badge.checkmark"),
             row("Time zone", zone, "globe"),
             f.inviter ? row("Created by", isYou(f.inviter) ? "You" : who(f.inviter).name, "person") : "",
             row("Participants", `${racing(f).length} in this fight`, "person.2"),
-            m.steps ? "" : row("Measure", `${metricLabel(m)} · ${lowerFirst(metricWins(m))} · ${m.strava ? "from Strava" : "from Apple Health"}`, metricIcon(m)),
         ]);
         // A Strava Fight is joined by username invite only: no code, no link. Its sharing controls live here.
         const strava = m.strava ? globalThis.STRAVA?.detailsSection?.(f) || "" : "";
@@ -4697,25 +4694,18 @@
     const MEASURES = [
         { id: "steps", source: "apple_health", key: "steps", aggregation: "total", title: "Steps", subtitle: "Highest total wins · Apple Health" },
         { id: "health_distance", source: "apple_health", key: "distance", aggregation: "total", title: "Distance", subtitle: "Rides, runs and walks, or swims · Apple Health" },
-        { id: "distance", source: "strava", key: "distance", aggregation: "total", title: "Most distance", subtitle: "Every activity of the sport, added up" },
-        { id: "moving_time", source: "strava", key: "moving_time", aggregation: "total", title: "Most moving time", subtitle: "Time spent moving, pauses left out" },
+        { id: "distance", source: "strava", key: "distance", aggregation: "total", title: "Most distance", subtitle: "Total distance in the Fight" },
+        { id: "moving_time", source: "strava", key: "moving_time", aggregation: "total", title: "Most moving time", subtitle: "Total time moving, pauses left out" },
         { id: "elevation_gain", source: "strava", key: "elevation_gain", aggregation: "total", title: "Most elevation", subtitle: "Total climbing" },
-        { id: "activity_count", source: "strava", key: "activity_count", aggregation: "total", title: "Most activities", subtitle: "Each one lasting 10 minutes or more" },
+        { id: "activity_count", source: "strava", key: "activity_count", aggregation: "total", title: "Most activities", subtitle: "Activities of 10 minutes or more" },
         { id: "longest_distance", source: "strava", key: "distance", aggregation: "longest", title: "Longest activity", subtitle: "One activity, by distance" },
-        { id: "longest_time", source: "strava", key: "moving_time", aggregation: "longest", title: "Longest activity by time", subtitle: "One activity, by moving time" },
-        { id: "calories", source: "strava", key: "calories", aggregation: "total", title: "Most calories", subtitle: "Activities that show their calories", gated: true },
-        { id: "fastest", source: "strava", key: "best_effort", aggregation: "fastest", title: "Fastest run", subtitle: "Best time over one distance. Lowest wins.", gated: true },
+        { id: "longest_time", source: "strava", key: "moving_time", aggregation: "longest", title: "Longest by time", subtitle: "One activity, by moving time" },
+        { id: "calories", source: "strava", key: "calories", aggregation: "total", title: "Most calories", subtitle: "Total calories Strava counts", gated: true },
+        { id: "fastest", source: "strava", key: "best_effort", aggregation: "fastest", title: "Fastest run", subtitle: "Best time over a distance. The lowest wins.", gated: true },
     ];
     const SPORTS_STRAVA = ["rides", "runs", "walks_hikes", "swims", "all"];
     const SPORTS_MORE = ["ebike_rides", "water", "winter", "skating", "gym_other"];
     const SPORTS_HEALTH = ["rides", "runs_walks", "swims"];
-    const SPORT_NOTES = {
-        rides: "Road, mountain, gravel and indoor. E-bikes are their own sport.", runs: "Road, trail and treadmill", walks_hikes: "Every walk and hike",
-        swims: "Pool and open water", all: "Every sport except e-bike rides", ebike_rides: "E-bike and e-mountain bike rides",
-        water: "Rowing, kayaking, paddling, surfing and sailing", winter: "Skiing, snowboarding and snowshoeing", skating: "Ice, inline, skateboard and roller ski",
-        gym_other: "Workouts, yoga, climbing, racket sports and the rest", runs_walks: "Walking and running distance",
-    };
-    const SPORT_ICONS = { rides: "bicycle", runs: "figure.run", walks_hikes: "figure.walk", swims: "figure.pool.swim", all: "square.grid.2x2", ebike_rides: "bolt", water: "water.waves", winter: "snowflake", skating: "figure.skating", gym_other: "dumbbell", runs_walks: "figure.run" };
     // Links seed a whole choice (`metric=ride` is October Ride's).
     const METRIC_LINKS = {
         steps: { measure: "steps", sport: null }, ride: { measure: "distance", sport: "rides" }, minutes: { measure: "moving_time", sport: "all" },
@@ -4739,43 +4729,36 @@
         return { metric: x.key, measure, m: fightMetric({ metric: x.key, measure }) };
     }
     const draftStrava = (d) => measureOf(d).source === "strava";
-    // A titled group inside a composer page, like Suggested on New.
-    const titled = (title, html) => `<div class="vstack" style="gap:12px">${FF.sectionHeader(title)}${html}</div>`;
     function metricPage(d, o = {}) {
-        // Edit: a Fight's measure never changes once it exists.
+        // Edit: what a Fight counts never changes once it exists.
         if (o.locked) {
             const m = fightMetric(o.fight);
-            return `<div class="vstack" style="gap:16px">${headingBlock("What counts?", "A fight’s measure can’t change once it starts.")}${FF.grouped([
-                FF.groupedRow({ title: metricLabel(m), subtitle: `${metricWins(m)} · ${m.strava ? "Strava" : "Apple Health"}`, icon: metricIcon(m), subtitleTone: "moss", trailing: checkmark() }),
+            return `<div class="vstack" style="gap:16px">${headingBlock("What counts?", "What a Fight counts can’t change after it is created.")}${FF.grouped([
+                FF.groupedRow({ title: metricLabel(m), subtitle: `${metricLabel(m)} · ${lowerFirst(metricWins(m))} · ${m.strava ? "from Strava" : "from Apple Health"}`, icon: metricIcon(m), subtitleTone: "neutral", trailing: `<span class="c-2">${icon("lock")}</span>` }),
             ])}</div>`;
         }
         const st = globalThis.STRAVA?.status?.() || { offered: false };
         const x = measureOf(d);
-        const row = (item, enabled) => FF.groupedRow({
-            title: item.title, subtitle: item.subtitle, icon: metricIcon(fightMetric({ metric: item.key, measure: { source: item.source, aggregation: item.aggregation } })), enabled,
-            subtitleTone: d.measure === item.id ? "moss" : "neutral", trailing: d.measure === item.id ? checkmark() : "", on: enabled ? `nfMeasure:${item.id}` : null,
-        });
-        const parts = [headingBlock("What counts?", "Pick what the fight measures, then the sport.")];
-        parts.push(FF.grouped(MEASURES.filter((item) => item.source === "apple_health").map((item) => row(item, true))));
+        const option = (o) => FF.groupedRow({ title: o.title, subtitle: o.subtitle, icon: o.icon, enabled: o.enabled !== false, subtitleTone: o.selected ? "moss" : "neutral", trailing: o.selected ? checkmark() : "", on: o.enabled === false ? null : o.on });
+        const row = (item) => option({ title: item.title, subtitle: item.subtitle, icon: metricIcon(fightMetric({ metric: item.key, measure: { source: item.source, aggregation: item.aggregation } })), selected: d.measure === item.id, on: `nfMeasure:${item.id}` });
+        const parts = [headingBlock("What counts?", "Pick what everyone measures, then the sport.")];
+        parts.push(FF.section("Apple Health", FF.grouped(MEASURES.filter((item) => item.source === "apple_health").map(row)), { extraTop: false }));
         if (st.offered) {
-            const ready = st.connected && st.activities;
-            const gate = !st.connected
-                ? FF.grouped([FF.groupedRow({ title: "Connect Strava", subtitle: "Count your Strava rides, runs and other activities.", icon: "link", subtitleTone: "neutral", trailing: FF.pill("Connect", "solidMoss"), on: "present:sourceGuide?id=strava" })])
-                : !st.activities ? FF.grouped([FF.groupedRow({ title: "Strava can’t see your activities", subtitle: "Connect again and keep activities ticked.", icon: "exclamationmark.triangle", subtitleTone: "ember", trailing: FF.pill("Fix", "softEmber"), on: "present:sourceGuide?id=strava" })]) : "";
             const list = MEASURES.filter((item) => item.source === "strava" && (!item.gated || d.hiddenStats || st.hiddenStats));
-            parts.push(titled("Strava", gate + FF.grouped(list.map((item) => row(item, ready)))));
+            const rows = st.connected && st.activities ? list.map(row)
+                : [FF.groupedRow({ title: "Connect Strava", subtitle: st.connected ? "FitFight can’t see your activities yet. Connect again to count them." : "Count rides, runs and more from Strava", icon: "link", subtitleTone: "neutral", trailing: FF.pill("Connect", "solidMoss"), on: "present:sourceGuide?id=strava" })];
+            parts.push(FF.section("Strava", FF.grouped(rows)));
         }
-        if (x.id !== "steps") {
-            const groups = x.source === "apple_health" ? SPORTS_HEALTH : x.aggregation === "fastest" ? ["runs"] : SPORTS_STRAVA.filter((g) => sportAllowed(x, g));
-            const more = x.source === "strava" && x.aggregation !== "fastest" ? SPORTS_MORE.filter((g) => sportAllowed(x, g)) : [];
+        if (x.id !== "steps" && x.aggregation !== "fastest") {
+            const more = x.source === "strava" ? SPORTS_MORE : [];
             const open = d.moreSports || more.includes(d.sport);
-            const sportRow = (g) => FF.groupedRow({ title: SPORT_WORDS[g][0], subtitle: x.source === "apple_health" ? `${SPORT_NOTES[g]} in Apple Health` : SPORT_NOTES[g], icon: SPORT_ICONS[g], subtitleTone: d.sport === g ? "moss" : "neutral", trailing: d.sport === g ? checkmark() : "", on: `nfSport:${g}` });
-            const rows = [...groups.map(sportRow), ...(open ? more.map(sportRow) : [])];
-            if (more.length && !open) rows.push(FF.groupedRow({ title: "More sports", subtitle: more.map((g) => SPORT_WORDS[g][0]).join(", "), icon: "ellipsis", subtitleTone: "neutral", trailing: FF.chevron(), on: "toggle:moreSports" }));
-            parts.push(titled("Sport", FF.grouped(rows)));
-            if (x.aggregation === "fastest") parts.push(titled("Distance", FF.segmented(Object.entries(EFFORTS).map(([value, [label]]) => [value, label]), d.effort || "5k", { on: "set:effort", fill: true })));
-            const chosen = draftMetric(d);
-            if (chosen) parts.push(`<p class="t-caption c-moss">${esc(`${metricLabel(chosen.m)} · ${lowerFirst(metricWins(chosen.m))} · ${chosen.m.strava ? "from Strava" : "from Apple Health"}`)}</p>`);
+            const groups = x.source === "apple_health" ? SPORTS_HEALTH : [...SPORTS_STRAVA, ...(open ? more : [])];
+            const rows = groups.map((g) => option({ title: SPORT_WORDS[g][0], subtitle: SPORT_DETAILS[g], selected: d.sport === g, enabled: sportAllowed(x, g), on: `nfSport:${g}` }));
+            const moreButton = more.length && !open ? `<button type="button" class="nf-more-sports" data-on="toggle:moreSports">More sports</button>` : "";
+            parts.push(FF.section("Sport", FF.grouped(rows) + moreButton));
+        } else if (x.aggregation === "fastest") {
+            const label = { "1k": "1 km", "1mile": "1 mile", "5k": "5 km", "10k": "10 km", half_marathon: "Half marathon", marathon: "Marathon" };
+            parts.push(FF.section("Distance", FF.grouped(Object.keys(EFFORTS).map((effort) => option({ title: label[effort], selected: (d.effort || "5k") === effort, on: `set:effort=${effort}` })))));
         }
         return `<div class="vstack" style="gap:16px">${parts.join("")}</div>`;
     }
@@ -4787,7 +4770,7 @@
     }
 
     // FightComposerDurationPage. o: { d, tz, canEditStart, startsImmediately, constrainEnd, scheduleError, tzSpec }
-    // o.m: the Fight's measure (Steps when absent). A Strava Fight never repeats: it is one-off and invite-only.
+    // o.m: the Fight's measure (Steps when absent). Only Steps Fights repeat: History counts steps.
     function durationPage(o) {
         const d = o.d;
         const m = o.m || fightMetric(null);
@@ -4805,7 +4788,7 @@
         return `<div class="vstack" style="gap:16px">${headingBlock("How long will the fight last?", body)}
             <div class="vstack" style="gap:10px"><span class="t-rowTitle">Duration</span>${FF.duration(PRESETS.map(([, t]) => [t, t]), durationLabel(d.days, d.custom), { on: "nfPreset:x" })}${FF.button("Custom", { kind: d.custom ? "primary" : "secondary", full: true, on: "nfCustom" })}</div>
             ${custom}
-            ${m.strava ? '<p class="t-caption c-2">Strava Fights run once. The result is final a day after the end, so late uploads count.</p>' : FF.grouped([FF.groupedRow({ title: "Repeat when it ends", subtitle: "The next window starts when this one ends", icon: "arrow.clockwise", subtitleTone: d.recurring ? "moss" : "neutral", trailing: sysToggle(d.recurring, "toggle:recurring", "Repeat when it ends") })])}
+            ${m.steps ? FF.grouped([FF.groupedRow({ title: "Repeat when it ends", subtitle: "The next window starts when this one ends", icon: "arrow.clockwise", subtitleTone: d.recurring ? "moss" : "neutral", trailing: sysToggle(d.recurring, "toggle:recurring", "Repeat when it ends") })]) : ""}
         </div>`;
     }
 
@@ -4882,7 +4865,7 @@
                 FF.groupedRow({ title: "Loser action", subtitle: action || "None", icon: "flag", subtitleTone: "neutral", trailing: changeText(), on: change("details") }),
                 sourceRow,
             ])}
-            ${FF.card(`<div class="vstack" style="gap:5px"><span class="t-rowTitle">${esc(`You vs ${opponents || "people who join"}`)}</span>${terms.map((line) => `<span class="t-body c-2">${esc(line)}</span>`).join("")}${d.recurring && !m.strava ? '<span class="t-body c-2">When it ends, the next window starts automatically.</span>' : ""}${action ? `<span class="t-body">${esc(`The loser will ${action}.`)}</span>` : ""}</div>`, { fill: "var(--mossWash)", stroke: "color-mix(in srgb, var(--mossText) 18%, transparent)" })}
+            ${FF.card(`<div class="vstack" style="gap:5px"><span class="t-rowTitle">${esc(`You vs ${opponents || "people who join"}`)}</span>${terms.map((line) => `<span class="t-body c-2">${esc(line)}</span>`).join("")}${d.recurring && m.steps ? '<span class="t-body c-2">When it ends, the next window starts automatically.</span>' : ""}${action ? `<span class="t-body">${esc(`The loser will ${action}.`)}</span>` : ""}</div>`, { fill: "var(--mossWash)", stroke: "color-mix(in srgb, var(--mossText) 18%, transparent)" })}
         </div>`;
     }
 
@@ -5076,7 +5059,8 @@
         const x = MEASURES.find((item) => item.id === id);
         if (!x) return;
         d.measure = id;
-        if (id === "steps" || (d.sport && !sportAllowed(x, d.sport))) d.sport = x.aggregation === "fastest" ? "runs" : null;
+        const groups = x.source === "apple_health" ? SPORTS_HEALTH : [...SPORTS_STRAVA, ...SPORTS_MORE];
+        d.sport = id === "steps" ? null : x.aggregation === "fastest" ? "runs" : d.sport && groups.includes(d.sport) && sportAllowed(x, d.sport) ? d.sport : groups.find((g) => sportAllowed(x, g));
         render();
     });
     action("nfSport", (group, ctx) => { ctx.ui.sport = group; render(); });
@@ -5203,7 +5187,7 @@
             // A Strava Fight: invite-only, one-off, no code the app would offer, your total counting from the start.
             const fight = buildFight({
                 id, name: storedName(d.title, d.action, chosen.m.steps ? "Steps Fight" : metricLabel(chosen.m)), code: strava ? null : freshCode(), start, end, cast, totals: cast.map(() => 0),
-                action: d.action.trim(), recurring: strava ? false : d.recurring, owner: D().you, visibility: d.joinable && !strava ? "joinable" : "invite_only",
+                action: d.action.trim(), recurring: chosen.m.steps && d.recurring, owner: D().you, visibility: d.joinable && !strava ? "joinable" : "invite_only",
                 serverState: d.custom ? "scheduled" : "live", timeZone: tz, metric: chosen.metric, measure: chosen.measure,
                 flags: Object.fromEntries(cast.slice(1).map((pid) => [pid, { invited: true }])),
             });
@@ -5445,8 +5429,8 @@
             if (!d.fight.friends) {
                 // PATCH refuses visibility and repeat changes on a Strava Fight: it stays invite-only and one-off.
                 fight.visibility = d.joinable && !m.strava ? "joinable" : "invite_only";
-                fight.recurring = d.recurring && !m.strava;
-                if (d.recurring && !fight.seriesId) fight.seriesId = `series-${fight.id}`;
+                fight.recurring = d.recurring && m.steps;
+                if (fight.recurring && !fight.seriesId) fight.seriesId = `series-${fight.id}`;
                 if (!d.upcomingPreview) {
                     if (d.canEditStart) fight.windowStart = iso(sched.startsAt);
                     fight.windowEnd = iso(sched.endsAt);
@@ -5510,6 +5494,7 @@
         .nf-systoggle[aria-checked="true"] { background: var(--mossFill); }
         .nf-systoggle[aria-checked="true"]::after { transform: translateX(23px); }
         .nf-check { color: var(--mossText); font-size: 17px; display: grid; }
+        .nf-more-sports { display: block; width: 100%; min-height: 44px; font-size: 13px; font-weight: 800; color: var(--mossText); }
         .nf-check svg { stroke-width: 2.4; }
         .nf-intro { position: relative; height: 210px; margin: 0 -20px; overflow: hidden; }
         .nf-intro-art { position: absolute; left: 47%; width: 53%; top: 24px; height: 186px; padding: 4px; object-position: center; }
@@ -7149,6 +7134,7 @@
     // Changelog.swift, the 12 newest rows verbatim (newest first). Changelog.current is the first row of this marketing version.
     const CHANGELOG = [
         ["1.3.0", "2026-10-21", "Settings has a Strava connection for a small test group, and their Fights can count Strava activities. It opens to more people later."],
+        ["1.3.0", "2026-10-21", "New can start a distance Fight from Apple Health: rides, runs and walks, or swims. Distances show in kilometres or miles, as your iPhone uses."],
         ["1.2.1", "2026-10-18", "Connect your WHOOP account in Settings → Connectors → WHOOP. FitFight keeps your WHOOP sleep, recovery, strain and workouts, updated every hour."],
         ["1.2.1", "2026-10-18", "Settings now has Connectors: Apple Health, Garmin and WHOOP. Tap Apple Health to sync, review what FitFight can read, and choose which device’s steps count. Garmin and WHOOP show how to send your steps to Apple Health, where FitFight reads them. The sync details are no longer in Settings."],
         ["1.2.1", "2026-10-17", "New post: Photo or video shows Take Photo and Photo Library right under the button, so adding a photo no longer sometimes does nothing."],
@@ -7159,7 +7145,6 @@
         ["1.2.1", "2026-10-17", "Fight pictures now open instantly instead of loading for several seconds."],
         ["1.2.1", "2026-10-17", "Friends: an Add friends button at the top, past rounds in each fight’s History, and a friend fight can now last 1 week instead of a month."],
         ["1.2.1", "2026-10-17", "Opening FitFight no longer sometimes freezes on a blank Fights screen."],
-        ["1.2.1", "2026-10-16", "Creating your own companion looks calmer: the step you are on uses the usual card, without the yellow border."],
     ].map(([version, date, notes], i) => ({ id: i, version, date, notes }));
 
     // What the server would send about each other person. record is [wins, losses, draws]; shares is their
@@ -7705,7 +7690,7 @@
         if (p.strava) { globalThis.STRAVA?.seed?.(p.strava); delete p.strava; }
         const strava = globalThis.STRAVA?.settingsRow?.() || "";
         return FF.grouped([healthRow(healthState(p), "pfHealthOpen"), ...rows, strava])
-            + `<p class="t-caption c-2 pf-footer">${strava ? "FitFight reads Apple Health, and Strava for Strava Fights. Connect your watch or app to Apple Health and it counts here too." : "FitFight reads Apple Health. Connect your watch or app to Apple Health and it counts here too."}</p>`;
+            + `<p class="t-caption c-2 pf-footer">${strava ? "FitFight reads Apple Health. Connect your watch or app to Apple Health and it counts here too. Strava connects directly, for Strava Fights." : "FitFight reads Apple Health. Connect your watch or app to Apple Health and it counts here too."}</p>`;
     }
     // Opening Apple Health from a link-only state (`settings?health=...`) carries that state into the sheet.
     action("pfHealthOpen", () => {
@@ -8629,15 +8614,7 @@
 
     Object.entries({
         "figure.outdoor.cycle": '<circle cx="15.5" cy="4.5" r="1.6"/><circle cx="6" cy="17" r="3.6"/><circle cx="18" cy="17" r="3.6"/><path d="M6 17l3.5-6.5h5l3.5 6.5M9.5 10.5l3 6.5M12 7.5l2.5 3"/>',
-        "point.bottomleft.forward.to.point.topright.scurvepath": '<circle cx="5" cy="19" r="2"/><circle cx="19" cy="5" r="2"/><path d="M6.5 17.5C9 15 6 12 9 9.5s6 0 8-3.5"/>',
-        "timer": '<circle cx="12" cy="13.5" r="7.5"/><path d="M12 9.5v4l2.5 2M10 3h4M12 3v3"/>',
         "mountain.2": '<path d="M2.5 19.5L9 9l3.5 5.5M8 19.5L14.5 8.5l7 11zM2.5 19.5h19"/>',
-        "arrow.left.and.right": '<path d="M3.5 12h17M7 8.5L3.5 12 7 15.5M17 8.5l3.5 3.5-3.5 3.5"/>',
-        "square.grid.2x2": '<rect x="4" y="4" width="7" height="7" rx="1.8"/><rect x="13" y="4" width="7" height="7" rx="1.8"/><rect x="4" y="13" width="7" height="7" rx="1.8"/><rect x="13" y="13" width="7" height="7" rx="1.8"/>',
-        "water.waves": '<path d="M3 8c1.5-1.3 3-1.3 4.5 0s3 1.3 4.5 0 3-1.3 4.5 0 3 1.3 4.5 0M3 12.5c1.5-1.3 3-1.3 4.5 0s3 1.3 4.5 0 3-1.3 4.5 0 3 1.3 4.5 0M3 17c1.5-1.3 3-1.3 4.5 0s3 1.3 4.5 0 3-1.3 4.5 0 3 1.3 4.5 0"/>',
-        "snowflake": '<path d="M12 3v18M4.2 7.5l15.6 9M4.2 16.5l15.6-9M9.5 4.5L12 6.5l2.5-2M9.5 19.5L12 17.5l2.5 2"/>',
-        "figure.skating": '<circle cx="14" cy="4.5" r="1.7"/><path d="M8 9.5l4-2 3 3-2.5 3.5 3 3.5M12 12l-4 3.5M6 20.5h9.5c1.5 0 2.5-.6 3-1.5"/>',
-        "dumbbell": '<path d="M7.5 12h9M4.5 8.5v7M7.5 7v10M16.5 7v10M19.5 8.5v7M2.5 12h2M19.5 12h2"/>',
         "tray.and.arrow.down": '<path d="M12 3v10M8.5 9.5L12 13l3.5-3.5M3.5 14v4.5A1.5 1.5 0 0 0 5 20h14a1.5 1.5 0 0 0 1.5-1.5V14h-5a3.5 3.5 0 0 1-7 0z"/>',
         "archivebox": '<rect x="3" y="4" width="18" height="4.5" rx="1.2"/><path d="M4.5 8.5V19a1.5 1.5 0 0 0 1.5 1.5h12a1.5 1.5 0 0 0 1.5-1.5V8.5M10 12.5h4"/>',
         "list.bullet": '<path d="M9 6.5h11M9 12h11M9 17.5h11"/><circle cx="4.5" cy="6.5" r="1.1" fill="currentColor"/><circle cx="4.5" cy="12" r="1.1" fill="currentColor"/><circle cx="4.5" cy="17.5" r="1.1" fill="currentColor"/>',
@@ -8646,6 +8623,12 @@
         "eye.slash": '<path d="M3 3l18 18M10.5 6c.5-.1 1-.1 1.5-.1 6 0 9.5 6.1 9.5 6.1a17 17 0 0 1-2.6 3.4M6.6 7.3A17 17 0 0 0 2.5 12S6 18.5 12 18.5c1.6 0 3-.4 4.2-1"/>',
         "checkmark.square.fill": '<path fill-rule="evenodd" d="M6 3h12a3 3 0 0 1 3 3v12a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3V6a3 3 0 0 1 3-3zm10.3 5.3l-5.8 6-2.8-2.8-1.4 1.4 4.2 4.2 7.2-7.4z"/>',
         "square": '<rect x="3.5" y="3.5" width="17" height="17" rx="3"/>',
+        "arrow.triangle.2.circlepath": '<path d="M4.5 12a7.5 7.5 0 0 1 13-5.1M19.5 12a7.5 7.5 0 0 1-13 5.1"/><path d="M17.8 3.5v3.7h-3.7M6.2 20.5v-3.7h3.7"/>',
+        "xmark.octagon": '<path d="M8.3 3h7.4L21 8.3v7.4L15.7 21H8.3L3 15.7V8.3z"/><path d="M9 9l6 6M15 9l-6 6"/>',
+        "point.topleft.down.to.point.bottomright.curvepath": '<circle cx="5" cy="5" r="2"/><circle cx="19" cy="19" r="2"/><path d="M6.5 6.5C9 9 6 12 9 14.5s6 0 8 3"/>',
+        "stopwatch": '<circle cx="12" cy="13.5" r="7.5"/><path d="M12 9.5v4M10 3h4M12 3v3M18.5 6.5l1.5-1.5"/>',
+        "sportscourt": '<rect x="2.5" y="5.5" width="19" height="13" rx="1.5"/><path d="M12 5.5v13"/><circle cx="12" cy="12" r="2.5"/><path d="M2.5 9.5h3v5h-3M21.5 9.5h-3v5h3"/>',
+        "person.3": '<circle cx="12" cy="8" r="3"/><circle cx="5.5" cy="9.5" r="2.2"/><circle cx="18.5" cy="9.5" r="2.2"/><path d="M6.5 19.5c.6-3.3 2.8-5 5.5-5s4.9 1.7 5.5 5M1.5 18c.4-2.2 1.8-3.4 3.6-3.6M22.5 18c-.4-2.2-1.8-3.4-3.6-3.6"/>',
     }).forEach(([name, body]) => { ICONS[name] ??= body; });
 
     // ─── Strava's official files (docs/design/source/assets/strava), unchanged ───
@@ -8700,13 +8683,13 @@
         d.profileData.strava = {
             state: "connected", sharing: "on", hiddenStats: false, busy: false,
             athlete: { id: 12345678, name: "Alex M.", url: "https://www.strava.com/athletes/12345678" },
-            lastSyncedAt: iso(now - 40e3),
+            lastSyncedAt: iso(now - 60e3), pagesRead: 2,
             activities: [
                 { id: 90000000004, name: "Commute", type: "Ride", start: at(3, 8, 2), distance: 39900, moving: 5100, elevation: 120, device: "Strava App" },
                 { id: 90000000006, name: "E-bike to work", type: "EBikeRide", start: at(2, 17, 45), distance: 12300, moving: 2100, elevation: 40, device: "Strava App" },
                 { id: 90000000003, name: "Gravel loop", type: "GravelRide", start: at(2, 8, 10), distance: 41700, moving: 6300, elevation: 655, device: "Garmin Edge 1030", garmin: true },
                 { id: 90000000002, name: "Zwift: Watopia", type: "VirtualRide", start: at(1, 19, 5), distance: 56500, moving: 5520, elevation: 420, device: "Zwift" },
-                { id: 90000000005, name: "Ride to the lake", type: "Ride", start: at(1, 10, 0), distance: 40000, moving: 5400, elevation: 200, device: null, manual: true },
+                { id: 90000000005, name: "Saturday ride", type: "Ride", start: at(1, 10, 0), distance: 40000, moving: 5400, elevation: 200, device: null, manual: true },
                 { id: 90000000001, name: "Morning Ride", type: "Ride", start: at(0, 7, 30), distance: 42000, moving: 5400, elevation: 310, device: "Garmin Edge 1030", garmin: true },
                 { id: 89990000012, name: "Lunch run", type: "Run", start: at(-1, 12, 15), distance: 8200, moving: 2460, elevation: 45, device: "Apple Watch Series 10", best5k: 1521 },
                 { id: 89990000011, name: "Sunday hike", type: "Hike", start: at(-2, 9, 40), distance: 12600, moving: 13200, elevation: 640, device: "Garmin fēnix 8", garmin: true },
@@ -8765,14 +8748,14 @@
     };
     const CONNECTED = ["importing", "connected", "noActivities"];
     const isConnected = () => CONNECTED.includes(ST().state);
-    const updated = (at) => { const s = (Date.now() - Date.parse(at)) / 1000; return s < 60 ? "Updated just now" : `Updated ${fmt.ago(at)}`; };
+    const updated = (at) => (at ? `Updated ${fmt.ago(at)}` : "Connected");
 
     // ─── What other areas read (StravaConnectionStore) ───
     // A link state (`strava=connected`...) sets the connection, like the WHOOP links.
     function seed(state) {
         const st = ST();
-        if (ROW[state]) st.state = state;
-        if (state === "importing" || state === "connected") st.lastSyncedAt = iso(Date.now() - 40e3);
+        if (STATES.includes(state)) st.state = state;
+        if (state === "importing" || state === "connected") st.lastSyncedAt = iso(Date.now() - 60e3);
     }
     function status() {
         const st = ST();
@@ -8800,77 +8783,70 @@
         return `<p class="t-caption c-2">This Fight counts Strava activities. Connect Strava, then share your total with its members.</p>${FF.cta("Connect Strava to join", { on: "present:sourceGuide?id=strava" })}`;
     }
 
-    // ─── Settings > Connectors: the Strava row (hidden where Strava is off and you never connected) ───
+    // ─── Settings > Connectors: the Strava row (StravaConnectorRow), only where Strava shows ───
+    const STATES = ["notConnected", "connecting", "importing", "connected", "noActivities", "error", "closedTest", "full", "revoked", "disconnected"];
     const ROW = {
-        notConnected: ["Rides, runs and every activity", "neutral"], connecting: ["Connecting…", "neutral"], importing: ["Connected · Copying your history", "moss"],
-        connected: [null, "moss"], noActivities: ["Activities not shared. Tap to fix.", "ember"], error: ["Couldn’t connect Strava. Tap to try again.", "ember"],
-        closedTest: ["In a small test right now", "neutral"], full: ["The test is full right now", "neutral"], revoked: ["Removed in Strava. Tap to connect again.", "ember"],
-        disconnected: ["Disconnected", "neutral"],
+        connecting: ["Connecting…", "neutral"], importing: ["Connected · Copying your history", "moss"],
+        noActivities: ["Connected · Can’t see your activities", "ember"], closedTest: ["In a small test right now", "neutral"],
+        full: ["Test spots are full", "neutral"], revoked: ["Removed in Strava", "ember"],
     };
     function settingsRow() {
         const st = ST();
         if (S.environment === "production" && !isConnected()) return "";
-        const [text, tone] = ROW[st.state] || ROW.notConnected;
-        const subtitle = text || `Connected as ${st.athlete.name}`;
-        return `<button type="button" class="ff-grow" data-on="present:sourceGuide?id=strava"><span class="icon">${icon("figure.outdoor.cycle")}</span><span class="grow vstack"><span class="title">Strava</span><span class="subtitle" style="color:var(--${{ moss: "mossText", ember: "emberText", neutral: "textSecondary" }[tone]})">${esc(subtitle)}</span></span>${FF.chevron()}</button>`;
+        const [text, tone] = st.state === "connected" ? [`Connected · ${updated(st.lastSyncedAt)}`, "moss"] : ROW[st.state] || ["Rides, runs and more for Strava Fights", "neutral"];
+        return `<button type="button" class="ff-grow" data-on="present:sourceGuide?id=strava"><span class="icon">${icon("figure.outdoor.cycle")}</span><span class="grow vstack"><span class="title">Strava</span><span class="subtitle" style="color:var(--${{ moss: "mossText", ember: "emberText", neutral: "textSecondary" }[tone]})">${esc(text)}</span></span>${FF.chevron()}</button>`;
     }
 
-    // ─── The Strava sheet (ConnectorsView's Strava guide): the five things Strava asks to say, every state ───
-    const NOTICES = {
-        closedTest: ["Strava is in a small test right now. It opens to more people later.", "neutral", "info.circle"],
-        full: ["The Strava test is full right now. A spot opens when a tester disconnects.", "neutral", "info.circle"],
-        error: ["Couldn’t connect Strava. Check your connection and try again.", "ember", "exclamationmark.triangle"],
-        revoked: ["Strava stopped sharing with FitFight, so FitFight stopped reading Strava. This happens when FitFight is removed in Strava’s settings. Connect again to count your activities.", "ember", "exclamationmark.triangle"],
-        disconnected: ["Disconnected. FitFight stopped reading Strava. What FitFight already copied stays in your FitFight account until you delete your account.", "neutral", "checkmark.circle"],
-        noActivities: ["FitFight can’t see your activities, so Strava Fights can’t count them. Connect again and keep “View data about your activities” ticked.", "ember", "exclamationmark.triangle"],
-    };
+    // ─── The Strava sheet (StravaSheet): connect, what connecting means, your activities, disconnect ───
+    // What connecting means: the five points Strava asks apps to state before connecting.
     function points() {
-        const off = ST().sharing !== "on";
-        const point = (title, text, glyph) => FF.groupedRow({ title, subtitle: text, icon: glyph, subtitleTone: "neutral" });
-        return FF.grouped([
-            point("What FitFight copies", "Your Strava profile, totals and training zones, clubs, gear, your routes and starred segments, and every activity. That means a summary of all of them, plus full detail for recent ones and for those inside a Fight: laps, splits, best efforts, calories, and second-by-second heart rate, power and cadence. Never GPS maps or where you live.", "tray.and.arrow.down"),
-            point("How", "From Strava when you connect, each time you save an activity, and by checking Strava once a day.", "arrow.clockwise"),
-            point("Who sees it", off ? "Only you. Strava Fights show each person only their own numbers right now." : "Only you, unless you share a Fight total.", "eye"),
-            point("How to stop", "Tap Disconnect here, or remove FitFight in Strava’s settings.", "hand.raised"),
-            point("Deleting", "Disconnect stops FitFight from reading Strava. What FitFight already copied stays in your FitFight account until you delete your account.", "archivebox"),
-        ]);
+        const point = (glyph, title, text) => `<div class="st-point"><span class="st-point-icon">${icon(glyph)}</span><span class="vstack grow" style="gap:3px"><span class="t-rowTitle">${esc(title)}</span><span class="t-caption c-2">${esc(text)}</span></span></div>`;
+        return FF.card([
+            point("tray.and.arrow.down", "What FitFight copies", "Your Strava profile, totals and training zones, clubs, gear, your routes and starred segments, and every activity: a summary of all of them, plus full detail for recent ones and those inside a Fight, such as laps, splits, best efforts, calories, and second-by-second heart rate, power and cadence. Never GPS maps or where you live."),
+            point("arrow.triangle.2.circlepath", "How", "From Strava when you connect, each time you save an activity, and by checking Strava once a day."),
+            point("eye", "Who sees it", "Only you, unless you share a Fight total. In a Fight you join, its members see your total, daily progress and place after you tap Share. Never your activities or maps."),
+            point("hand.raised", "How to stop", "Tap Disconnect here, or remove FitFight in Strava’s settings."),
+            point("trash", "Deleting", "Disconnect stops FitFight from reading Strava. What FitFight already copied stays in your FitFight account until you delete your account."),
+        ].join(""), { padding: 16 });
     }
+    // Strava's own orange button, 48 points high, as its guidelines ask, then the Terms and Privacy line.
+    const connectButton = () => `<div class="vstack" style="gap:10px;align-items:flex-start"><button type="button" class="st-connect" aria-label="Connect with Strava" data-on="stravaConnect"><img src="${CONNECT_BUTTON}" alt="Connect with Strava"></button><p class="t-caption c-2">By connecting, you agree to our <button type="button" class="c-moss" data-on="${esc(external(`${siteRoot()}/terms`))}">Terms</button> and <button type="button" class="c-moss" data-on="${esc(external(`${siteRoot()}/privacy#strava`))}">Privacy Policy</button>.</p></div>`;
+    // "View on Strava": bold and Strava orange, as Strava's guidelines ask for links to its pages.
+    const viewOnStrava = () => `<span class="st-strava-link">View on Strava</span>`;
+    const NOTICES = {
+        connecting: ["Finish signing in to Strava in the window that opened.", "neutral", "arrow.triangle.2.circlepath"],
+        closedTest: ["Strava is in a small test right now. It opens to more people later.", "neutral", "hourglass"],
+        full: ["Every spot in the Strava test is taken. Try again in a few days.", "gold", "person.3"],
+        error: ["Couldn’t connect Strava. Try again.", "ember", "exclamationmark.triangle"],
+        revoked: ["You removed FitFight in Strava’s settings, so FitFight stopped reading Strava. Connect again to count Strava in Fights.", "ember", "xmark.octagon"],
+        disconnected: ["Disconnected. FitFight no longer reads Strava. What it already copied stays in your account until you delete your account.", "neutral", "checkmark.circle"],
+    };
     function sheet(p) {
         if (p.strava) { seed(p.strava); delete p.strava; }
         const st = ST();
         const state = st.state;
-        const connected = isConnected();
-        const parts = [`<p class="t-body c-2">${connected ? "Strava Fights count the activities FitFight copies from your Strava account. Steps Fights still read Apple Health." : "Connect Strava and Strava Fights count your rides, runs and other activities. Steps Fights still read Apple Health."}</p>`];
-        if (NOTICES[state]) { const [text, tone, glyph] = NOTICES[state]; parts.push(FF.notice(text, { tone, icon: glyph })); }
-        if (connected) {
-            const copying = state === "importing";
-            const accountPill = st.busy || copying ? `<span class="ff-pill neutral st-busy"><span class="spinner"></span>${copying ? "Copying" : "Updating"}</span>` : state === "noActivities" ? FF.pill("Fix", "softEmber") : FF.pill("Connected", "softMoss");
-            parts.push(FF.grouped([
-                FF.groupedRow({ title: "Strava account", subtitle: `Connected as ${st.athlete.name} · ${copying ? "Copying your history" : updated(st.lastSyncedAt)}`, icon: "figure.outdoor.cycle", subtitleTone: state === "noActivities" ? "ember" : "moss", trailing: accountPill, on: st.busy || copying ? null : "stravaRefresh" }),
-                FF.groupedRow({ title: "Your activities", subtitle: "The last 30 days, and what counts in each Fight", icon: "list.bullet", subtitleTone: "neutral", trailing: FF.chevron(), on: "present:stravaActivities" }),
-                FF.groupedRow({ title: "View on Strava", subtitle: "Your Strava profile", icon: "arrow.up.right", subtitleTone: "neutral", trailing: FF.chevron(), on: external(st.athlete.url) }),
-            ]));
-            if (copying) parts.push(`<p class="t-caption c-2 pf-footer">Your recent activities are in. Older ones arrive over the next few hours.</p>`);
+        const parts = [`<p class="t-body c-2">Connect Strava and Fights can count your Strava rides, runs and other activities.</p>`];
+        if (isConnected()) {
+            const subtitle = state === "importing" ? `Copying your Strava history: ${st.pagesRead} pages so far`
+                : state === "noActivities" ? "FitFight can’t see your activities. Connect again and keep activity access on."
+                : updated(st.lastSyncedAt);
+            parts.push(`<div class="vstack" style="gap:12px">${FF.grouped([
+                FF.groupedRow({ title: `Connected as ${st.athlete.name}`, subtitle, icon: "checkmark.circle", subtitleTone: state === "noActivities" ? "ember" : "moss" }),
+                FF.groupedRow({ title: "Your activities", subtitle: "Only you see them", icon: "list.bullet", subtitleTone: "neutral", trailing: FF.chevron(), on: "present:stravaActivities" }),
+                `<button type="button" class="ff-grow" data-on="${esc(external(st.athlete.url))}"><span class="grow">${viewOnStrava()}</span><span class="c-2">${icon("arrow.up.right")}</span></button>`,
+            ])}${state === "noActivities" ? connectButton() : ""}</div>`);
+        } else if (NOTICES[state]) {
+            const [text, tone, glyph] = NOTICES[state];
+            const notice = FF.notice(text, { tone, icon: glyph });
+            parts.push(["connecting", "closedTest", "full"].includes(state) ? notice : `<div class="vstack" style="gap:12px">${notice}${connectButton()}</div>`);
+        } else {
+            parts.push(connectButton());
         }
-        parts.push(FF.section("Your Strava data", points(), { extraTop: false }));
-        const canConnect = !connected && state !== "closedTest" && state !== "full";
-        if (canConnect || state === "noActivities") {
-            const busy = state === "connecting";
-            parts.push(`<button type="button" class="st-connect" aria-label="Connect with Strava" data-on="stravaConnect"${busy ? " disabled" : ""}><img src="${CONNECT_BUTTON}" alt="Connect with Strava"></button>`);
-            if (busy) parts.push(`<div class="st-waiting"><span class="spinner"></span><span class="t-caption c-2">Waiting for Strava…</span></div>`);
-            parts.push(`<p class="t-caption c-2 st-center">By connecting, you agree to our <button type="button" class="c-moss" data-on="${esc(external(`${siteRoot()}/privacy`))}">Privacy Policy</button> and <button type="button" class="c-moss" data-on="${esc(external(`${siteRoot()}/terms`))}">Terms</button>.</p>`);
-        }
-        if (connected) parts.push(FF.cta("Disconnect Strava", { kind: "ember", on: "present:stravaDisconnect" }));
-        if (connected) parts.push(poweredBy());
+        parts.push(FF.section("What connecting means", points(), { extraTop: false }));
+        if (isConnected()) parts.push(FF.cta("Disconnect Strava", { kind: "ember", on: "present:stravaDisconnect" }));
+        parts.push(poweredBy());
         return parts.join("");
     }
-    // The account row reloads the status.
-    action("stravaRefresh", () => {
-        const st = ST();
-        st.busy = true;
-        render();
-        setTimeout(() => { st.busy = false; st.lastSyncedAt = iso(Date.now()); render(); }, 800);
-    });
 
     // ─── Connecting: ASWebAuthenticationSession asks first, then Strava's authorize page, then the app finishes ───
     action("stravaConnect", () => present("stStravaConsent"));
@@ -8929,8 +8905,8 @@
         kind: "actions", title: "Disconnect Strava?",
         alert: () => ({
             title: "Disconnect Strava?",
-            message: "FitFight stops reading Strava, and you stop counting in live Strava Fights. What FitFight already copied stays in your FitFight account until you delete your account.",
-            buttons: [{ title: "Disconnect Strava", role: "destructive", on: "stravaDisconnect" }, { title: "Cancel", role: "cancel", on: "close" }],
+            message: "FitFight stops reading Strava, and your total stops counting in live Strava Fights. What FitFight already copied stays in your account until you delete your account.",
+            buttons: [{ title: "Disconnect", role: "destructive", on: "stravaDisconnect" }, { title: "Cancel", role: "cancel", on: "close" }],
         }),
     });
     action("stravaDisconnect", () => {
@@ -8959,82 +8935,71 @@
 
     // ─── Your activities (StravaActivitiesView): yours only; in a Fight, what counts and why not ───
     const REASONS = {
-        manual: "Not counted: typed in by hand", flagged: "Not counted: flagged on Strava", private: "Not counted: Only You on Strava",
-        outside_window: "Not counted: started before the Fight", duplicate: "Not counted: overlaps another activity", too_short: "Not counted: under 10 minutes",
-        hidden_stat: "Not counted: calories hidden on Strava",
+        manual: "Not counted: typed in by hand", flagged: "Not counted: flagged on Strava", private: "Not counted: only you can see it on Strava",
+        sport: "Not counted: another sport", outside_window: "Not counted: outside the Fight", duplicate: "Not counted: overlaps another activity",
+        too_short: "Not counted: under 10 minutes", hidden_stat: "Not counted: you hid this number on Strava",
     };
     const TYPE_WORDS = { Ride: "Ride", GravelRide: "Gravel ride", VirtualRide: "Virtual ride", EBikeRide: "E-bike ride", Run: "Run", Hike: "Hike", Swim: "Swim" };
-    const TYPE_ICONS = { Ride: "bicycle", GravelRide: "bicycle", VirtualRide: "bicycle", EBikeRide: "bolt", Run: "figure.run", Hike: "figure.walk", Swim: "figure.pool.swim" };
+    // The same order as the server's scorer (strava-score.ts) for the reasons these sample activities have.
     function activitiesFor(f) {
         const all = ST().activities;
         if (!f) return all.filter((a) => Date.parse(a.start) > Date.now() - 30 * DAY).map((a) => ({ ...a, counted: null, reason: null }));
         const m = fightMetric(f);
         const start = Date.parse(f.windowStart), end = Date.parse(f.windowEnd);
-        // The Fight's relist covers a day before its start (strava-sync), so a ride just before the start shows why.
-        return all.filter((a) => Date.parse(a.start) >= start - DAY && Date.parse(a.start) < end).map((a) => {
-            let reason = a.manual ? "manual" : Date.parse(a.start) < start ? "outside_window" : !sportCounts(a.type, m.sportGroup) ? "sport" : m.key === "activity_count" && a.moving < 600 ? "too_short" : m.aggregation === "fastest" && a.best5k == null ? "sport" : null;
+        // The list covers a day before the Fight starts to a day after it ends, so a ride just outside shows why.
+        return all.filter((a) => Date.parse(a.start) >= start - DAY && Date.parse(a.start) < end + DAY).map((a) => {
+            const reason = a.manual ? "manual" : !sportCounts(a.type, m.sportGroup) ? "sport" : Date.parse(a.start) < start || Date.parse(a.start) >= end ? "outside_window"
+                : (m.key === "activity_count" && a.moving < 600) || (m.aggregation === "fastest" && a.best5k == null) ? "too_short" : null;
             return { ...a, counted: reason == null, reason };
         });
     }
-    const activityValue = (a, m) => (m.aggregation === "fastest" ? a.best5k : m.key === "moving_time" ? a.moving : m.key === "elevation_gain" ? a.elevation : m.key === "activity_count" ? 1 : a.distance);
-    const dayAndTime = (at) => new Date(at).toLocaleString("en-US", { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }).replace(/,(?=[^,]*$)/, " ·");
+    // What an activity adds in the Fight's measure; distance, or time without one, otherwise.
+    function activityValue(a, m) {
+        if (m?.key === "moving_time") return metricValue(a.moving, { key: "moving_time", aggregation: "total" });
+        if (m?.key === "elevation_gain") return metricValue(a.elevation, m);
+        if (m?.aggregation === "fastest") return metricValue(a.best5k, m);
+        return a.distance > 0 ? metricValue(a.distance, { key: "distance", aggregation: "total" }) : metricValue(a.moving, { key: "moving_time", aggregation: "total" });
+    }
+    // Strava's local wall-clock time as the app writes it: "Oct 20, 2026 at 7:30 AM".
+    const when = (at) => { const d = new Date(at); return `${d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })} at ${d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}`; };
+    const COUNTED_TITLES = { rides: "Your counted rides", ebike_rides: "Your counted e-bike rides", runs: "Your counted runs", walks_hikes: "Your counted walks and hikes", swims: "Your counted swims" };
     screen("stravaActivities", {
         kind: "sheet", title: "Your activities",
         render: (p) => {
             const f = p.fight ? fightById(p.fight) : null;
-            const m = f ? fightMetric(f) : { key: "distance", aggregation: "total", sportGroup: null };
+            const m = f ? fightMetric(f) : null;
             const list = activitiesFor(f);
-            const counted = list.filter((a) => a.counted);
-            const title = f ? `Your counted ${metricActivities(m)}` : "Your activities";
+            const counted = list.filter((a) => a.counted !== false);
+            const left = list.filter((a) => a.counted === false);
             const mine = f?.standings.find((s) => s.person === D().you);
-            const total = f ? (m.aggregation === "fastest" ? Math.min(...counted.map((a) => a.best5k)) : m.aggregation === "longest" ? Math.max(...counted.map((a) => activityValue(a, m))) : counted.reduce((sum, a) => sum + activityValue(a, m), 0)) : null;
-            const head = f
-                ? FF.card(`<div class="vstack" style="gap:4px"><span class="t-eyebrow c-2">${esc(listName(f))}</span><span class="fdv-big">${esc(counted.length ? metricValue(mine?.score ?? total, m) : "-")}</span><span class="t-caption c-2">${esc(`${counted.length} of ${list.length} ${list.length === 1 ? "activity counts" : "activities count"}`)}</span>${counted.some((a) => a.garmin) ? `<span class="fdv-garmin">Includes data from Garmin devices</span>` : ""}</div>`, { padding: 18 })
-                : `<p class="t-body c-2">The last 30 days from Strava. Only you see your activities.</p>`;
-            const rows = list.map((a) => {
-                const value = f ? metricValue(activityValue(a, m), m) : metricValue(a.distance, { key: "distance", aggregation: "total" });
-                const meta = [TYPE_WORDS[a.type] || a.type, dayAndTime(a.start), a.device].filter(Boolean).join(" · ");
-                const status = a.counted == null ? "" : a.counted ? `<span class="st-counted">${icon("checkmark")}Counted</span>` : `<span class="t-caption c-ember">${esc(a.reason === "sport" ? (a.type === "EBikeRide" ? "Not counted: e-bikes are their own sport" : `Not counted: not a ${metricActivity(m)}`) : REASONS[a.reason])}</span>`;
-                return FF.card(`<div class="hstack" style="gap:12px;align-items:flex-start"><span class="st-type">${icon(TYPE_ICONS[a.type] || "figure.outdoor.cycle")}</span><span class="grow vstack" style="gap:3px;min-width:0"><span class="hstack" style="gap:8px;align-items:baseline"><span class="t-rowTitle grow ellipsis">${esc(a.name)}</span><span class="st-value ${a.counted === false ? "c-2" : ""}">${esc(value)}</span></span><span class="t-caption c-2">${esc(meta)}</span><span class="hstack" style="gap:8px;margin-top:4px">${status}<span class="grow"></span><button type="button" class="st-view" data-on="${esc(external(`https://www.strava.com/activities/${a.id}`))}">View on Strava</button></span></span></div>`, { padding: 14 });
-            }).join("");
-            const foot = `<p class="t-caption c-2 pf-footer">${f ? "Only you see this list. Others in the Fight see only your total." : "Typed-in, flagged and Only You activities never count in a Fight."}</p>`;
-            return FF.screen(`${head}${rows || '<p class="t-body c-2">No activities yet.</p>'}${foot}${poweredBy()}`, { top: `<div class="pf-sheethead title">${FF.sheetHeader(title)}</div>`, clearance: false, bodyStyle: "padding-top:0" });
+            const rows = (items) => FF.grouped(items.map((a) => `<div class="st-activity"><div class="hstack" style="gap:12px;align-items:baseline"><span class="t-rowTitle grow ${a.counted === false ? "c-2" : ""}">${esc(a.name || TYPE_WORDS[a.type] || a.type)}</span><span class="st-value ${a.counted === false ? "c-2" : ""}">${esc(activityValue(a, m))}</span></div><span class="t-caption c-2">${esc([when(a.start), TYPE_WORDS[a.type] || a.type, a.device].filter(Boolean).join(" · "))}</span>${a.counted === false ? `<span class="t-caption c-ember">${esc(REASONS[a.reason])}</span>` : ""}<button type="button" class="st-activity-link" data-on="${esc(external(`https://www.strava.com/activities/${a.id}`))}">${viewOnStrava()}</button></div>`));
+            const parts = [`<p class="t-body c-2">${f ? "Only you see this list. The Fight’s members see only your total." : "The last 30 days. Only you see this list."}</p>`];
+            if (f && counted.length && mine?.score != null) parts.push(`<div class="vstack" style="gap:3px"><span class="fdv-big">${esc(metricValue(mine.score, m))}</span><span class="t-caption c-2">${esc(`Your ${lowerFirst(metricLabel(m))}`)}</span></div>`);
+            if (!list.length) parts.push(`<p class="t-body c-2 st-empty">${f ? "No Strava activities in this Fight yet." : "No Strava activities in the last 30 days."}</p>`);
+            if (counted.length) parts.push(FF.section(f ? "Counted" : "Activities", rows(counted), { extraTop: false }));
+            if (left.length) parts.push(FF.section("Not counted", rows(left), { extraTop: false }));
+            parts.push(poweredBy());
+            return FF.screen(parts.join(""), { top: `<div class="pf-sheethead title">${FF.sheetHeader(f ? COUNTED_TITLES[m.sportGroup] || "Your counted activities" : "Your activities")}</div>`, clearance: false, bodyStyle: "padding-top:0" });
         },
     });
-    const listName = (f) => {
-        const stored = (f.name || "").trim(), act = (f.actionText || "").trim();
-        return !stored || stored === "Steps Fight" ? act || stored || "Steps Fight" : stored;
-    };
 
-    // ─── In a Strava Fight: Details, Stop sharing, Share again, Restart on Apple Health ───
+    // ─── In a Strava Fight: Your Strava total (Stop sharing, Share again), Restart on Apple Health ───
+    // Stop sharing withdraws your consent in this Fight; Share again gives it under the same words.
     function detailsSection(f) {
-        const m = fightMetric(f);
         const mine = f.standings.find((s) => s.person === D().you);
-        const acts = metricActivities(m);
-        const rows = FF.grouped([
-            FF.groupedRow({ title: "What counts", subtitle: `Strava ${acts} that start during the Fight. Typed in by hand, flagged and Only You activities don’t.`, icon: "checkmark.circle", subtitleTone: "neutral" }),
-            FF.groupedRow({ title: "Result", subtitle: "Final a day after the end, so late uploads count.", icon: "clock", subtitleTone: "neutral" }),
-            mine && !mine.invited ? FF.groupedRow({ title: `Your counted ${acts}`, subtitle: "Only you see them", icon: "list.bullet", subtitleTone: "neutral", trailing: FF.chevron(), on: `present:stravaActivities?fight=${encodeURIComponent(f.id)}` }) : "",
-        ]);
-        let card;
-        if (f.sharing === "own_only") {
-            card = `<p class="t-body c-2">Strava sharing is off right now. Only you see your Strava numbers, and this Fight ends with no winner.</p>${restartButton(f)}`;
-        } else if (mine?.valueState === "not_sharing") {
-            card = `<p class="t-body c-2">You stopped sharing. The others see “Not sharing” and you can’t win.</p><p class="t-caption c-2">${esc(consent(m))}</p>${FF.button("Share again", { full: true, on: `stravaShareAgain:${f.id}` })}`;
-        } else if (mine?.valueState === "disconnected") {
-            card = `<p class="t-body c-2">Strava is disconnected, so this Fight can’t count your activities.</p>${FF.button("Open Strava", { kind: "secondary", full: true, on: "present:sourceGuide?id=strava" })}`;
-        } else if (mine && !mine.invited && f.serverState !== "final") {
-            card = `<p class="t-body c-2">${esc(`Its members see your ${lowerFirst(metricLabel(m))}, daily progress and place. Never your ${acts} or maps.`)}</p>${FF.button("Stop sharing", { kind: "secondary", full: true, on: `present:stravaStopSharing?id=${encodeURIComponent(f.id)}` })}`;
-        } else {
-            card = `<p class="t-body c-2">${esc(`Members saw each other’s ${lowerFirst(metricLabel(m))}, daily progress and place. Never their ${acts} or maps.`)}</p>`;
-        }
-        return FF.section("Strava", `${rows}${FF.card(`<div class="vstack" style="gap:12px">${card}</div>`, { padding: 16 })}${poweredBy()}`);
+        const state = mine?.valueState || "shown";
+        const open = f.status === "live" || f.status === "pending";
+        if (!mine || mine.invited || f.sharing === "own_only" || !open || (state !== "shown" && state !== "not_sharing")) return "";
+        const body = state === "not_sharing"
+            ? `<p class="t-caption c-2">${esc(consent(fightMetric(f)))}</p>${FF.button("Share again", { full: true, on: `stravaShareAgain:${f.id}` })}`
+            : `<p class="t-caption c-2">The members of this Fight see your total, daily progress and place. Never your activities or maps.</p>${FF.button("Stop sharing", { kind: "ghost", full: true, on: `present:stravaStopSharing?id=${encodeURIComponent(f.id)}` })}`;
+        return FF.section("Your Strava total", `<div class="vstack" style="gap:10px">${body}</div>`);
     }
     screen("stravaStopSharing", {
         kind: "actions", title: "Stop sharing?",
         alert: (p) => ({
             title: "Stop sharing in this Fight?",
-            message: "The others see “Not sharing” instead of your number. You stay in the Fight but can’t win. You can share again later.",
+            message: "The others see “Not sharing” instead of your total. You stay in the Fight but can’t win it. You can share again later.",
             buttons: [{ title: "Stop sharing", role: "destructive", on: `stravaStopSharing:${p.id}` }, { title: "Cancel", role: "cancel", on: "close" }],
         }),
     });
@@ -9050,30 +9015,21 @@
         if (mine) { Object.assign(mine, { valueState: "shown", score: mine.keptScore ?? 0 }); rankFight(f); }
         render();
     });
-    // Restart on Apple Health (S8): the same people, the same length, distance from Apple Health. Only sports Apple
-    // Health measures have one: rides, runs and walks, swims.
-    const HEALTH_GROUP = { rides: "rides", runs: "runs_walks", walks_hikes: "runs_walks", swims: "swims" };
-    function restartButton(f) {
-        const m = fightMetric(f);
-        if (m.key !== "distance" || m.aggregation !== "total" || !HEALTH_GROUP[m.sportGroup]) return "";
-        return `<div class="vstack" style="gap:8px">${FF.button("Restart on Apple Health", { kind: "secondary", full: true, on: `present:stravaRestart?id=${encodeURIComponent(f.id)}` })}<p class="t-caption c-2 st-center">${esc(`A new Fight with the same people that counts ${lowerFirst(metricLabel({ key: "distance", aggregation: "total", sportGroup: HEALTH_GROUP[m.sportGroup] }))} from Apple Health.`)}</p></div>`;
+    // Restart on Apple Health (S8): the same people, the same length, distance from Apple Health from now. Only sports
+    // Apple Health measures as one distance have it: rides (e-bikes too), runs and walks, swims (appleHealthRestart).
+    const HEALTH_GROUP = { rides: "rides", ebike_rides: "rides", runs: "runs_walks", walks_hikes: "runs_walks", swims: "swims" };
+    // Strava sharing is off: every other member shows Hidden, and the Fight can restart on Apple Health distance.
+    function sharingOffNotice(f) {
+        const group = HEALTH_GROUP[fightMetric(f).sportGroup];
+        const notice = FF.notice(f.status === "finished" ? "Strava sharing is off. Only you see your Strava numbers." : "Strava sharing is off. Only you see your Strava numbers, and this Fight ends without a winner.", { tone: "neutral", icon: "eye.slash" });
+        const restart = group && f.status !== "invited"
+            ? `${FF.button("Restart on Apple Health", { kind: "secondary", full: true, on: `stravaRestart:${f.id}` })}<p class="t-caption c-2">${esc(`Starts a new Fight with the same people, counting ${lowerFirst(metricLabel({ key: "distance", aggregation: "total", sportGroup: group }))} from Apple Health from now.`)}</p>`
+            : "";
+        return `<div class="vstack" style="gap:10px">${notice}${restart}</div>`;
     }
-    screen("stravaRestart", {
-        kind: "actions", title: "Restart on Apple Health?",
-        alert: (p) => {
-            const f = fightById(p.id);
-            const m = f ? fightMetric(f) : null;
-            const label = m ? lowerFirst(metricLabel({ key: "distance", aggregation: "total", sportGroup: HEALTH_GROUP[m.sportGroup] })) : "distance";
-            return {
-                title: "Restart on Apple Health?",
-                message: `This starts a new Fight with the same people that counts ${label} from Apple Health. Each of them gets an invite. This Strava Fight still ends with no winner.`,
-                buttons: [{ title: "Restart on Apple Health", on: `stravaRestart:${p.id}` }, { title: "Cancel", role: "cancel", on: "close" }],
-            };
-        },
-    });
     action("stravaRestart", (id) => {
         const f = fightById(id);
-        if (!f) return dismiss();
+        if (!f) return;
         const m = fightMetric(f);
         const now = Date.now();
         const next = `${f.id}-health`;
@@ -9146,26 +9102,24 @@
         },
     });
 
-    globalThis.STRAVA = { seed, status, tester, consent, joinBlock, settingsRow, sheet, poweredBy, restartButton, detailsSection, scenario };
+    globalThis.STRAVA = { seed, status, tester, consent, joinBlock, settingsRow, sheet, poweredBy, sharingOffNotice, detailsSection, scenario };
 
     addCSS(`
-        .st-connect { display: block; align-self: center; height: 48px; margin-top: 4px; border-radius: 6px; }
+        .st-connect { display: block; height: 48px; border-radius: 6px; }
+        .st-point { display: flex; gap: 12px; align-items: flex-start; }
+        .st-point + .st-point { margin-top: 16px; }
+        .st-point-icon { display: grid; place-items: center; flex: none; width: 26px; height: 26px; border-radius: 50%; background: var(--control); color: var(--text); font-size: 13px; }
+        .st-strava-link { font-size: 13px; font-weight: 800; color: #FC5200; }
         .st-connect img { height: 48px; width: auto; }
         .st-connect:disabled { opacity: 0.45; cursor: default; }
-        .st-waiting { display: flex; align-items: center; justify-content: center; gap: 8px; color: var(--textSecondary); }
-        .st-waiting .spinner { width: 16px; height: 16px; }
         .st-center { text-align: center; }
         .st-powered { display: flex; justify-content: center; padding: 6px 0 2px; }
         .st-powered img { height: 13px; width: auto; }
-        .st-busy { display: inline-flex; gap: 6px; }
-        .st-busy .spinner { width: 12px; height: 12px; border-width: 1.5px; }
-        .st-type { display: grid; place-items: center; flex: none; width: 36px; height: 36px; border-radius: 9px; background: var(--control); color: var(--textDim); font-size: 19px; }
-        .st-value { flex: none; font-size: 16px; font-weight: 800; letter-spacing: -0.01em; color: var(--text); }
+        .st-activity { display: flex; flex-direction: column; gap: 6px; padding: 12px 16px; }
+        .st-activity-link { align-self: flex-start; }
+        .st-value { flex: none; font-size: 17px; font-weight: 800; letter-spacing: -0.02em; color: var(--text); }
         .st-value.c-2 { color: var(--textSecondary); }
-        .st-counted { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 800; color: var(--mossText); }
-        .st-counted svg { stroke-width: 2.6; }
-        /* Strava's rule for "View on Strava": bold, underlined or orange. Bold and underlined, in FitFight's ink. */
-        .st-view { flex: none; font-size: 12px; font-weight: 800; text-decoration: underline; text-underline-offset: 2px; color: var(--text); }
+        .st-empty { min-height: 80px; display: grid; place-items: center; }
         .st-web { background: var(--ios-sheet); }
         .st-web-page { flex: 1; min-height: 0; overflow-y: auto; padding: 12px 16px calc(var(--safe-bottom) + 16px); display: flex; flex-direction: column; }
         .st-web-app { width: 64px; height: 64px; border-radius: 15px; align-self: center; margin-top: 8px; }
@@ -9213,7 +9167,7 @@
         ["October Ride: Histogram", `${ride}&chart=histogram`],
         ["October Ride: Pace", `${ride}&chart=pace`],
         ["Your counted rides", `${ride}/~stravaActivities?fight=ride`, { note: "Tap your own row. Typed in by hand and e-bike ride not counted" }],
-        ["Details: Strava, Stop sharing", `${ride}&pane=details`],
+        ["Details: Your Strava total, Stop sharing", `${ride}&pane=details`],
         ["Stop sharing in this Fight?", `${ride}&pane=details/~stravaStopSharing?id=ride`],
         ["Invitees: names only", `${ride}&scenario=invitee`, { note: "Just created, nobody joined yet" }],
         ["Sam: Not sharing", `${ride}&scenario=notSharing`],
@@ -9225,7 +9179,6 @@
         ["Sharing off: no winner", `${ride}&scenario=noWinner`],
         ["Sharing off everywhere", `${ride}&scenario=sharingOff`, { note: "Also the Fights card, New and the Strava sheet. Sharing back on undoes it" }],
         ["Sharing back on", `${ride}&scenario=sharingOn`],
-        ["Restart on Apple Health?", `${ride}&scenario=hidden/~stravaRestart?id=ride`],
         ["Edit October Ride", `${ride}/~editFight?id=ride`, { note: "Measure locked, invite only, no repeat" }],
         ["Moving time: all sports, 1 v 1", "#fights/fight?id=minutes"],
         ["Fastest 5k: lowest time wins", "#fights/fight?id=fast5k", { note: "Only after the hidden-stats check" }],
@@ -11159,7 +11112,7 @@
                 "People whose WHOOP login FitFight can use now. A login WHOOP stopped accepting does not count. WHOOP records are collected only: Fights do not score them. There is no comparison.",
                 (r) => `${r.count(r.value, "person has", "people have")} WHOOP connected now.`, fixed([23, null], [4, null])),
             card("strava_connections", "Strava spots used, of 10", "count", true, "Strava connections now. Strava allows 10 until it reviews FitFight.",
-                "People whose Strava login FitFight can use now, out of the 10 that Strava allows until it reviews FitFight. A login Strava stopped accepting does not count. Strava records never reach any other card or chart. There is no comparison.",
+                "Strava logins FitFight holds now, out of the 10 that Strava allows until it reviews FitFight. A login Strava stopped accepting does not count. Someone who disconnected still counts until Strava confirms it removed FitFight. Strava records never reach any other card or chart. There is no comparison.",
                 (r) => `${r.count(r.value, "person has", "people have")} Strava connected now, of the 10 Strava allows.`, fixed([0, null], [3, null])),
             card("apple_health_people", "Weekly people sending Apple Health", "count", true, "Sent new Apple Health records in the last 7 days, vs the 7 before.",
                 "People whose phone sent at least one new Apple Health record in the last 7 days, up to now, compared with the 7 days before. Each person counts once. Fights score Steps from Apple Health. Other sources are collected only.",

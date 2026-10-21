@@ -568,19 +568,6 @@ function definitions(
                                 and (stages @> '[{"stage":"today_total"}]' or stages @> '[{"stage":"local_state"}]')
                         `,
                     },
-                    {
-                        // NOTE: a count of connections holding tokens, the one Strava number the dashboard shows.
-                        // Never count Strava activities, records or Fight values here.
-                        id: "strava_connections", title: "Strava connections", unit: "count", better: null,
-                        note: `Connected now, out of the ${STRAVA_MAX_CONNECTED} athletes Strava allows.`,
-                        definition: `People connected to Strava now, out of the ${STRAVA_MAX_CONNECTED} athletes Strava allows FitFight during its test. Someone who disconnected, or whose access Strava ended, does not count. A server where Strava is not set up yet shows an error.`,
-                        example: (r) => `${r.format(r.value)} of ${STRAVA_MAX_CONNECTED} Strava places are in use.`,
-                        query: sql`
-                            select count(*) filter (where access_token_expires_at is not null)::float8 as value,
-                                null::float8 as previous
-                            from private.strava_connections
-                        `,
-                    },
                 ],
                 charts: [
                     totalUsersChart, newUsersChart,
@@ -2797,6 +2784,19 @@ function definitions(
                             select count(*) filter (where access_token_expires_at is not null)::float8 as value,
                                 null::float8 as previous
                             from private.whoop_connections
+                        `,
+                    },
+                    {
+                        // NOTE: a count of connections holding tokens, the one Strava number the dashboard shows.
+                        // Never count Strava activities, records or Fight values here.
+                        id: "strava_connections", title: `Strava spots used, of ${STRAVA_MAX_CONNECTED}`, unit: "count", better: true,
+                        note: `Strava connections now. Strava allows ${STRAVA_MAX_CONNECTED} until it reviews FitFight.`,
+                        definition: `Strava logins FitFight holds now, out of the ${STRAVA_MAX_CONNECTED} that Strava allows until it reviews FitFight. A login Strava stopped accepting does not count. Someone who disconnected still counts until Strava confirms it removed FitFight. Strava records never reach any other card or chart. There is no comparison.`,
+                        example: (r) => `${r.count(r.value, "person has", "people have")} Strava connected now, of the ${STRAVA_MAX_CONNECTED} Strava allows.`,
+                        query: sql`
+                            select count(*) filter (where access_token_expires_at is not null)::float8 as value,
+                                null::float8 as previous
+                            from private.strava_connections
                         `,
                     },
                     {

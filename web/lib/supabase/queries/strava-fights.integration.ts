@@ -626,7 +626,7 @@ test("header-less responses stay byte-identical when Strava and distance Fights 
             '/fights/' || ${strava.id}, 'daily_status', 'Keep going', 'Keep going')
     `;
     assert.equal(await readDailyStatusRecap(alex.id, strava.id, database), null, "no daily check-in reads a Strava Fight");
-    const dashboard = await readAdminDashboard("overview", 30, "staging", database);
+    const dashboard = await readAdminDashboard("metrics", 30, "staging", database);
     const card = dashboard.cards.find((row) => row.id === "strava_connections");
     assert.ok(card && card.value !== null && card.value >= 2, "the admin card counts connections that hold tokens");
 });

@@ -329,7 +329,7 @@ struct YouView: View {
                 .presentationBackground(themeStore.theme.bg)
         }
         .sheet(isPresented: $showingStrava) {
-            StravaSheet(privacy: sitePage("privacy"), terms: sitePage("terms"))
+            StravaSheet(privacy: URL(string: "#strava", relativeTo: sitePage("privacy"))!.absoluteURL, terms: sitePage("terms"))
                 .fitFightTheme(themeStore.theme)
                 .presentationBackground(themeStore.theme.bg)
         }

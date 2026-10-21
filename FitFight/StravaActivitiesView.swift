@@ -220,7 +220,8 @@ struct StravaActivitiesView: View {
         }
     }
 
-    /// The Simulator preview's rides: the same synthetic list as contracts/fixtures/strava-activities.json.
+    /// The Simulator preview's rides: the same synthetic list as contracts/fixtures/strava-activities.json,
+    /// newest first as the server sends them.
     private static var preview: FitFightStravaActivities? {
         func activity(_ id: Int, _ name: String, _ type: String, _ day: Int, _ meters: Int, _ seconds: Int,
                       _ device: String?, counted: Bool, reason: String?) -> String {
@@ -234,12 +235,12 @@ struct StravaActivitiesView: View {
         }
         let json = """
         {"unit": "meters", "total": 180100, "activities": [
-        \(activity(1, "Morning Ride", "Ride", 20, 42_000, 5_400, "Garmin Edge 1030", counted: true, reason: nil)),
-        \(activity(2, "Zwift: Watopia", "VirtualRide", 21, 56_500, 5_520, "Zwift", counted: true, reason: nil)),
-        \(activity(3, "Gravel loop", "GravelRide", 22, 41_700, 6_300, "Garmin Edge 1030", counted: true, reason: nil)),
         \(activity(4, "Commute", "Ride", 23, 39_900, 5_100, "Strava App", counted: true, reason: nil)),
+        \(activity(3, "Gravel loop", "GravelRide", 22, 41_700, 6_300, "Garmin Edge 1030", counted: true, reason: nil)),
+        \(activity(6, "E-bike to work", "EBikeRide", 22, 12_300, 2_100, "Strava App", counted: false, reason: "sport")),
+        \(activity(2, "Zwift: Watopia", "VirtualRide", 21, 56_500, 5_520, "Zwift", counted: true, reason: nil)),
         \(activity(5, "Saturday ride", "Ride", 21, 40_000, 5_400, nil, counted: false, reason: "manual")),
-        \(activity(6, "E-bike to work", "EBikeRide", 22, 12_300, 2_100, "Strava App", counted: false, reason: "sport"))
+        \(activity(1, "Morning Ride", "Ride", 20, 42_000, 5_400, "Garmin Edge 1030", counted: true, reason: nil))
         ]}
         """
         return try? JSONDecoder().decode(FitFightStravaActivities.self, from: Data(json.utf8))

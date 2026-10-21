@@ -48,5 +48,5 @@ export function middleware(request: NextRequest) {
 }
 
 export const config = {
-    matcher: ["/", "/privacy", "/support", "/j/:code", "/r/:code"],
+    matcher: ["/", "/privacy", "/terms", "/support", "/j/:code", "/r/:code"],
 };

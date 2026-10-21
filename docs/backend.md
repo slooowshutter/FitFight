@@ -580,12 +580,16 @@ tick never interleave.
   frozen list (All sports means any sport except e-bikes); a start inside
   `[starts_at, ends_at)`; 10 minutes or more for Most activities; no hidden stat
   for calories or fastest. Overlapping activities across all sports count once:
-  the one with the larger measure stays.
+  the one with the better measure stays (ties: longer elapsed time, then the lower
+  id). `scoreStravaActivities` in `web/lib/scoring/strava-score.ts` holds these
+  rules, and `GET /api/v1/strava/activities` uses the same function, so the
+  activity list and the standings always agree.
 - **Aggregate:** sum (or count) for totals, max for longest, min of the best effort
   for fastest. No qualifying activity in a longest or fastest Fight means no
   snapshot and a null value.
-- **Snapshot:** an input hash of the counted activities. An unchanged hash only
-  touches the latest snapshot. Otherwise a new snapshot stores the value and
+- **Snapshot:** an input hash of the counted activities and the civil day scored
+  through (`complete` after the end), so the chart gains at most one point a day.
+  An unchanged hash only touches the latest snapshot. Otherwise a new snapshot stores the value and
   cumulative, running max or running min `metric_checkpoints` per civil day.
   `garmin_sourced` is set, then `recalculateFight` runs after the commit.
 - **Ranking:** `score-fight.ts` has a direction (`fastest` means lower wins) and
@@ -611,8 +615,9 @@ Whatever the switch says, Strava values never reach profiles, records, rivalries
 `/me/rivalries`, the daily check-in and its AI status, Health upload sets, the
 legacy NDJSON upload, notifications with a number, PostHog, or the admin charts.
 Each of those readers filters `fight.metric = 'steps'` or rejects the Fight. The
-admin dashboard has one Strava card, "Strava connections N of 10" (connections
-holding tokens), on the iPhone and the web. Feedback sent from a Strava screen
+admin dashboard has one Strava card, "Strava spots used, of 10" in Metrics
+(connections holding tokens, which is what Strava counts), on the iPhone and the
+web. Feedback sent from a Strava screen
 skips the automatic Cursor launch and waits for Marc.
 
 ### The switch and its hotfix path
@@ -642,12 +647,18 @@ Marc chose to keep every Strava row (21 Oct 2026). Nothing in the Strava code
 deletes a row, and there is no purge job.
 
 - **Disconnect** (in the app, removing FitFight in Strava, or a refused refresh):
-  an in-app disconnect also calls Strava's `/oauth/revoke` while FitFight still
-  holds a token. The server clears the sealed tokens, sets `disconnected_at` and
-  `disconnect_reason`, sets the `data_sources` row to `disconnected`, and sets
-  `score_state = 'disconnected'` in the account's live and awaiting Strava Fights,
-  then recalculates. Finished Fights stay as they are. Every record and activity
-  stays.
+  the server sets `disconnected_at` and `disconnect_reason`, sets the
+  `data_sources` row to `disconnected`, and sets `score_state = 'disconnected'` in
+  the account's live and awaiting Strava Fights, then recalculates. Finished
+  Fights stay as they are. Every record and activity stays. Strava deauthorization
+  and a refused refresh clear the sealed tokens at once. An in-app disconnect sets
+  `revoke_pending` and keeps the sealed tokens until Strava confirms the revoke:
+  the server calls `POST https://www.strava.com/oauth/deauthorize` with the
+  access token, which is the endpoint Strava documents (the plan's
+  `/oauth/revoke` does not exist). A 401 counts as already revoked. If Strava
+  does not confirm, the hourly tick tries again. The person counts as
+  disconnected from the start, but keeps one of Strava's 10 spots until the
+  revoke succeeds.
 - **An activity deleted on Strava**, or missing from a relist, is confirmed with a
   GET that returns 404. Then `removed_at` and `removed_reason` are set, the row
   stays, and the Fights rescore. After final, the member's number is removed and

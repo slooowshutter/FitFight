@@ -20,11 +20,11 @@ import {
     stravaTokenFault,
 } from "@/lib/strava/strava";
 import { stepStravaUsers } from "@/lib/strava/strava-sync";
-import type {
-    StravaActivityFightRow,
-    StravaActivityReadRow,
-} from "@/lib/supabase/queries/strava-supabase-query";
-import { stravaActivitySchema } from "@/lib/types/strava/strava";
+import type { StravaScoreFightRow } from "@/lib/types/fights/strava-score";
+import {
+    stravaActivitySchema,
+    type StravaActivityReadRow,
+} from "@/lib/types/strava/strava";
 
 const WEBHOOK_SECRET = "a".repeat(20) + "B_-".repeat(7) + "z".repeat(2);
 process.env.STRAVA_CLIENT_SECRET = "test-client-secret";
@@ -516,7 +516,10 @@ test("an activity detail becomes one row: local time, zone, best efforts, hidden
 });
 
 test("Fight activities: what counts, why not, overlaps across sports, and the total", () => {
-    const fight: StravaActivityFightRow = {
+    const fight: StravaScoreFightRow = {
+        id: "f0000000-0000-4000-8000-0000000000a1",
+        state: "live",
+        time_zone: "Europe/Paris",
         metric: "distance",
         metric_aggregation: "total",
         sport_types: [
@@ -532,6 +535,7 @@ test("Fight activities: what counts, why not, overlaps across sports, and the to
         starts_at: new Date("2026-10-19T07:00:00Z"),
         ends_at: new Date("2026-10-26T07:00:00Z"),
     };
+    const now = fight.ends_at;
     let nextId = 100;
     const activity = (
         fields: Partial<StravaActivityReadRow>,
@@ -583,7 +587,7 @@ test("Fight activities: what counts, why not, overlaps across sports, and the to
         activity({ start_date: new Date("2026-10-26T07:00:00Z") }),
         activity({ start_date: new Date("2026-10-19T06:59:59Z") }),
     ];
-    const ride = classifyStravaFightActivities(fight, rows);
+    const ride = classifyStravaFightActivities(fight, rows, now);
     assert.deepEqual(ride.reasons, [
         null,
         null,
@@ -604,6 +608,7 @@ test("Fight activities: what counts, why not, overlaps across sports, and the to
         classifyStravaFightActivities(
             { ...fight, manual_activities: "include" },
             rows,
+            now,
         ).reasons[5],
         null,
     );
@@ -612,6 +617,7 @@ test("Fight activities: what counts, why not, overlaps across sports, and the to
     const all = classifyStravaFightActivities(
         { ...fight, sport_types: null },
         rows,
+        now,
     );
     assert.equal(all.reasons[3], "sport");
     assert.equal(all.reasons[4], "duplicate");
@@ -629,6 +635,7 @@ test("Fight activities: what counts, why not, overlaps across sports, and the to
                 start_date: new Date("2026-10-20T12:00:00Z"),
             }),
         ],
+        now,
     );
     assert.deepEqual(count.reasons, [null, "too_short"]);
     assert.equal(count.total, 1);
@@ -638,12 +645,16 @@ test("Fight activities: what counts, why not, overlaps across sports, and the to
         classifyStravaFightActivities(
             { ...fight, metric_aggregation: "longest" },
             rows,
+            now,
         ).total,
         40_100.5,
     );
     assert.equal(
-        classifyStravaFightActivities(fight, [activity({ manual: true })])
-            .total,
+        classifyStravaFightActivities(
+            fight,
+            [activity({ manual: true })],
+            now,
+        ).total,
         null,
     );
 
@@ -673,13 +684,15 @@ test("Fight activities: what counts, why not, overlaps across sports, and the to
             start_date: new Date("2026-10-22T08:00:00Z"),
         }),
     ];
-    const fastestResult = classifyStravaFightActivities(fastest, runs);
+    const fastestResult = classifyStravaFightActivities(fastest, runs, now);
     assert.deepEqual(fastestResult.reasons, [null, null, "hidden_stat"]);
     assert.equal(fastestResult.total, 1388);
     assert.equal(
-        classifyStravaFightActivities(fastest, [
-            activity({ sport_type: "Run" }),
-        ]).total,
+        classifyStravaFightActivities(
+            fastest,
+            [activity({ sport_type: "Run" })],
+            now,
+        ).total,
         null,
     );
 
@@ -687,6 +700,7 @@ test("Fight activities: what counts, why not, overlaps across sports, and the to
     const calories = classifyStravaFightActivities(
         { ...fight, metric: "calories" },
         [activity({ hidden_stats: ["calories"] })],
+        now,
     );
     assert.deepEqual(calories.reasons, ["hidden_stat"]);
 });

@@ -74,7 +74,7 @@ test("the language link saves the choice and returns to the clean address", () =
 });
 
 test("only the website pages run the language check", () => {
-    for (const path of ["/", "/privacy", "/support", "/j/ABCD", referral]) {
+    for (const path of ["/", "/privacy", "/terms", "/support", "/j/ABCD", referral]) {
         assert.equal(unstable_doesMiddlewareMatch({ config, url: path }), true);
     }
     for (const path of [

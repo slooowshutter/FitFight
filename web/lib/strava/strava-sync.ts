@@ -35,13 +35,13 @@ import {
     saveStravaRecords,
     saveStravaSubscription,
     saveStravaSyncOutcome,
-    type StravaActivityWrite,
 } from "@/lib/supabase/queries/strava-supabase-query";
 import {
     stravaActivitySchema,
     stravaPushSubscriptionListSchema,
     stravaPushSubscriptionSchema,
     type StravaActivityRemovedReason,
+    type StravaActivityWrite,
     type StravaRecordType,
 } from "@/lib/types/strava/strava";
 

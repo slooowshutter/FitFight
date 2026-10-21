@@ -9,7 +9,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { createDatabaseClient } from "@/lib/supabase/postgres";
 import { acceptingFightSchema, acceptingInviteSchema } from "@/lib/types/fights/participation-acceptance";
 import { joiningMemberRowSchema, joiningSeriesRowSchema } from "@/lib/types/fights/joinable-fight";
-import type { FightJoinStart } from "@/lib/types/fights/join-start";
+import type { FightJoinClient, FightJoinStart } from "@/lib/types/fights/join-start";
 import type { StravaFightAccess } from "@/lib/types/fights/strava-score";
 import { publishDistanceFightScores } from "./activity-pipeline-supabase-query";
 import { ensureAppleHealthSource } from "./apple-health-source-supabase-query";
@@ -29,7 +29,7 @@ import {
 export async function acceptFightParticipation(
     userId: string, fightId: string, personalTarget: number | undefined, start: FightJoinStart,
     now: Date, tokenHash?: string, database: Sql = createDatabaseClient(), admin = createAdminClient(),
-    client: { metrics: boolean; shareConsentVersion?: number } = { metrics: false },
+    client: FightJoinClient = { metrics: false },
     access: StravaFightAccess = stravaFightAccess(),
 ) {
     const source = await ensureAppleHealthSource(userId, { admin });

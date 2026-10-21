@@ -2,13 +2,13 @@ import { hashInviteToken } from "@/lib/domain/invites/token";
 import { ApiError } from "@/lib/http";
 import { createDatabaseClient } from "@/lib/supabase/postgres";
 import { acceptingInviteSchema } from "@/lib/types/fights/participation-acceptance";
-import type { FightJoinStart } from "@/lib/types/fights/join-start";
+import type { FightJoinClient, FightJoinStart } from "@/lib/types/fights/join-start";
 import { acceptFightParticipation } from "./accept-fight-participation-supabase-query";
 
 export async function acceptInvite(
     userId: string, rawToken: string, personalTarget?: number,
     start: FightJoinStart = "now", now: Date = new Date(),
-    client: { metrics: boolean; shareConsentVersion?: number } = { metrics: false },
+    client: FightJoinClient = { metrics: false },
 ) {
     const token = decodeURIComponent(rawToken).trim();
     if (!token) throw new ApiError(400, "validation", "Missing invite token");

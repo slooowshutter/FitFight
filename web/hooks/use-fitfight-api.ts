@@ -2,7 +2,11 @@
 
 import { useEffect, useState } from "react";
 import { z } from "zod";
-import { apiBase, browserSupabase } from "@/lib/supabase/browser-client";
+import {
+    apiBase,
+    browserProjectURL,
+    browserSupabase,
+} from "@/lib/supabase/browser-client";
 import { apiErrorResponseSchema, type ErrorCode } from "@/lib/types/http/error";
 
 /** Calls the same `/api/v1` the iPhone app uses, as the signed-in person, and parses the answer with its schema. */
@@ -18,6 +22,10 @@ export async function fitfightApi<Schema extends z.ZodTypeAny>(
     const { data } = await browserSupabase.auth.getSession();
     const headers = new Headers({
         authorization: `Bearer ${data.session?.access_token ?? ""}`,
+        // Like the iPhone app: names the login's project, so a dashboard on the other project accepts it.
+        "x-fitfight-auth-project": new URL(browserProjectURL).hostname.split(
+            ".",
+        )[0],
     });
     if (options.body !== undefined)
         headers.set("content-type", "application/json");

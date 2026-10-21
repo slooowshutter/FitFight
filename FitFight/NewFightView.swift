@@ -159,7 +159,7 @@ struct NewFightView: View {
                 .presentationBackground(theme.bg)
         }
         .sheet(isPresented: $showingStrava) {
-            StravaSheet(privacy: YouView.sitePage("privacy"), terms: YouView.sitePage("terms"))
+            StravaSheet()
                 .fitFightTheme(theme)
                 .presentationBackground(theme.bg)
         }
@@ -615,8 +615,11 @@ struct NewFightView: View {
         guard canStart else { return false }
         guard model.beginCreateFight() else { return false }
 
-        let startsAt = customSchedule ? customStart : Date()
-        let endsAt = customSchedule ? customEnd : endDate(from: startsAt)
+        var startsAt = customSchedule ? customStart : Date()
+        var endsAt = customSchedule ? customEnd : endDate(from: startsAt)
+        if !metric.isSteps && !metric.isStrava {
+            (startsAt, endsAt) = FightComposer.wholeDays(startsAt, endsAt, timeZone: fightTimeZone)
+        }
         let title = fightTitle.trimmingCharacters(in: .whitespacesAndNewlines)
         let action = actionText.trimmingCharacters(in: .whitespacesAndNewlines)
 
@@ -631,7 +634,8 @@ struct NewFightView: View {
                 // Strava Fights are invite-only, and only Steps repeat; the server refuses a repeating Strava Fight.
                 visibility: visibilityJoinable && !metric.isStrava ? "joinable" : "invite_only",
                 recurring: recurring && metric.isSteps,
-                scheduled: customSchedule,
+                // A distance Fight whose first day is today starts now, from midnight.
+                scheduled: customSchedule && startsAt > Date(),
                 metric: metric
             )
             if (model.createError ?? "").isEmpty {

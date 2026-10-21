@@ -807,7 +807,7 @@ The Score is the member's best 5k time inside any counted run, from Strava's bes
 }
 ```
 
-The Score comes from Apple's merged walking + running distance. Rides use cycling distance and Swims use swimming distance.
+The Score comes from Apple's merged walking + running distance. Rides use cycling distance and Swims use swimming distance. Apple Health gives one total per day, so the Fight covers whole days in its time zone, from midnight on its first day to midnight on its end day.
 
 ### The catalog
 
@@ -844,9 +844,9 @@ Not offered: elevation loss (Strava's API does not give it), elapsed time (it re
 - **Ties.** Equal Scores share a rank, as for Steps.
 - **Daily progress.** Each civil day in the Fight's time zone has a checkpoint: the running total, the running longest, or the running fastest.
 - **End.** A Strava Fight is final 24 hours after `ends_at`, so late uploads count. It never finishes early, because a total can go down when someone deletes a duplicate.
-- **After the result.** Places and the winner are frozen. If someone deletes a counted activity, makes it Only You, or Strava flags it, their number disappears and the places stay.
+- **After the result.** Places and the winner are frozen. If someone deletes an activity the final total counted, makes it Only You, or Strava flags it, their number disappears and the places stay. An upload after the result never changes a finished Fight, even when it overlaps a counted activity. The final snapshot keeps the ids of the activities it counted (`counted_activity_ids`) for this check.
 - **Losers.** Everyone who did not win owes the loser's action, including a member who stopped sharing.
-- **The switch.** When sharing is off, live Strava Fights end with no winner and offer a restart as an Apple Health distance Fight with the same people.
+- **The switch.** When sharing is off, live Strava Fights end with no winner. Rides, E-bike rides, Runs, Walks and hikes, and Swims Fights offer a restart as an Apple Health distance Fight with the same people and the same length; it always counts distance. Other sports have no restart.
 
 ## Current scope
 

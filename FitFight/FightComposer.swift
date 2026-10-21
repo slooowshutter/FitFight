@@ -48,6 +48,16 @@ enum FightComposer {
             ?? startsAt.addingTimeInterval(TimeInterval(days * 86_400))
     }
 
+    /// Apple Health sends distance as one total per day, so a distance Fight covers whole days in its
+    /// zone: from midnight on its first day to midnight as its end day begins. The server stores the same.
+    static func wholeDays(_ startsAt: Date, _ endsAt: Date, timeZone: TimeZone) -> (startsAt: Date, endsAt: Date) {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = timeZone
+        let start = calendar.startOfDay(for: startsAt)
+        let end = calendar.startOfDay(for: endsAt)
+        return (start, end > start ? end : calendar.date(byAdding: .day, value: 1, to: start) ?? start.addingTimeInterval(86_400))
+    }
+
     static func moveWallTime(_ date: Date, from oldZone: TimeZone, to newZone: TimeZone) -> Date {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = oldZone
@@ -238,11 +248,12 @@ struct FightComposerDurationPage: View {
                     : String(appLocalized: "Activities that start after the exact end time do not count.")
         }
         if !metric.isSteps {
+            // Apple Health distance: whole days (FightComposer.wholeDays).
             return customSchedule
-                ? String(appLocalized: "Choose the exact start and end. Only distance inside this window counts.")
+                ? String(appLocalized: "Choose the start and end. Distance counts in whole days, so both move to midnight.")
                 : startsImmediately
-                    ? String(appLocalized: "It starts immediately. Distance after the exact end time does not count.")
-                    : String(appLocalized: "Distance after the exact end time does not count.")
+                    ? String(appLocalized: "Distance counts in whole days: today counts from midnight, and the Fight ends at midnight.")
+                    : String(appLocalized: "Distance counts in whole days, so the end moves to midnight.")
         }
         return customSchedule
             ? String(appLocalized: "Choose the exact start and end. Only steps inside this window count.")
@@ -769,9 +780,15 @@ struct FightComposerReviewPage: View {
             ? listing
             : "\(listing) · \(opponents)"
         let stravaReady = strava?.connected == true && strava?.activitiesAllowed == true
-        let windowEnd = customSchedule
+        var windowStart = customStart
+        var windowEnd = customSchedule
             ? customEnd
             : FightComposer.endDate(from: durationStart, days: durationDays, timeZone: timeZone)
+        if !metric.isSteps && !metric.isStrava {
+            (windowStart, windowEnd) = FightComposer.wholeDays(
+                customSchedule ? customStart : durationStart, windowEnd, timeZone: timeZone
+            )
+        }
         let dateFormat = Date.FormatStyle(date: .abbreviated, time: .shortened, timeZone: timeZone)
             .locale(AppLocalization.locale)
 
@@ -801,7 +818,7 @@ struct FightComposerReviewPage: View {
                     title: String(appLocalized: "Duration"),
                     subtitle: (customSchedule ? String(
                         appLocalized: "fight.custom-window",
-                        defaultValue: "\(customStart.formatted(dateFormat)) → \(customEnd.formatted(dateFormat))"
+                        defaultValue: "\(windowStart.formatted(dateFormat)) → \(windowEnd.formatted(dateFormat))"
                     ) : String(
                         appLocalized: "fight.duration-end",
                         defaultValue: "\(duration) · ends \(windowEnd.formatted(dateFormat))"

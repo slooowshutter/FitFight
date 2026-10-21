@@ -79,7 +79,7 @@ export async function recalculateFight(
             outcomeRule: fight.outcome_rule,
             stakeMinor: fight.stake_minor,
             defaultGoalValue: fight.default_goal_value,
-            direction: fight.metric_aggregation === "fastest" ? ("lower" as const) : ("higher" as const),
+            lowerWins: fight.metric_aggregation === "fastest",
             members: members.map((member) => {
                 const snapshot = byUser.get(member.user_id);
                 return {

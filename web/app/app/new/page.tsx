@@ -54,6 +54,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { Textarea } from "@/components/ui/textarea";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { PersonAvatar } from "@/components/web-app/person-avatar";
+import { fightMetricLabel } from "@/lib/domain/fights/fight-metrics";
 import { isJoinCode } from "@/lib/domain/fights/join-code";
 import { useMe } from "@/components/web-app/web-app-shell";
 import {
@@ -670,6 +671,11 @@ function JoinFightColumn() {
           )
         : 0;
     const days = Math.max(1, Math.round(hours / 24));
+    // Steps unless the server named another metric. Strava Fights are never offered here.
+    const previewMetric =
+        preview?.metric && preview.metric.key !== "steps"
+            ? preview.metric
+            : null;
 
     return (
         <div className="flex flex-col gap-6">
@@ -836,7 +842,17 @@ function JoinFightColumn() {
                                 {hours <= 6
                                     ? `${hours} hours`
                                     : `${days} ${days === 1 ? "day" : "days"}`}{" "}
-                                · Most steps wins
+                                ·{" "}
+                                {previewMetric
+                                    ? `${fightMetricLabel({
+                                          source: previewMetric.source,
+                                          metric: previewMetric.key,
+                                          aggregation: previewMetric.aggregation,
+                                          sportGroup: previewMetric.sport_group,
+                                          effortDistance:
+                                              previewMetric.effort_distance,
+                                      })} · highest total wins`
+                                    : "Most steps wins"}
                             </span>
                             <span className="text-muted-foreground">
                                 {new Date(preview.startsAt).toLocaleString(
@@ -861,8 +877,9 @@ function JoinFightColumn() {
                             ) : null}
                         </div>
                         <p className="text-xs text-muted-foreground">
-                            Participants see your identity, Fight Steps,
-                            standings, and posts you share in this Fight.
+                            Participants see your identity, Fight{" "}
+                            {previewMetric ? "distance" : "Steps"}, standings,
+                            and posts you share in this Fight.
                             Joining does not enable profile or daily-history
                             sharing.
                         </p>

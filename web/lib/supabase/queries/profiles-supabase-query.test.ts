@@ -210,6 +210,8 @@ test("profile updates supply the handle timestamp and leave omitted fields untou
             fetch: async (input, init) => {
                 const request = new Request(input, init);
                 const url = new URL(request.url);
+                // The Strava tester check reads the current username first: not one on the tester list.
+                if (request.method === "GET") return Response.json([{ handle: "walker" }]);
                 assert.equal(request.method, "PATCH");
                 assert.equal(
                     url.searchParams.get("id"),

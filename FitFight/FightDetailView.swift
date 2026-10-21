@@ -49,6 +49,8 @@ struct FightDetailView: View {
     @State private var showingActivities = false
     @State private var confirmStopSharing = false
     @State private var sharingBusy = false
+    /// The last create came from Restart on Apple Health, so its error shows under that button.
+    @State private var restartTried = false
     @ObservedObject private var strava = StravaConnectionStore.shared
     @AppStorage("fight.dismissedLastRounds") private var dismissedLastRounds = ""
 
@@ -156,7 +158,7 @@ struct FightDetailView: View {
                 .presentationBackground(theme.bg)
         }
         .sheet(isPresented: $showingStrava) {
-            StravaSheet(privacy: YouView.sitePage("privacy"), terms: YouView.sitePage("terms"))
+            StravaSheet()
                 .fitFightTheme(theme)
                 .presentationBackground(theme.bg)
         }
@@ -286,6 +288,7 @@ struct FightDetailView: View {
                 fullWidth: true
             ) {
                 // A friend round has no owner to hand over: either friend can leave, which pauses it.
+                restartTried = false
                 if fight.friends == true {
                     confirmFriendLeave = true
                 } else if isOwner {
@@ -295,7 +298,7 @@ struct FightDetailView: View {
                 }
             }
             .padding(.top, theme.space.lg)
-            if let error = model.createError, !error.isEmpty {
+            if !restartTried, let error = model.createError, !error.isEmpty {
                 Text(error)
                     .ffType(.caption)
                     .foregroundStyle(theme.emberText)
@@ -349,9 +352,15 @@ struct FightDetailView: View {
                     busy: model.isCreatingFight,
                     fullWidth: true
                 ) {
+                    restartTried = true
                     Task { await model.restartOnAppleHealth(fight, metric: restart) }
                 }
-                Text(String(appLocalized: "restart.explain", defaultValue: "Starts a new Fight with the same people, counting \(restart.label.lowercased(with: AppLocalization.locale)) from Apple Health from now."))
+                if restartTried, let error = model.createError, !error.isEmpty {
+                    Text(error)
+                        .ffType(.caption)
+                        .foregroundStyle(theme.emberText)
+                }
+                Text(String(appLocalized: "restart.explain", defaultValue: "Starts a new Fight with the same people, counting \(restart.label.lowercased(with: AppLocalization.locale)) from Apple Health from the start of today."))
                     .ffType(.caption)
                     .foregroundStyle(theme.textSecondary)
             }
@@ -704,7 +713,8 @@ struct FightDetailView: View {
     private func stateRow(_ row: Standing, contextFight: Fight) -> some View {
         let label: String = switch row.valueState ?? "shown" {
         case "shown":
-            contextFight.metric.aggregation == "fastest"
+            contextFight.status == .finished ? String(appLocalized: "No result")
+                : contextFight.metric.aggregation == "fastest"
                 ? String(appLocalized: "No run yet") : String(appLocalized: "No activity yet")
         case "not_sharing": String(appLocalized: "Not sharing")
         case "disconnected": String(appLocalized: "Disconnected")
@@ -1407,7 +1417,7 @@ struct JoinFightPreview: View {
                 Rectangle().fill(theme.line).frame(height: 1)
 
                 if fight.pendingJoin || fight.suggested {
-                    Text(String(appLocalized: "Participants see your identity, Fight Steps, standings, and posts you share in this Fight. Joining does not enable profile or daily-history sharing."))
+                    Text(fight.metric.choice.joinNotice)
                         .ffType(.caption)
                         .foregroundStyle(theme.textSecondary)
                 }

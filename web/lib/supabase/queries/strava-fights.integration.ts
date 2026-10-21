@@ -6,6 +6,7 @@ import { STRAVA_FIGHT_MESSAGES, StravaInviteeError } from "@/lib/domain/fights/s
 import { ApiError } from "@/lib/http";
 import { civilDayBounds, civilDayStamp } from "@/lib/scoring/civil-day";
 import { createFightSchema, type CreateFightInput } from "@/lib/types/fights/create-fight";
+import { updateFightRequestSchema } from "@/lib/types/fights/update-fight";
 import type { FightMetricSnapshot } from "@/lib/types/fights/fight-snapshot";
 import type { StravaFightAccess } from "@/lib/types/fights/strava-score";
 import { healthKitActivityBatchSchema } from "@/lib/types/healthkit/healthkit-activity-batch";
@@ -23,6 +24,7 @@ import { readDailyStatusRecap } from "./daily-status-supabase-query";
 import { declineMembership } from "./decline-membership-supabase-query";
 import { readFightSnapshot } from "./fight-snapshot-supabase-query";
 import { syncHealthKitAggregates } from "./healthkit-aggregates-supabase-query";
+import { updateFight } from "./update-fight-supabase-query";
 import {
     getJoinableFightByCode,
     joinCodeCountsStrava,
@@ -37,6 +39,7 @@ import {
     scoreStravaFights,
     setStravaSharing,
     stravaMemberDisconnected,
+    stravaMemberReconnected,
 } from "./strava-fights-supabase-query";
 
 const env = databaseTestEnvironmentSchema.parse(process.env);
@@ -97,7 +100,7 @@ async function activity(
     person: Person,
     sourceId: string,
     startDate: Date,
-    fields: { distance?: number; sport?: string; garmin?: boolean; manual?: boolean } = {},
+    fields: { distance?: number; sport?: string; garmin?: boolean; manual?: boolean; elapsed?: number } = {},
 ): Promise<number> {
     const id = randomInt(1, 2 ** 47);
     await database`
@@ -107,7 +110,7 @@ async function activity(
             device_name, garmin, summary_fetched_at, last_seen_in_list_at
         ) values (
             ${person.id}, ${sourceId}, ${id}, 'Morning Ride', ${fields.sport ?? "Ride"}, ${startDate},
-            ${startDate.toISOString().slice(0, 19)}, ${zone}, ${fields.distance ?? 40_000}, 3_600, 3_900, 250,
+            ${startDate.toISOString().slice(0, 19)}, ${zone}, ${fields.distance ?? 40_000}, 3_600, ${fields.elapsed ?? 3_900}, 250,
             ${fields.manual ?? false}, false, 'everyone', ${fields.garmin ? "Garmin Edge 1030" : null},
             ${fields.garmin ?? false}, now(), now()
         )
@@ -444,6 +447,59 @@ test("a Strava Fight waits a day for late uploads, sends no final-sync pushes, a
         "admin charts never rank a Strava winner");
 });
 
+test("after the end a ride made private then public counts again, and after the result only a counted ride leaving removes a number", async (t) => {
+    const [alex, leo] = await people(t, 2);
+    const testers = access([alex, leo]);
+    const sources = [await connect(alex), await connect(leo)];
+    const { id: fightId } = await createFight(alex.id, stravaBody({
+        startsAt: new Date(Date.now() - DAY).toISOString(), endsAt: new Date(Date.now() + 6 * DAY).toISOString(),
+        inviteHandles: [leo.handle],
+    }), database, testers);
+    await acceptFightParticipation(leo.id, fightId, undefined, "now", new Date(), undefined,
+        database, undefined, { metrics: true, shareConsentVersion: 1 }, testers);
+    const endsAt = new Date(Date.now() - HOUR);
+    await database`
+        update public.fights set starts_at = ${new Date(endsAt.getTime() - 7 * DAY)}, ends_at = ${endsAt}
+        where id = ${fightId}
+    `;
+    const thursday = new Date(endsAt.getTime() - 3 * DAY);
+    await activity(alex, sources[0], thursday, { distance: 150_000 });
+    await activity(leo, sources[1], thursday, { distance: 60_000 });
+    await activity(leo, sources[1], new Date(thursday.getTime() + 1.5 * HOUR), { distance: 60_000 });
+    const sunday = await activity(leo, sources[1], new Date(endsAt.getTime() - 2 * HOUR), { distance: 60_000 });
+    const leoRow = async () => (await members(fightId)).find((row) => row.user_id === leo.id);
+    const setSunday = (fields: { visibility?: string; removed?: boolean }) => database`
+        update private.strava_activities
+        set visibility = coalesce(${fields.visibility ?? null}, visibility),
+            removed_at = case when ${fields.removed ?? false} then now() end,
+            removed_reason = case when ${fields.removed ?? false} then 'deleted_on_strava' end
+        where strava_activity_id = ${sunday} and source_id = ${sources[1]}
+    `;
+
+    await scoreStravaFights({ fightId }, database, on);
+    assert.equal((await database`select state::text from public.fights where id = ${fightId}`)[0].state, "awaiting_final_sync");
+    assert.equal((await leoRow())?.current_value, 180_000);
+    await setSunday({ visibility: "only_me" });
+    await scoreStravaFights({ fightId }, database, on);
+    assert.equal((await leoRow())?.current_value, 120_000);
+    await setSunday({ visibility: "everyone" });
+    await scoreStravaFights({ fightId }, database, on);
+    assert.equal((await leoRow())?.current_value, 180_000, "the earlier set of rides is the newest revision again");
+    await recalculateFight(fightId, new Date(endsAt.getTime() + DAY + 60_000), database, on);
+    assert.deepEqual([(await leoRow())?.final_value, (await leoRow())?.rank], [180_000, 1]);
+
+    // A late upload that overlaps both Thursday rides keeps the number, although it now counts less.
+    await activity(leo, sources[1], thursday, { distance: 70_000, elapsed: 3 * 3_600 });
+    await scoreStravaFights({ userId: leo.id, startDate: null }, database, on);
+    assert.deepEqual([(await leoRow())?.score_state, (await leoRow())?.final_value], ["counting", 180_000]);
+    // A bigger late upload never hides a counted ride that was deleted.
+    await activity(leo, sources[1], new Date(endsAt.getTime() - 5 * DAY), { distance: 200_000 });
+    await setSunday({ removed: true });
+    await scoreStravaFights({ userId: leo.id, startDate: null }, database, on);
+    const removed = await leoRow();
+    assert.deepEqual([removed?.score_state, removed?.final_value, removed?.rank], ["removed", null, 1]);
+});
+
 test("a disconnect stops counting in live Strava Fights only, and sharing off ranks nobody", async (t) => {
     const [alex, leo] = await people(t, 2);
     const testers = access([alex, leo]);
@@ -483,6 +539,16 @@ test("a disconnect stops counting in live Strava Fights only, and sharing off ra
         "a disconnected member is not scored again");
     const view = await readFightSnapshot(alex.id, zone, database, false, false, true, on);
     assert.equal(memberOf(view, fightId, leo.id).value_state, "disconnected");
+
+    // Leo connects Strava again: his last choice in this Fight was Share, so he counts again.
+    assert.deepEqual(await stravaMemberReconnected(leo.id, database, on), { fightIds: [fightId] });
+    const back = new Map((await members(fightId)).map((row) => [row.user_id, row]));
+    assert.deepEqual(
+        [back.get(leo.id)?.score_state, back.get(leo.id)?.current_value, back.get(leo.id)?.rank],
+        ["counting", 20_000, 1],
+    );
+    assert.equal(back.get(alex.id)?.rank, 2);
+    assert.deepEqual(await stravaMemberReconnected(leo.id, database, on), { fightIds: [] }, "idempotent");
 });
 
 test("Apple Health distance Fights score daily distance, and installed builds never see them", async (t) => {
@@ -545,10 +611,67 @@ test("Apple Health distance Fights score daily distance, and installed builds ne
     `;
     await assert.rejects(getJoinableFightByCode(leo.id, code), (error: unknown) =>
         error instanceof ApiError && error.status === 404 && error.message === STRAVA_FIGHT_MESSAGES.updateRequired);
-    assert.equal((await getJoinableFightByCode(leo.id, code, undefined, undefined, true)).fightId, fightId);
+    const preview = await getJoinableFightByCode(leo.id, code, undefined, undefined, true);
+    assert.equal(preview.fightId, fightId);
+    assert.deepEqual(preview.metric, view.fights.find((row) => row.id === fightId)?.metric,
+        "the join preview names what the Fight counts");
     assert.ok(!(await listJoinableFights(leo.id)).some((row) => row.fightId === fightId));
-    assert.ok((await listJoinableFights(leo.id, undefined, undefined, false, true)).some((row) => row.fightId === fightId));
+    const listed = (await listJoinableFights(leo.id, undefined, undefined, false, true)).find((row) => row.fightId === fightId);
+    assert.deepEqual(listed?.metric, preview.metric);
 });
+
+test("an Apple Health distance Fight covers whole days in its zone, so its first and last days count in full", async (t) => {
+    const [alex] = await people(t, 1);
+    const now = new Date();
+    const requestedStart = new Date(now.getTime() - 2 * DAY);
+    const requestedEnd = new Date(requestedStart.getTime() + 3 * DAY);
+    const { id: fightId } = await createFight(alex.id, createFightSchema.parse({
+        name: "Ride days", startsAt: requestedStart.toISOString(), endsAt: requestedEnd.toISOString(),
+        timeZone: zone, outcomeRule: "highest_total", stakeKind: "action", visibility: "invite_only", recurring: false,
+        metric: "distance", source: "apple_health", sportGroup: "rides",
+    }), database, access([]));
+    const firstDay = civilDayStamp(requestedStart, zone);
+    const [fight] = await database<{ starts_at: Date; ends_at: Date }[]>`
+        select starts_at, ends_at from public.fights where id = ${fightId}
+    `;
+    assert.equal(fight.starts_at.toISOString(), civilDayBounds(firstDay, zone).startsAt.toISOString(),
+        "the first day starts at midnight");
+    assert.equal(fight.ends_at.toISOString(), civilDayBounds(civilDayStamp(requestedEnd, zone), zone).startsAt.toISOString(),
+        "the Fight ends at midnight, so its last day is a whole day");
+
+    const collectedAt = new Date(now.getTime() - 1_000).toISOString();
+    const ride = (day: string, value: number) => {
+        const bounds = civilDayBounds(day, zone);
+        return {
+            metric: "cycling_distance", day, starts_at: bounds.startsAt.toISOString(),
+            ends_at: new Date(Math.min(bounds.endsAt.getTime(), Date.parse(collectedAt))).toISOString(),
+            value, unit: "m",
+        };
+    };
+    await receiveHealthKitActivity(alex.id, healthKitActivityBatchSchema.parse({
+        collected_at: collectedAt, time_zone: zone,
+        totals: [ride(firstDay, 40_000), ride(civilDayStamp(now, zone), 30_000)],
+    }), database);
+    assert.equal((await members(fightId))[0].current_value, 70_000, "the first and the current day count whole");
+});
+
+test(
+    "a new end for an Apple Health distance Fight also moves to midnight",
+    { skip: env.SUPABASE_CLIENT_ACCESS_CLOSED && "service-role fight updates fail with direct access closed" },
+    async (t) => {
+        const [alex] = await people(t, 1);
+        const now = new Date();
+        const { id: fightId } = await createFight(alex.id, createFightSchema.parse({
+            name: "Ride days", startsAt: now.toISOString(), endsAt: new Date(now.getTime() + 3 * DAY).toISOString(),
+            timeZone: zone, outcomeRule: "highest_total", stakeKind: "action", visibility: "invite_only", recurring: false,
+            metric: "distance", source: "apple_health", sportGroup: "rides",
+        }), database, access([]));
+        const later = new Date(now.getTime() + 5 * DAY);
+        await updateFight(alex.id, fightId, updateFightRequestSchema.parse({ endsAt: later.toISOString() }));
+        const [moved] = await database<{ ends_at: Date }[]>`select ends_at from public.fights where id = ${fightId}`;
+        assert.equal(moved.ends_at.toISOString(), civilDayBounds(civilDayStamp(later, zone), zone).startsAt.toISOString());
+    },
+);
 
 test("header-less responses stay byte-identical when Strava and distance Fights join the seed", async (t) => {
     const [alex, leo] = await people(t, 2);

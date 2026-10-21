@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { ApiError } from "@/lib/http";
+import { STRAVA_TESTER_HANDLES } from "@/lib/strava/strava-settings";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { readAiCompanionImage } from "./ai-library-supabase-query";
 import { readCompanionLabel } from "./custom-characters-supabase-query";
@@ -83,7 +84,25 @@ export async function updateProfile(
     userId: string,
     input: UpdateProfileRequest,
     admin: SupabaseClient = createAdminClient(),
+    stravaTesters: readonly string[] = STRAVA_TESTER_HANDLES,
 ): Promise<Profile> {
+    if (input.handle !== undefined) {
+        // NOTE: the Strava test admits FitFight usernames, so a listed username stays with its person:
+        // it cannot change, and nobody else can take it.
+        const { data: current, error: currentError } = await admin
+            .from("profiles")
+            .select("handle")
+            .eq("id", userId)
+            .maybeSingle();
+        if (currentError) throw new ApiError(500, "db_error", "Could not update profile");
+        const from = current ? profileDatabaseRowSchema.pick({ handle: true }).parse(current).handle : null;
+        if (from !== null && from !== input.handle) {
+            if (stravaTesters.includes(input.handle))
+                throw new ApiError(409, "handle_taken", "That username is taken");
+            if (stravaTesters.includes(from))
+                throw new ApiError(409, "conflict", "Your username stays the same during the Strava test");
+        }
+    }
     const image = input.companion_image
         ? await readAiCompanionImage(userId, input.companion_image)
         : null;

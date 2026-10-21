@@ -3,6 +3,8 @@ import Foundation
 struct TestUser { let id: UUID }
 struct TestSession { let user: TestUser }
 enum TestFailure: Error { case offline }
+/// The API's metric object; FitFightJoinableFight only carries it to the preview.
+struct FightMetricRow: Decodable, Equatable {}
 enum SyncTrigger { case manual }
 enum FFTab { case fights, you }
 enum FightStatus { case live, invited, pending, finished }

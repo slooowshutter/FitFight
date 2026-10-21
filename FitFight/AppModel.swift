@@ -57,9 +57,10 @@ struct FightMetric: Codable, Hashable {
     /// Strava sharing is off: this person sees only their own value.
     var ownOnly: Bool { sharing == "own_only" }
 
-    /// Distance shows in miles in the United States, Liberia, Myanmar and the United Kingdom.
+    /// Distance shows in miles when the iPhone measures in US or UK units (Settings, Measurement System),
+    /// which by default are the United States, Liberia, Myanmar and the United Kingdom.
     static var usesMiles: Bool {
-        ["US", "LR", "MM", "GB"].contains(AppLocalization.locale.region?.identifier ?? "")
+        AppLocalization.locale.measurementSystem != .metric
     }
 
     /// One value in this Fight's unit: "180.1 km", "12h 30m", "24:59", "12 activities", "2,346 kcal".
@@ -68,8 +69,8 @@ struct FightMetric: Codable, Hashable {
         let locale = AppLocalization.locale
         switch (unit, key) {
         case ("meters", .elevationGain):
-            // Feet only where people measure height in feet: the United States, Liberia and Myanmar.
-            let feet = ["US", "LR", "MM"].contains(locale.region?.identifier ?? "")
+            // Feet only with US units, where people measure height in feet. UK units climb in metres.
+            let feet = locale.measurementSystem == .us
             return Measurement(value: value, unit: UnitLength.meters).converted(to: feet ? .feet : .meters)
                 .formatted(Measurement<UnitLength>.FormatStyle(
                     width: .abbreviated, locale: locale, usage: .asProvided,
@@ -273,8 +274,10 @@ struct Fight: Codable, Identifiable, Hashable {
     }
 
     /// A finished Strava Fight that ended while sharing was off: nobody has a place, so nobody won.
+    /// Someone who never joined sees no places in any Strava Fight, which says nothing about a winner.
     var hasNoWinner: Bool {
-        metric.isStrava && serverState == "final"
+        let joined = standings.contains { $0.person.isYou && !$0.invited && !$0.deferred }
+        return metric.isStrava && serverState == "final" && (joined || metric.ownOnly)
             && !standings.contains { !$0.invited && !$0.deferred && $0.rank != nil }
     }
 
@@ -1261,12 +1264,12 @@ final class AppModel: ObservableObject {
     func restartOnAppleHealth(_ fight: Fight, metric: FightMetricChoice) async {
         let length = fight.windowEnd.timeIntervalSince(fight.windowStart)
         let timeZone = fight.timeZone.flatMap(TimeZone.init(identifier:)) ?? .current
-        let start = Date()
+        let window = FightComposer.wholeDays(Date(), Date().addingTimeInterval(length), timeZone: timeZone)
         guard beginCreateFight() else { return }
         await createAndStartFight(
             name: fight.name,
-            startsAt: start,
-            endsAt: start.addingTimeInterval(length),
+            startsAt: window.startsAt,
+            endsAt: window.endsAt,
             timeZone: timeZone,
             actionText: fight.actionText,
             inviteHandles: fight.standings.filter { !$0.person.isYou }.map(\.person.handle),
@@ -1307,11 +1310,13 @@ final class AppModel: ObservableObject {
     func loadFightDiscovery(session: SessionStore, force: Bool = false) async {
         #if DEBUG && targetEnvironment(simulator)
         if CompanionPreview.isEnabled {
-            joinableFights = fights.filter { $0.status == .live }.map { fight in
-                FitFightJoinableFight(
+            // Strava Fights have no join code, so they are never offered here.
+            joinableFights = fights.compactMap { fight in
+                guard fight.status == .live, let joinCode = fight.joinCode else { return nil }
+                return FitFightJoinableFight(
                     fightId: UUID(uuidString: fight.id)!,
                     seriesId: UUID(uuidString: fight.seriesId ?? fight.id)!,
-                    name: fight.name, joinCode: fight.joinCode!, ownerHandle: "sam",
+                    name: fight.name, joinCode: joinCode, ownerHandle: "sam",
                     actionText: fight.actionText, startsAt: fight.windowStart.ISO8601Format(),
                     endsAt: fight.windowEnd.ISO8601Format(), memberCount: fight.of,
                     recurring: fight.recurring, alreadyMember: true, canJoinNext: false
@@ -1701,7 +1706,7 @@ final class AppModel: ObservableObject {
         return Fight(
             id: summary.fightId.uuidString,
             name: summary.name,
-            metric: .steps,
+            metric: summary.metric.map(FightMetric.init) ?? .steps,
             lengthDays: lengthDays,
             daysLeft: max(1, Calendar.current.dateComponents([.day], from: Date(), to: ends).day ?? 1),
             actionText: (action?.isEmpty == false ? action : nil) ?? "",
@@ -1941,7 +1946,8 @@ final class AppModel: ObservableObject {
     ) -> Fight? {
         if row.state == "draft" || mine?.state == "declined" || mine?.state == "withdrawn" { return nil }
 
-        // Servers before 21 Oct 2026, and Steps Fights, send no metric.
+        // Servers before 21 Oct 2026, and Steps Fights, send no metric. Spelled out here, not with
+        // FightMetric(wire), because the Swift test scripts compile this method without FightMetric.swift.
         let metric = row.metric.map { wire in
             FightMetric(
                 key: MetricKind(rawValue: wire.key) ?? .other, source: wire.source, aggregation: wire.aggregation,

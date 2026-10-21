@@ -686,8 +686,9 @@ export async function saveStravaActivityExtras(
 }
 
 /**
- * Stores a push event for a connected athlete under the app's subscription, unless the same object and
- * aspect arrived in the last 10 minutes or this exact event was stored. Null when dropped: nothing is
+ * Stores a push event for a connected athlete under the app's subscription, unless this exact event was
+ * stored, or the same object and aspect arrived in the last 10 minutes and still waits to be processed
+ * (that pending event re-reads the activity, so it sees this change too). Null when dropped: nothing is
  * stored for an unknown subscription, an unknown or disconnected owner, or a repeat.
  */
 export async function insertStravaWebhookEvent(
@@ -714,6 +715,7 @@ export async function insertStravaWebhookEvent(
                 select 1 from private.strava_webhook_events as recent
                 where recent.object_id = ${event.object_id} and recent.aspect_type = ${event.aspect_type}
                     and recent.created_at > now() - interval '10 minutes'
+                    and recent.processed_at is null
             )
         on conflict (payload_hash) do nothing
         returning id, user_id

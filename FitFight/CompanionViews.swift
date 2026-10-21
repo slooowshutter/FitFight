@@ -988,7 +988,9 @@ struct CompanionFightSummary: View {
         if fight.metric.ownOnly { return String(appLocalized: "Only you see your Strava numbers") }
         if fight.hasNoWinner { return String(appLocalized: "No winner") }
         if fight.isTiedForFirst && mine?.rank == 1 { return String(appLocalized: "Tied") }
-        if fight.rank == 0, !fight.metric.isSteps { return String(appLocalized: "No place yet") }
+        if fight.rank == 0, !fight.metric.isSteps {
+            return fight.status == .finished ? String(appLocalized: "No place") : String(appLocalized: "No place yet")
+        }
         return fight.status == .finished
             ? String(appLocalized: "fight.finished-rank", defaultValue: "Finished #\(fight.rank)")
             : String(appLocalized: "fight.rank-of-count", defaultValue: "#\(fight.rank) of \(racing.count)")

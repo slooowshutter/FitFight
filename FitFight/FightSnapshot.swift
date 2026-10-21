@@ -13,7 +13,7 @@ struct FightStepCheckpoint: Codable, Equatable {
 
 /// `fights[].metric`, sent only to clients with the fight-metrics feature header. Every field is a
 /// String, so a key, unit or state added later still decodes. AppModel maps it to `FightMetric`.
-struct FightMetricRow: Decodable {
+struct FightMetricRow: Decodable, Equatable {
     let key: String
     let source: String
     let aggregation: String

@@ -89,19 +89,19 @@ Connected, the sheet shows "Connected as Alex M.", **Your activities**, **View o
 - At the end: "Fight over. Late Strava uploads count until Monday 8 pm." The result is final 24 hours after the end. There is no early finish, because Strava totals can go down.
 - Everyone who did not win owes the loser's action. Not sharing at the end still means losing.
 - After the result, if someone deletes a counted activity or makes it Only You, their number disappears and the places stay as they were.
-- **Disconnecting** Strava, in FitFight or in Strava's settings, stops FitFight reading Strava. In live Strava Fights the member shows "Disconnected" and stops counting. Finished Fights stay as they are. What FitFight copied stays until the account is deleted.
+- **Disconnecting** Strava, in FitFight or in Strava's settings, stops FitFight reading Strava. In live Strava Fights the member shows "Disconnected" and stops counting. Connecting Strava again counts them again in those Fights, unless they had stopped sharing there. Finished Fights stay as they are. What FitFight copied stays until the account is deleted.
 
 **Where Strava numbers appear.** Only inside the Fight, on its Fights list card, and on your own Strava sheet. Never on profiles, records, rivalries, the daily check-in message, admin charts, analytics, the Feed or notifications. Notifications about a Strava Fight carry no numbers.
 
 **If sharing is turned off.** One switch in code turns sharing off, on every app version, with no update:
 
 - everyone still sees their own Strava numbers: "Your Strava: 180.1 km. Only you see this." The other rows show a name and "Hidden";
-- running Strava Fights end without a winner and show **Restart on Apple Health**, which starts the same Fight, with the same people, counting Apple Health distance;
+- running Strava Fights end without a winner. Rides, E-bike rides, Runs, Walks and hikes, and Swims Fights show **Restart on Apple Health**: a new Fight with the same people and the same length that always counts Apple Health distance (rides, runs and walks, or swims), whatever the Strava Fight measured. Other sports end with no winner and no restart;
 - nobody can start or join a new Strava Fight.
 
 A running Fight never switches to Apple Health midway: anyone whose Garmin does not send rides to Apple Health would suddenly drop to 0.
 
-**Apple Health distance Fights** are for everyone, with or without Strava. They share each member's distance total and daily progress with members who joined, as Steps Fights do.
+**Apple Health distance Fights** are for everyone, with or without Strava. They share each member's distance total and daily progress with members who joined, as Steps Fights do. Apple Health gives distance as one total per day, so these Fights count whole days in the Fight's time zone: the first day counts from midnight, and the Fight ends at midnight. A "1 week" Fight started on Monday evening counts Monday to Sunday.
 
 **Old versions** never receive Strava or distance Fights, so no phone ever shows kilometres as steps. An old version never lists them and cannot join them, and its invite notification says "Open the latest FitFight to join".
 

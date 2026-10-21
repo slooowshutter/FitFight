@@ -1,4 +1,4 @@
-import { FIGHT_METRIC_UNITS } from "@/lib/domain/fights/fight-metrics";
+import { fightMetricFields } from "@/lib/domain/fights/fight-metrics";
 import type { FightMetricSnapshot, FightSnapshotRow } from "@/lib/types/fights/fight-snapshot";
 
 /**
@@ -62,14 +62,7 @@ export function fightSnapshotMetricView(
         fights: row.fights.map((fight) => ({
             ...fight,
             metric: {
-                key: fight.metric,
-                source: fight.metric_source,
-                aggregation: fight.metric_aggregation,
-                unit: FIGHT_METRIC_UNITS[fight.metric],
-                sport_group: fight.sport_group,
-                sport_types: fight.sport_types,
-                effort_distance: fight.effort_distance,
-                lower_wins: fight.metric_aggregation === "fastest",
+                ...fightMetricFields(fight),
                 sharing: strava.has(fight.id) && !friendDisplay ? "own_only" : "on",
                 garmin_data: members.some(
                     (member) =>

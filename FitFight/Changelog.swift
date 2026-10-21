@@ -39,6 +39,13 @@ enum Changelog {
             notes: "New can start a distance Fight from Apple Health: rides, runs and walks, or swims. Distances show in kilometres or miles, as your iPhone uses."
         ),
         ReleaseNote(
+            version: "1.3.0",
+            year: 2026,
+            month: 10,
+            day: 20,
+            notes: "Version 1.3.0 starts here. This build changes nothing you can see yet."
+        ),
+        ReleaseNote(
             version: "1.2.1",
             year: 2026,
             month: 10,

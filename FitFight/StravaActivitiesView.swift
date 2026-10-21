@@ -193,7 +193,8 @@ struct StravaActivitiesView: View {
         }
     }
 
-    /// Strava's sport type in words: "VirtualRide" reads "Virtual ride".
+    /// Strava's sport type in words: "VirtualRide" reads "Virtual ride". Every type in the server's
+    /// STRAVA_SPORT_TYPES has a translation.
     static func sport(_ type: String) -> String {
         switch type {
         case "Ride": return String(appLocalized: "Ride")
@@ -211,7 +212,49 @@ struct StravaActivitiesView: View {
         case "WeightTraining": return String(appLocalized: "Weight training")
         case "Workout": return String(appLocalized: "Workout")
         case "Yoga": return String(appLocalized: "Yoga")
+        case "AlpineSki": return String(appLocalized: "Alpine ski")
+        case "BackcountrySki": return String(appLocalized: "Backcountry ski")
+        case "Badminton": return String(appLocalized: "Badminton")
+        case "Basketball": return String(appLocalized: "Basketball")
+        case "Canoeing": return String(appLocalized: "Canoeing")
+        case "Cricket": return String(appLocalized: "Cricket")
+        case "Crossfit": return String(appLocalized: "Crossfit")
+        case "Dance": return String(appLocalized: "Dance")
+        case "Elliptical": return String(appLocalized: "Elliptical")
+        case "Golf": return String(appLocalized: "Golf")
+        case "Handcycle": return String(appLocalized: "Handcycle")
+        case "HighIntensityIntervalTraining": return String(appLocalized: "HIIT")
+        case "IceSkate": return String(appLocalized: "Ice skate")
+        case "InlineSkate": return String(appLocalized: "Inline skate")
+        case "Kayaking": return String(appLocalized: "Kayaking")
+        case "Kitesurf": return String(appLocalized: "Kitesurf")
+        case "NordicSki": return String(appLocalized: "Nordic ski")
+        case "Padel": return String(appLocalized: "Padel")
+        case "PhysicalTherapy": return String(appLocalized: "Physical therapy")
+        case "Pickleball": return String(appLocalized: "Pickleball")
+        case "Pilates": return String(appLocalized: "Pilates")
+        case "Racquetball": return String(appLocalized: "Racquetball")
+        case "RockClimbing": return String(appLocalized: "Rock climbing")
+        case "RollerSki": return String(appLocalized: "Roller ski")
+        case "Rowing": return String(appLocalized: "Rowing")
+        case "Sail": return String(appLocalized: "Sail")
+        case "Skateboard": return String(appLocalized: "Skateboard")
+        case "Snowboard": return String(appLocalized: "Snowboard")
+        case "Snowshoe": return String(appLocalized: "Snowshoe")
+        case "Soccer": return String(appLocalized: "Soccer")
+        case "Squash": return String(appLocalized: "Squash")
+        case "StairStepper": return String(appLocalized: "Stair stepper")
+        case "StandUpPaddling": return String(appLocalized: "Stand-up paddling")
+        case "Surfing": return String(appLocalized: "Surfing")
+        case "TableTennis": return String(appLocalized: "Table tennis")
+        case "Tennis": return String(appLocalized: "Tennis")
+        case "Velomobile": return String(appLocalized: "Velomobile")
+        case "VirtualRow": return String(appLocalized: "Virtual row")
+        case "Volleyball": return String(appLocalized: "Volleyball")
+        case "Wheelchair": return String(appLocalized: "Wheelchair")
+        case "Windsurf": return String(appLocalized: "Windsurf")
         default:
+            // A sport type Strava adds later reads in English words until the app names it.
             let words = type.reduce(into: "") { result, letter in
                 if letter.isUppercase, !result.isEmpty { result += " " }
                 result.append(letter)

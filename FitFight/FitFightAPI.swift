@@ -337,6 +337,8 @@ struct FitFightJoinableFight: Decodable, Equatable, Identifiable {
     var alreadyMember: Bool
     var canJoinNext: Bool?
     var membershipState: String?
+    /// What the Fight counts. Sent with the fight-metrics feature; nil means Steps.
+    var metric: FightMetricRow? = nil
 
     var id: UUID { fightId }
     var hasJoined: Bool { membershipState == "accepted" || membershipState == "deferred" }

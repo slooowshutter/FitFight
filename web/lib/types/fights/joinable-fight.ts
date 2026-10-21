@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { fightMetricSourceSchema, shareConsentFieldsSchema } from "./fight-metric";
+import { fightMetricSchema, fightMetricSourceSchema, shareConsentFieldsSchema } from "./fight-metric";
 import { fightVisibilityValues } from "./fight-visibility";
 import { fightJoinStartSchema } from "./join-start";
 import { fightStateValues, fightMemberStateValues } from "./membership-decision";
@@ -20,6 +20,8 @@ export const joinableFightSummarySchema = z.object({
     alreadyMember: z.boolean(),
     membershipState: z.enum(fightMemberStateValues).nullable().optional(),
     canJoinNext: z.boolean(),
+    /** What the Fight counts, sent only with the fight-metrics client feature so the preview names it. */
+    metric: fightMetricSchema.optional(),
 });
 
 export const joinableFightListResponseSchema = z.object({

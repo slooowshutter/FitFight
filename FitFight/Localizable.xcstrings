@@ -18764,16 +18764,6 @@
                 }
             }
         },
-        "Apple Health distance during the Fight counts, from any watch or app that writes to Apple Health.": {
-            "localizations": {
-                "fr": {
-                    "stringUnit": {
-                        "state": "translated",
-                        "value": "La distance de Santé d’Apple pendant le défi compte, quelle que soit la montre ou l’app qui l’y envoie."
-                    }
-                }
-            }
-        },
         "Best so far": {
             "localizations": {
                 "fr": {
@@ -18820,16 +18810,6 @@
                     "stringUnit": {
                         "state": "translated",
                         "value": "Choisis le début et la fin exacts. Seules les activités qui commencent dans cette période comptent."
-                    }
-                }
-            }
-        },
-        "Choose the exact start and end. Only distance inside this window counts.": {
-            "localizations": {
-                "fr": {
-                    "stringUnit": {
-                        "state": "translated",
-                        "value": "Choisis le début et la fin exacts. Seule la distance dans cette période compte."
                     }
                 }
             }
@@ -19530,16 +19510,6 @@
                     "stringUnit": {
                         "state": "translated",
                         "value": "Il commence tout de suite. Les activités qui commencent après l’heure de fin exacte ne comptent pas."
-                    }
-                }
-            }
-        },
-        "It starts immediately. Distance after the exact end time does not count.": {
-            "localizations": {
-                "fr": {
-                    "stringUnit": {
-                        "state": "translated",
-                        "value": "Il commence tout de suite. La distance après l’heure de fin exacte ne compte pas."
                     }
                 }
             }
@@ -21435,13 +21405,13 @@
                 "en": {
                     "stringUnit": {
                         "state": "translated",
-                        "value": "Starts a new Fight with the same people, counting %@ from Apple Health from now."
+                        "value": "Starts a new Fight with the same people, counting %@ from Apple Health from the start of today."
                     }
                 },
                 "fr": {
                     "stringUnit": {
                         "state": "translated",
-                        "value": "Lance un nouveau défi avec les mêmes personnes, qui compte %@ depuis Santé d’Apple à partir de maintenant."
+                        "value": "Lance un nouveau défi avec les mêmes personnes, qui compte %@ depuis Santé d’Apple à partir du début de la journée."
                     }
                 }
             }
@@ -21844,16 +21814,6 @@
                 }
             }
         },
-        "Distance after the exact end time does not count.": {
-            "localizations": {
-                "fr": {
-                    "stringUnit": {
-                        "state": "translated",
-                        "value": "La distance après l’heure de fin exacte ne compte pas."
-                    }
-                }
-            }
-        },
         "Strava sharing is off. Only you see your Strava numbers.": {
             "localizations": {
                 "fr": {
@@ -21890,6 +21850,486 @@
                     "stringUnit": {
                         "state": "translated",
                         "value": "depuis Strava"
+                    }
+                }
+            }
+        },
+        "No result": {
+            "localizations": {
+                "fr": {
+                    "stringUnit": {
+                        "state": "translated",
+                        "value": "Aucun résultat"
+                    }
+                }
+            }
+        },
+        "Participants see your identity, Fight distance, standings, and posts you share in this Fight. Joining does not enable profile or daily-history sharing.": {
+            "localizations": {
+                "fr": {
+                    "stringUnit": {
+                        "state": "translated",
+                        "value": "Les participants voient votre identité, votre distance et votre classement dans ce Fight, ainsi que les publications que vous y partagez. Rejoindre le Fight n’active pas le partage du profil ou de l’historique quotidien."
+                    }
+                }
+            }
+        },
+        "Choose the start and end. Distance counts in whole days, so both move to midnight.": {
+            "localizations": {
+                "fr": {
+                    "stringUnit": {
+                        "state": "translated",
+                        "value": "Choisis le début et la fin. La distance compte par journées entières, donc les deux passent à minuit."
+                    }
+                }
+            }
+        },
+        "Distance counts in whole days: today counts from midnight, and the Fight ends at midnight.": {
+            "localizations": {
+                "fr": {
+                    "stringUnit": {
+                        "state": "translated",
+                        "value": "La distance compte par journées entières : aujourd’hui compte depuis minuit, et le défi finit à minuit."
+                    }
+                }
+            }
+        },
+        "Distance counts in whole days, so the end moves to midnight.": {
+            "localizations": {
+                "fr": {
+                    "stringUnit": {
+                        "state": "translated",
+                        "value": "La distance compte par journées entières, donc la fin passe à minuit."
+                    }
+                }
+            }
+        },
+        "Apple Health distance counts in whole days, from any watch or app that writes to Apple Health.": {
+            "localizations": {
+                "fr": {
+                    "stringUnit": {
+                        "state": "translated",
+                        "value": "La distance de Santé d’Apple compte par journées entières, quelle que soit la montre ou l’app qui l’y envoie."
+                    }
+                }
+            }
+        },
+        "Version 1.3.0 starts here. This build changes nothing you can see yet.": {
+            "localizations": {
+                "fr": {
+                    "stringUnit": {
+                        "state": "translated",
+                        "value": "La version 1.3.0 commence ici. Cette version ne change encore rien de visible."
+                    }
+                }
+            }
+        },
+        "Alpine ski": {
+            "localizations": {
+                "fr": {
+                    "stringUnit": {
+                        "state": "translated",
+                        "value": "Ski alpin"
+                    }
+                }
+            }
+        },
+        "Backcountry ski": {
+            "localizations": {
+                "fr": {
+                    "stringUnit": {
+                        "state": "translated",
+                        "value": "Ski de randonnée"
+                    }
+                }
+            }
+        },
+        "Badminton": {
+            "localizations": {
+                "fr": {
+                    "stringUnit": {
+                        "state": "translated",
+                        "value": "Badminton"
+                    }
+                }
+            }
+        },
+        "Basketball": {
+            "localizations": {
+                "fr": {
+                    "stringUnit": {
+                        "state": "translated",
+                        "value": "Basket-ball"
+                    }
+                }
+            }
+        },
+        "Canoeing": {
+            "localizations": {
+                "fr": {
+                    "stringUnit": {
+                        "state": "translated",
+                        "value": "Canoë"
+                    }
+                }
+            }
+        },
+        "Cricket": {
+            "localizations": {
+                "fr": {
+                    "stringUnit": {
+                        "state": "translated",
+                        "value": "Cricket"
+                    }
+                }
+            }
+        },
+        "Crossfit": {
+            "localizations": {
+                "fr": {
+                    "stringUnit": {
+                        "state": "translated",
+                        "value": "CrossFit"
+                    }
+                }
+            }
+        },
+        "Dance": {
+            "localizations": {
+                "fr": {
+                    "stringUnit": {
+                        "state": "translated",
+                        "value": "Danse"
+                    }
+                }
+            }
+        },
+        "Elliptical": {
+            "localizations": {
+                "fr": {
+                    "stringUnit": {
+                        "state": "translated",
+                        "value": "Vélo elliptique"
+                    }
+                }
+            }
+        },
+        "Golf": {
+            "localizations": {
+                "fr": {
+                    "stringUnit": {
+                        "state": "translated",
+                        "value": "Golf"
+                    }
+                }
+            }
+        },
+        "Handcycle": {
+            "localizations": {
+                "fr": {
+                    "stringUnit": {
+                        "state": "translated",
+                        "value": "Handbike"
+                    }
+                }
+            }
+        },
+        "HIIT": {
+            "localizations": {
+                "fr": {
+                    "stringUnit": {
+                        "state": "translated",
+                        "value": "HIIT"
+                    }
+                }
+            }
+        },
+        "Ice skate": {
+            "localizations": {
+                "fr": {
+                    "stringUnit": {
+                        "state": "translated",
+                        "value": "Patinage sur glace"
+                    }
+                }
+            }
+        },
+        "Inline skate": {
+            "localizations": {
+                "fr": {
+                    "stringUnit": {
+                        "state": "translated",
+                        "value": "Roller"
+                    }
+                }
+            }
+        },
+        "Kayaking": {
+            "localizations": {
+                "fr": {
+                    "stringUnit": {
+                        "state": "translated",
+                        "value": "Kayak"
+                    }
+                }
+            }
+        },
+        "Kitesurf": {
+            "localizations": {
+                "fr": {
+                    "stringUnit": {
+                        "state": "translated",
+                        "value": "Kitesurf"
+                    }
+                }
+            }
+        },
+        "Nordic ski": {
+            "localizations": {
+                "fr": {
+                    "stringUnit": {
+                        "state": "translated",
+                        "value": "Ski nordique"
+                    }
+                }
+            }
+        },
+        "Padel": {
+            "localizations": {
+                "fr": {
+                    "stringUnit": {
+                        "state": "translated",
+                        "value": "Padel"
+                    }
+                }
+            }
+        },
+        "Physical therapy": {
+            "localizations": {
+                "fr": {
+                    "stringUnit": {
+                        "state": "translated",
+                        "value": "Kinésithérapie"
+                    }
+                }
+            }
+        },
+        "Pickleball": {
+            "localizations": {
+                "fr": {
+                    "stringUnit": {
+                        "state": "translated",
+                        "value": "Pickleball"
+                    }
+                }
+            }
+        },
+        "Pilates": {
+            "localizations": {
+                "fr": {
+                    "stringUnit": {
+                        "state": "translated",
+                        "value": "Pilates"
+                    }
+                }
+            }
+        },
+        "Racquetball": {
+            "localizations": {
+                "fr": {
+                    "stringUnit": {
+                        "state": "translated",
+                        "value": "Racquetball"
+                    }
+                }
+            }
+        },
+        "Rock climbing": {
+            "localizations": {
+                "fr": {
+                    "stringUnit": {
+                        "state": "translated",
+                        "value": "Escalade"
+                    }
+                }
+            }
+        },
+        "Roller ski": {
+            "localizations": {
+                "fr": {
+                    "stringUnit": {
+                        "state": "translated",
+                        "value": "Ski-roues"
+                    }
+                }
+            }
+        },
+        "Rowing": {
+            "localizations": {
+                "fr": {
+                    "stringUnit": {
+                        "state": "translated",
+                        "value": "Aviron"
+                    }
+                }
+            }
+        },
+        "Sail": {
+            "localizations": {
+                "fr": {
+                    "stringUnit": {
+                        "state": "translated",
+                        "value": "Voile"
+                    }
+                }
+            }
+        },
+        "Skateboard": {
+            "localizations": {
+                "fr": {
+                    "stringUnit": {
+                        "state": "translated",
+                        "value": "Skateboard"
+                    }
+                }
+            }
+        },
+        "Snowboard": {
+            "localizations": {
+                "fr": {
+                    "stringUnit": {
+                        "state": "translated",
+                        "value": "Snowboard"
+                    }
+                }
+            }
+        },
+        "Snowshoe": {
+            "localizations": {
+                "fr": {
+                    "stringUnit": {
+                        "state": "translated",
+                        "value": "Raquettes"
+                    }
+                }
+            }
+        },
+        "Soccer": {
+            "localizations": {
+                "fr": {
+                    "stringUnit": {
+                        "state": "translated",
+                        "value": "Football"
+                    }
+                }
+            }
+        },
+        "Squash": {
+            "localizations": {
+                "fr": {
+                    "stringUnit": {
+                        "state": "translated",
+                        "value": "Squash"
+                    }
+                }
+            }
+        },
+        "Stair stepper": {
+            "localizations": {
+                "fr": {
+                    "stringUnit": {
+                        "state": "translated",
+                        "value": "Stepper"
+                    }
+                }
+            }
+        },
+        "Stand-up paddling": {
+            "localizations": {
+                "fr": {
+                    "stringUnit": {
+                        "state": "translated",
+                        "value": "Stand-up paddle"
+                    }
+                }
+            }
+        },
+        "Surfing": {
+            "localizations": {
+                "fr": {
+                    "stringUnit": {
+                        "state": "translated",
+                        "value": "Surf"
+                    }
+                }
+            }
+        },
+        "Table tennis": {
+            "localizations": {
+                "fr": {
+                    "stringUnit": {
+                        "state": "translated",
+                        "value": "Tennis de table"
+                    }
+                }
+            }
+        },
+        "Tennis": {
+            "localizations": {
+                "fr": {
+                    "stringUnit": {
+                        "state": "translated",
+                        "value": "Tennis"
+                    }
+                }
+            }
+        },
+        "Velomobile": {
+            "localizations": {
+                "fr": {
+                    "stringUnit": {
+                        "state": "translated",
+                        "value": "Vélomobile"
+                    }
+                }
+            }
+        },
+        "Virtual row": {
+            "localizations": {
+                "fr": {
+                    "stringUnit": {
+                        "state": "translated",
+                        "value": "Aviron virtuel"
+                    }
+                }
+            }
+        },
+        "Volleyball": {
+            "localizations": {
+                "fr": {
+                    "stringUnit": {
+                        "state": "translated",
+                        "value": "Volley-ball"
+                    }
+                }
+            }
+        },
+        "Wheelchair": {
+            "localizations": {
+                "fr": {
+                    "stringUnit": {
+                        "state": "translated",
+                        "value": "Fauteuil roulant"
+                    }
+                }
+            }
+        },
+        "Windsurf": {
+            "localizations": {
+                "fr": {
+                    "stringUnit": {
+                        "state": "translated",
+                        "value": "Planche à voile"
                     }
                 }
             }

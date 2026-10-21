@@ -67,6 +67,8 @@ for theme in night day; do
     capture "$theme-ride" "#fights/fight?id=ride" "theme=$theme&units=imperial" FF_SHOOT=1 FF_SHOT=ride FF_COMPANION_THEME=$theme
     capture "$theme-minutes" "#fights/fight?id=minutes" "theme=$theme&units=imperial" FF_SHOOT=1 FF_SHOT=minutes FF_COMPANION_THEME=$theme
     capture "$theme-fast5k" "#fights/fight?id=fast5k" "theme=$theme&units=imperial" FF_SHOOT=1 FF_SHOT=fast5k FF_COMPANION_THEME=$theme
+    # The Strava invite's join preview: Share and join while the preview's Strava is connected.
+    capture "$theme-ride-invite" "#fights/fight?id=rideInvite&join=challenge&strava=connected" "theme=$theme&units=imperial" FF_SHOOT=1 FF_SHOT=rideInvite FF_COMPANION_THEME=$theme
     capture "$theme-new" "#newFight" "theme=$theme&units=imperial" FF_SHOOT=1 FF_SHOT=new FF_COMPANION_THEME=$theme
     capture "$theme-feed" "#feed" "theme=$theme&units=imperial" FF_SHOOT=1 FF_SHOT=feed FF_COMPANION_THEME=$theme
     capture "$theme-you" "#you" "theme=$theme&units=imperial" FF_SHOOT=1 FF_SHOT=you FF_COMPANION_THEME=$theme

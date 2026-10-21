@@ -4,7 +4,7 @@ import {
     finishStravaConnection,
     readStravaConnectionResponse,
 } from "@/lib/strava/strava";
-import { stepStravaUser } from "@/lib/strava/strava-sync";
+import { stepStravaUser, stravaErrorCode } from "@/lib/strava/strava-sync";
 import { verifyUser } from "@/lib/supabase/queries/auth-supabase-query";
 import { stravaFinishRequestSchema } from "@/lib/types/strava/strava";
 
@@ -20,7 +20,12 @@ export const POST = apiRoute(async (request) => {
     );
     await finishStravaConnection(userId, input);
     const deadline = Date.now() + 270_000;
-    after(() => stepStravaUser(userId, deadline));
+    // NOTE: Next prints an error thrown in after() whole, Postgres detail included. Log a code only.
+    after(() =>
+        stepStravaUser(userId, deadline).catch((error: unknown) =>
+            console.error("strava_sync_failed", stravaErrorCode(error)),
+        ),
+    );
     return json(await readStravaConnectionResponse(userId));
 });
 

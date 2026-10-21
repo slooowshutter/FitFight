@@ -2,6 +2,7 @@ import { recordSharedFightParticipation } from "./profile-events-supabase-query"
 import { profileCountRowSchema } from "@/lib/types/profiles/shared-profile";
 import { lockFightSeries } from "./fight-series-lock-supabase-query";
 import type { Sql } from "postgres";
+import { fightMetricFields } from "@/lib/domain/fights/fight-metrics";
 import { isJoinCode, normalizeJoinCode } from "@/lib/domain/fights/join-code";
 import {
     canDeferFightJoin,
@@ -16,6 +17,7 @@ import type {
     FightSeriesRow,
     ProfileRow,
 } from "@/lib/types/database";
+import { fightMetricRowSchema } from "@/lib/types/fights/fight-metric";
 import type {
     JoinFightRequest,
     JoinableFightSummary,
@@ -40,7 +42,7 @@ export const JOINABLE_MEMBER_CAP = 50;
 const JOIN_ATTEMPTS_PER_USER_HOUR = 10;
 const JOIN_ATTEMPTS_PER_IP_HOUR = 30;
 const JOINABLE_FIGHT_SELECT =
-    "id,state,metric,metric_source,starts_at,ends_at,time_zone,action_text,roster:fight_members(count),membership:fight_members(user_id,state)";
+    "id,state,metric,metric_source,metric_aggregation,sport_group,sport_types,effort_distance,starts_at,ends_at,time_zone,action_text,roster:fight_members(count),membership:fight_members(user_id,state)";
 
 /**
  * Strava Fights are joined by username invite only, whatever the build. Other Fights that do not count
@@ -205,6 +207,7 @@ async function toSummary(
     userId: string,
     admin = createAdminClient(),
     now: Date = new Date(),
+    metrics = false,
 ): Promise<JoinableFightSummary> {
     if (!series.join_code) {
         throw new ApiError(404, ERROR_CODES.not_found, "Fight not found");
@@ -235,6 +238,9 @@ async function toSummary(
                 timeZone: fight.time_zone,
                 now,
             }),
+        ...(metrics
+            ? { metric: { ...fightMetricFields(fightMetricRowSchema.parse(fight)), sharing: "on", garmin_data: false } }
+            : {}),
     };
 }
 
@@ -336,6 +342,7 @@ export async function listJoinableFights(
                     timeZone: fight.time_zone,
                     now,
                 }),
+            ...(metrics ? { metric: { ...fightMetricFields(fight), sharing: "on", garmin_data: false } } : {}),
         });
     }
     return summaries;
@@ -394,7 +401,7 @@ export async function getJoinableFightByCode(
             "Fight is no longer joinable",
         );
     }
-    return toSummary(series, fight, userId, admin, now);
+    return toSummary(series, fight, userId, admin, now, metrics);
 }
 
 export async function joinFight(

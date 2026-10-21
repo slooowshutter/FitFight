@@ -402,7 +402,7 @@ One commit changes it when Strava or Marc answers.
 | `STRAVA_MIN_COUNTED_MOVING_SECONDS` | `600` | Most activities counts only activities of 10 minutes or more. |
 | `STRAVA_FINAL_GRACE_SECONDS` | `86400` | A Strava Fight is final 24 hours after it ends, so late uploads count. |
 | `STRAVA_CACHE_DAYS` | `7` | Detail, zones and streams are fetched for this many recent days at connect. Nothing is purged. |
-| `STRAVA_TESTER_HANDLES` | `["marc"]` | FitFight usernames that may connect while `connect` is `testers`. Marc names the other testers. |
+| `STRAVA_TESTER_HANDLES` | `["marc"]` | FitFight usernames that may connect while `connect` is `testers`. Marc names the other testers. A listed username cannot change, and nobody else can take it (`PATCH /me` answers 409), so add a username after its person has it. |
 | `STRAVA_HIDDEN_STAT_METRICS_ENABLED` | `false` | Calories and fastest run are built but hidden until the hidden-stats check (status, live check 5). |
 | `STRAVA_CONNECT_CONSENT_VERSION`, `STRAVA_SHARE_CONSENT_VERSION` | `1` | A new wording on the connect sheet or above **Share and start** needs a new version. |
 
@@ -452,7 +452,7 @@ All routes run on Node.js and use `apiRoute`, `readJson`, `ApiError` and
 | `POST /api/v1/fights/[fightID]/sharing` | Body `{share, shareConsentVersion?}`. Strava Fights only. Appends a row to `private.strava_share_consents` and sets the member's `score_state`. Stop sharing nulls the member's value and rank in the same transaction, then recalculates. |
 | `GET /api/strava/callback` | Public. Forwards `code`, `state` and `scope` to `fitfight://strava?...`, or `fitfight://strava?status=denied`. Like WHOOP, the app posts them with its own sign-in to `/finish`, so a sign-in link sent to someone else connects nothing. |
 | `GET /api/strava/webhook/[secret]` | 404 unless the secret matches (constant time). Echoes `hub.challenge` when `hub.verify_token` matches too, else 403. |
-| `POST /api/strava/webhook/[secret]` | 404 unless the secret matches. Drops the event (200, nothing stored) unless its `subscription_id` is ours and `owner_id` is a connected athlete, and drops a repeat `(object_id, aspect_type)` from the last 10 minutes. Otherwise stores it, answers 200 at once, and processes it with `after()`. |
+| `POST /api/strava/webhook/[secret]` | 404 unless the secret matches, and 404 on a server without the Strava secrets. Drops the event (200, nothing stored) unless its `subscription_id` is ours and `owner_id` is a connected athlete. Drops an exact repeat (same payload), and a repeat `(object_id, aspect_type)` from the last 10 minutes only while the earlier event still waits: that event re-reads the activity, so it sees both changes. Otherwise stores it, answers 200 at once, and processes it with `after()`. A failure there logs only a code. |
 
 New builds (iOS, and same-origin web) send `X-FitFight-Client-Features: fight-metrics`.
 Routes read it once with `clientFeatures(request)`. Only a client that sends it
@@ -628,8 +628,11 @@ skips the automatic Cursor launch and waits for Marc.
 - live Strava Fights end at their end time with every rank null ("No winner");
 - create, join and accept return `403 strava_unavailable`, and new builds hide the
   Strava measures in New;
-- Strava Fight pages offer **Restart on Apple Health**: the same people in an Apple
-  Health distance Fight, invited by username.
+- Strava Fight pages offer **Restart on Apple Health** for Rides, E-bike rides,
+  Runs, Walks and hikes, and Swims Fights only (`appleHealthRestart` in
+  `FightMetric.swift`): the same people, invited by username, in an Apple Health
+  distance Fight of the same length. It always counts distance. Other sport
+  groups end with no winner and no restart.
 
 It works on every app version with no update, because other members' Strava
 numbers leave the server only through the snapshot. When Marc says in a chat
@@ -650,7 +653,10 @@ deletes a row, and there is no purge job.
   the server sets `disconnected_at` and `disconnect_reason`, sets the
   `data_sources` row to `disconnected`, and sets `score_state = 'disconnected'` in
   the account's live and awaiting Strava Fights, then recalculates. Finished
-  Fights stay as they are. Every record and activity stays. Strava deauthorization
+  Fights stay as they are. Every record and activity stays. A new sign-in with
+  activity access sets those members back to their latest choice in each Fight
+  (`counting` after Share, `not_sharing` after Stop) and rescores them
+  (`stravaMemberReconnected`). Strava deauthorization
   and a refused refresh clear the sealed tokens at once. An in-app disconnect sets
   `revoke_pending` and keeps the sealed tokens until Strava confirms the revoke:
   the server calls `POST https://www.strava.com/oauth/deauthorize` with the
@@ -684,6 +690,14 @@ Rides (`cycling_distance`), Runs and walks (`walking_running_distance`) and Swim
 `/api/v1/healthkit/activity`. They need the same client feature header, and they
 share each member's distance total and daily progress with members who joined.
 Strava values and Apple Health values never rank in the same Fight.
+
+The phone sends one distance total per civil day, so these Fights cover whole
+days. `createFight` and `updateFight` move `starts_at` and `ends_at` to midnight
+in the Fight's time zone (an end on the start's day moves to the next midnight),
+and the app snaps the same way before it sends them (`FightComposer.wholeDays`).
+The join preview and the joinable lists name the metric for clients with the
+header (`metric` on each summary), so nobody joins a distance Fight that reads
+as Steps.
 
 ### Old builds
 

@@ -193,7 +193,7 @@ struct FightMetricChoice: Hashable {
     /// What counts, in a sentence or two under the summary.
     var countingRules: [String] {
         guard isStrava else {
-            return isSteps ? [] : [String(appLocalized: "Apple Health distance during the Fight counts, from any watch or app that writes to Apple Health.")]
+            return isSteps ? [] : [String(appLocalized: "Apple Health distance counts in whole days, from any watch or app that writes to Apple Health.")]
         }
         var rules: [String]
         switch sportGroup {
@@ -211,6 +211,13 @@ struct FightMetricChoice: Hashable {
             rules.append(String(appLocalized: "E-bike rides count only in E-bike ride Fights."))
         }
         return rules
+    }
+
+    /// What joined members see, under a join preview.
+    var joinNotice: String {
+        isSteps
+            ? String(appLocalized: "Participants see your identity, Fight Steps, standings, and posts you share in this Fight. Joining does not enable profile or daily-history sharing.")
+            : String(appLocalized: "Participants see your identity, Fight distance, standings, and posts you share in this Fight. Joining does not enable profile or daily-history sharing.")
     }
 
     /// The consent words above Share and start and Share and join (`StravaConsent.version`).
@@ -401,6 +408,19 @@ enum FightSport {
         case "marathon": String(appLocalized: "Marathon")
         default: String(appLocalized: "5 km")
         }
+    }
+}
+
+extension FightMetric {
+    /// The server's `metric` object, from the snapshot or a join preview. It lives here, not in
+    /// AppModel.swift, because the Swift test scripts compile those models without the API types.
+    init(_ wire: FightMetricRow) {
+        self.init(
+            key: MetricKind(rawValue: wire.key) ?? .other, source: wire.source, aggregation: wire.aggregation,
+            unit: wire.unit, sportGroup: wire.sportGroup, sportTypes: wire.sportTypes,
+            effortDistance: wire.effortDistance, lowerWins: wire.lowerWins, sharing: wire.sharing,
+            garminData: wire.garminData
+        )
     }
 }
 

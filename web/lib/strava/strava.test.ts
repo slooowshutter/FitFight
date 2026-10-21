@@ -106,6 +106,20 @@ test("the webhook answers 404 on any other path, echoes the handshake, and refus
     assert.equal(stravaSecretMatches("", WEBHOOK_SECRET), false);
 });
 
+test("a server without the Strava secrets answers 404 on every webhook path", async () => {
+    const saved = process.env.STRAVA_CLIENT_SECRET;
+    delete process.env.STRAVA_CLIENT_SECRET;
+    try {
+        const response = await webhookGet(
+            new Request("https://staging.fitfight.app/api/strava/webhook/x"),
+            params(WEBHOOK_SECRET),
+        );
+        assert.equal(response.status, 404);
+    } finally {
+        process.env.STRAVA_CLIENT_SECRET = saved;
+    }
+});
+
 test("the callback forwards the code, state and scope to the app, and a refusal as denied", async () => {
     const forwarded = await callback(
         new Request(

@@ -237,6 +237,17 @@ test("connecting is closed without a Strava app, then open only to testers while
         startStravaConnection(user.id),
         isApiError("strava_unavailable"),
     );
+    const clientSecret = process.env.STRAVA_CLIENT_SECRET;
+    delete process.env.STRAVA_CLIENT_SECRET;
+    try {
+        await assert.rejects(
+            startStravaConnection(user.id),
+            isApiError("strava_unavailable"),
+            "a server without the Strava secrets is closed, not broken",
+        );
+    } finally {
+        process.env.STRAVA_CLIENT_SECRET = clientSecret;
+    }
     const closed = stravaConnectionSchema.parse(
         await readStravaConnectionResponse(user.id),
     );
@@ -627,7 +638,7 @@ test("webhook events: drops, the 10-minute dedupe, a forged delete, a real delet
             database,
         ),
         null,
-        "the same object and aspect within 10 minutes is dropped",
+        "the same object and aspect within 10 minutes is dropped while the first one waits",
     );
     const real = await insertStravaWebhookEvent(
         event(deleted, "delete"),
@@ -641,7 +652,11 @@ test("webhook events: drops, the 10-minute dedupe, a forged delete, a real delet
         event(foreign, "create"),
         database,
     );
-    assert.ok(real && create && someoneElse);
+    const renamed = await insertStravaWebhookEvent(
+        { ...event(created, "update"), updates: { title: "Morning ride" } },
+        database,
+    );
+    assert.ok(real && create && someoneElse && renamed);
 
     mockStrava(context, (url) => {
         if (url.pathname === `/api/v3/activities/${kept}`) {
@@ -660,9 +675,22 @@ test("webhook events: drops, the 10-minute dedupe, a forged delete, a real delet
         }
         return undefined;
     });
-    for (const stored of [forged, real, create, someoneElse]) {
+    for (const stored of [forged, real, create, someoneElse, renamed]) {
         await processStravaEvent(stored.id);
     }
+    const madePrivate = await insertStravaWebhookEvent(
+        { ...event(created, "update", { event_time: 1_792_000_180 }), updates: { private: "true" } },
+        database,
+    );
+    assert.ok(madePrivate, "a new change after the earlier update was processed is kept");
+    assert.equal(
+        await insertStravaWebhookEvent(
+            { ...event(created, "update", { event_time: 1_792_000_240 }), updates: { title: "Evening ride" } },
+            database,
+        ),
+        null,
+        "a change while that one waits is dropped: its re-read sees both",
+    );
 
     const activities = await database<
         { id: string; removed_reason: string | null; garmin: boolean }[]

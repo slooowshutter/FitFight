@@ -56,8 +56,12 @@ alter table public.fight_members
 
 -- Chart history for every metric other than Steps, in the metric's base unit. step_checkpoints stays
 -- null for these Fights, so installed Steps decoders never see decimals.
+-- counted_activity_ids: the Strava activities a Strava snapshot counted. After the result, a member's
+-- number is removed exactly when one of the final snapshot's activities stops counting (plan D11). It is
+-- never granted to the API reader.
 alter table private.fight_score_snapshots
     add column metric_checkpoints jsonb,
+    add column counted_activity_ids bigint[],
     add constraint fight_metric_checkpoints_array
         check (metric_checkpoints is null or jsonb_typeof(metric_checkpoints) = 'array');
 grant select (metric_checkpoints) on private.fight_score_snapshots to fitfight_backend_reader;
@@ -142,6 +146,7 @@ begin
         new.source_id := old.source_id;
         new.step_checkpoints := old.step_checkpoints;
         new.metric_checkpoints := old.metric_checkpoints;
+        new.counted_activity_ids := old.counted_activity_ids;
     end if;
     return new;
 end;

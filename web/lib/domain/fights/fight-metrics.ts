@@ -3,8 +3,10 @@ import {
     stravaSportGroupSchema,
     type AppleHealthSportGroup,
     type FightEffortDistance,
+    type FightMetric,
     type FightMetricChoice,
     type FightMetricKey,
+    type FightMetricRow,
     type FightMetricUnit,
     type FightSportGroup,
     type StravaSportGroup,
@@ -163,6 +165,25 @@ export function fightMetricAllowed(choice: FightMetricChoice, hiddenStatMetrics:
         default:
             return false;
     }
+}
+
+/**
+ * A Fight's metric as the API names it, from its fights columns. The snapshot sets `sharing` and
+ * `garmin_data` from what the caller may see; a join preview shows no values, so it sends "on" and false.
+ */
+export function fightMetricFields(
+    fight: Omit<FightMetricRow, "manual_activities">,
+): Omit<FightMetric, "sharing" | "garmin_data"> {
+    return {
+        key: fight.metric,
+        source: fight.metric_source,
+        aggregation: fight.metric_aggregation,
+        unit: FIGHT_METRIC_UNITS[fight.metric],
+        sport_group: fight.sport_group,
+        sport_types: fight.sport_types,
+        effort_distance: fight.effort_distance,
+        lower_wins: fight.metric_aggregation === "fastest",
+    };
 }
 
 /** The English Fight label, also the default Fight name: "Ride distance", "Longest run", "Fastest 5k". */

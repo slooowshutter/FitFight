@@ -13,7 +13,10 @@ import {
     stravaHandleMayConnect,
     stravaSettings,
 } from "@/lib/strava/strava-settings";
-import { stravaMemberDisconnected } from "@/lib/supabase/queries/strava-fights-supabase-query";
+import {
+    stravaMemberDisconnected,
+    stravaMemberReconnected,
+} from "@/lib/supabase/queries/strava-fights-supabase-query";
 import {
     blockStravaReads,
     claimStravaState,
@@ -52,21 +55,27 @@ import {
 
 // ═══ SECRETS AND THE CONNECT GATE ═══
 
-/** Strava's secrets, parsed once per call as whoopEnvironment() does. */
-export function stravaEnvironment(): StravaEnvironment {
+/** Strava's secrets, parsed once per call as whoopEnvironment() does. Null on a server without them. */
+export function stravaEnvironmentIfSet(): StravaEnvironment | null {
     const parsed = stravaEnvironmentSchema.safeParse({
         clientSecret: process.env.STRAVA_CLIENT_SECRET,
         tokenEncryptionKey: process.env.STRAVA_TOKEN_ENCRYPTION_KEY,
         webhookSecret: process.env.STRAVA_WEBHOOK_SECRET,
     });
-    if (!parsed.success) {
+    return parsed.success ? parsed.data : null;
+}
+
+/** Strava's secrets. A server without them answers 500 config. */
+export function stravaEnvironment(): StravaEnvironment {
+    const environment = stravaEnvironmentIfSet();
+    if (!environment) {
         throw new ApiError(
             500,
             ERROR_CODES.config,
             "Strava server credentials are missing",
         );
     }
-    return parsed.data;
+    return environment;
 }
 
 /** Who may connect on this server now. Tests pass their own testers, client id and capacity. */
@@ -440,8 +449,6 @@ export async function startStravaConnection(
     userId: string,
     gate = stravaGate(),
 ): Promise<string> {
-    // Fails before the person leaves for Strava when this server lacks the secrets /strava/finish needs.
-    stravaEnvironment();
     const [state, connection, connected] = await Promise.all([
         readStravaConnectionState(userId),
         readStravaConnection(userId),
@@ -462,6 +469,8 @@ export async function startStravaConnection(
             "Strava is in a small test right now.",
         );
     }
+    // Fails before the person leaves for Strava when this server lacks the secrets /strava/finish needs.
+    stravaEnvironment();
     if (!connection?.tokens_ciphertext && connected >= gate.capacity) {
         throw new ApiError(
             409,
@@ -486,7 +495,8 @@ export async function startStravaConnection(
 
 /**
  * Finishes the sign-in Strava redirected back with: exchanges the code and saves the login on the
- * account that started it. A Strava athlete connected on another account moves here.
+ * account that started it. A Strava athlete connected on another account moves here. Running Fights
+ * that a disconnect stopped count this person again.
  */
 export async function finishStravaConnection(
     userId: string,
@@ -538,6 +548,7 @@ export async function finishStravaConnection(
     for (const movedUserId of movedFrom) {
         await stravaMemberDisconnected(movedUserId);
     }
+    await stravaMemberReconnected(userId);
 }
 
 /**

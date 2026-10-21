@@ -16,6 +16,8 @@ struct SuggestedFightsOnboardingView: View {
 
     private var invitation: Fight? { model.pendingJoinable ?? model.invitations.first }
     private var offer: FitFightJoinableFight? { fights.first { !$0.hasJoined } }
+    /// What the shown invitation or offer counts: Steps unless the server named another metric.
+    private var metric: FightMetric { invitation?.metric ?? offer?.metric.map(FightMetric.init) ?? .steps }
 
     var body: some View {
         OnboardingPage {
@@ -41,7 +43,8 @@ struct SuggestedFightsOnboardingView: View {
                 FFCard {
                     VStack(alignment: .leading, spacing: 12) {
                         Text(verbatim: invitation.listTitle).ffType(.heading)
-                        Text(String(appLocalized: "Steps. Highest total wins.")).ffType(.body)
+                        Text(metric.isSteps ? String(appLocalized: "Steps. Highest total wins.") : metric.choice.summary)
+                            .ffType(.body)
                         Text(invitation.windowStart, format: .dateTime.day().month().hour().minute())
                             .ffType(.caption).foregroundStyle(theme.emberText)
                         if invitation.recurring {
@@ -63,7 +66,7 @@ struct SuggestedFightsOnboardingView: View {
                 FFButton(title: String(appLocalized: "Retry"), kind: .secondary) { Task { await load() } }
                     .disabled(busy)
             }
-            Text(String(appLocalized: "Participants see your identity, Fight Steps, standings, and posts you share in this Fight. Joining does not enable profile or daily-history sharing."))
+            Text(metric.choice.joinNotice)
                 .ffType(.caption).foregroundStyle(theme.textSecondary)
         } actions: {
             if joinedFightID != nil {
@@ -149,13 +152,16 @@ struct SuggestedFightOffer: View {
     let fight: FitFightJoinableFight
     @Environment(\.ffTheme) private var theme
 
+    private var metric: FightMetric { fight.metric.map(FightMetric.init) ?? .steps }
+
     var body: some View {
         FFCard {
             VStack(alignment: .leading, spacing: 12) {
                 Text(verbatim: Fight.displayTitle(name: fight.name, actionText: fight.actionText)).ffType(.heading)
                 Text(String(format: String(appLocalized: "suggested.participants"), fight.memberCount))
                     .ffType(.caption).foregroundStyle(theme.textSecondary)
-                Text(String(appLocalized: "Steps. Highest total wins.")).ffType(.body)
+                Text(metric.isSteps ? String(appLocalized: "Steps. Highest total wins.") : metric.choice.summary)
+                    .ffType(.body)
                 if let start = parseServerDate(fight.startsAt), let end = parseServerDate(fight.endsAt) {
                     (Text(start, format: .dateTime.day().month().hour().minute()) + Text(verbatim: " → ") + Text(end, format: .dateTime.day().month().hour().minute()))
                         .ffType(.caption).foregroundStyle(theme.emberText)

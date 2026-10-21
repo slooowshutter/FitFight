@@ -236,7 +236,7 @@ enum ScreenshotExport {
             ]
             for state in ["connected", "notConnected", "importing", "closedTest", "revoked"] {
                 StravaConnectionStore.shared.showPreview(state)
-                let sheet = StravaSheet(privacy: YouView.sitePage("privacy"), terms: YouView.sitePage("terms"))
+                let sheet = StravaSheet()
                 write(wrap(AnyView(sheet), nil), name: "\(mode.rawValue)-strava-sheet-\(state)", height: tallHeight, to: folder, scale: 1)
             }
             StravaConnectionStore.shared.showPreview("connected")

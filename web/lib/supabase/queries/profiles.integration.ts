@@ -79,6 +79,20 @@ test("Auth, profile commands, and deletion work before and after direct client a
     assert.equal(updated.display_name, "Apple Name");
     assert.equal(updated.referral_code, initial.referral_code);
     assert.equal(updated.companion_id, null);
+    // A username in the Strava test stays with its person, and nobody else can take a listed one.
+    await assert.rejects(
+        updateProfile(userId, { handle: `${handle}_x` }, admin, [handle]),
+        (error: unknown) => error instanceof ApiError && error.code === "conflict",
+    );
+    const listed = `ci_${randomUUID().replaceAll("-", "").slice(0, 20)}`;
+    await assert.rejects(
+        updateProfile(userId, { handle: listed }, admin, [listed]),
+        (error: unknown) => error instanceof ApiError && error.code === "handle_taken",
+    );
+    assert.equal(
+        (await updateProfile(userId, { handle, display_name: "Apple Name" }, admin, [handle])).handle,
+        handle,
+    );
     const withCompanion = await updateProfile(
         userId,
         { companion_id: "fox" },

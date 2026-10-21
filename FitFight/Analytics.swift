@@ -20,7 +20,9 @@ enum Analytics {
             host: hostRaw.isEmpty ? defaultHost : hostRaw
         )
         config.errorTrackingConfig.autoCapture = true
-        config.sessionReplay = true
+        // Manual replay: only startSessionRecording() starts it, so a stop for a Strava screen holds even
+        // when remote config, event triggers or a new session would start it again.
+        config.sessionReplay = false
         // SwiftUI needs screenshot mode. The default masks keep every text and image hidden,
         // so step counts and other Health numbers never leave the phone in a replay.
         config.sessionReplayConfig.screenshotMode = true
@@ -37,6 +39,11 @@ enum Analytics {
         // Staging (TestFlight) and prod (App Store) share one PostHog project; filter on this.
         PostHogSDK.shared.register(["environment": AppVersion.backend])
         started = true
+        startReplayUnlessStrava()
+        // The first launch has no cached replay settings, so the start above waits for them.
+        PostHogSDK.shared.onFeatureFlags { _ in
+            Task { @MainActor in startReplayUnlessStrava() }
+        }
     }
 
     static func identify(userId: UUID) {
@@ -62,7 +69,6 @@ enum Analytics {
     /// Screens open that show Strava data. Strava data never goes to analytics, and screenshot mode
     /// masks text but not drawn bars, so replay stops while any of them is on screen.
     private static var stravaScreens = 0
-    private static var replayWasActive = false
     private static var lastStravaScreen: Date?
 
     /// A Strava screen is open or closed in the last 15 minutes, so a bug report or screenshot sent
@@ -74,8 +80,7 @@ enum Analytics {
     static func pauseReplay() {
         stravaScreens += 1
         lastStravaScreen = Date()
-        guard started, stravaScreens == 1 else { return }
-        replayWasActive = PostHogSDK.shared.isSessionReplayActive()
+        guard started else { return }
         PostHogSDK.shared.stopSessionRecording()
     }
 
@@ -83,23 +88,41 @@ enum Analytics {
         guard stravaScreens > 0 else { return }
         stravaScreens -= 1
         lastStravaScreen = Date()
-        guard started, stravaScreens == 0, replayWasActive else { return }
+        startReplayUnlessStrava()
+    }
+
+    /// PostHog's own sampling and project settings still decide whether this session records.
+    private static func startReplayUnlessStrava() {
+        guard started, stravaScreens == 0 else { return }
         PostHogSDK.shared.startSessionRecording(resumeCurrent: true)
     }
 }
 
 /// Stops session replay while this view is on screen and `active` is true: any screen that shows
-/// a Strava Fight, the Strava sheet, or Your activities.
+/// a Strava Fight, the Strava sheet, or Your activities. Each view releases only the pause it took,
+/// and a view under a pushed page (still alive, not on screen) takes none.
 struct StravaReplayPause: ViewModifier {
     let active: Bool
+    @State private var visible = false
+    @State private var holding = false
 
     func body(content: Content) -> some View {
         content
-            .onAppear { if active { Analytics.pauseReplay() } }
-            .onDisappear { if active { Analytics.resumeReplay() } }
-            .onChange(of: active) { _, now in
-                if now { Analytics.pauseReplay() } else { Analytics.resumeReplay() }
+            .onAppear {
+                visible = true
+                hold(active)
             }
+            .onDisappear {
+                visible = false
+                hold(false)
+            }
+            .onChange(of: active) { _, now in hold(visible && now) }
+    }
+
+    private func hold(_ wanted: Bool) {
+        guard wanted != holding else { return }
+        holding = wanted
+        if wanted { Analytics.pauseReplay() } else { Analytics.resumeReplay() }
     }
 }
 

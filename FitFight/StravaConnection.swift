@@ -11,7 +11,8 @@ final class StravaConnectionStore: ObservableObject {
     /// True while Strava's sign-in is open or the link is being saved.
     @Published private(set) var connecting = false
     @Published private(set) var disconnecting = false
-    /// Why the last sign-in did not connect, shown on the sheet until the next try.
+    /// Why the last sign-in or disconnect failed, shown on the sheet until the next try or until the
+    /// connection itself changes (connected or not), so an old failure never hides a newer state.
     @Published private(set) var failure: String?
     private var userID: UUID?
 
@@ -51,6 +52,7 @@ final class StravaConnectionStore: ObservableObject {
         }
         guard let loaded = try? await FitFightAPI().stravaConnection(accessToken: session.freshAccessToken()),
               session.authSession?.user.id == accountID else { return }
+        if let connection, loaded.connected != connection.connected { failure = nil }
         connection = loaded
     }
 
@@ -211,8 +213,9 @@ struct StravaConnectorRow: View {
 
 /// The Strava sheet: connect, what connecting means, your activities, and disconnect.
 struct StravaSheet: View {
-    let privacy: URL
-    let terms: URL
+    /// Every way in opens the privacy policy at its Strava section.
+    private var privacy: URL { URL(string: "#strava", relativeTo: YouView.sitePage("privacy"))!.absoluteURL }
+    private var terms: URL { YouView.sitePage("terms") }
 
     @ObservedObject private var strava = StravaConnectionStore.shared
     @EnvironmentObject private var session: SessionStore
@@ -292,7 +295,7 @@ struct StravaSheet: View {
         case .closedTest:
             FFNotice(text: String(appLocalized: "Strava is in a small test right now. It opens to more people later."), tone: .neutral, systemImage: "hourglass")
         case .full:
-            FFNotice(text: String(appLocalized: "Every spot in the Strava test is taken. Try again in a few days."), tone: .gold, systemImage: "person.3")
+            FFNotice(text: String(appLocalized: "Every spot in the Strava test is taken. Try again in a few days."), tone: .neutral, systemImage: "person.3")
         case .notConnected, .error, .revoked, .disconnected:
             VStack(alignment: .leading, spacing: 12) {
                 if state == .error, let failure = strava.failure {
@@ -319,6 +322,10 @@ struct StravaSheet: View {
             updated.map { String(appLocalized: "strava.updated", defaultValue: "Updated \($0)") } ?? String(appLocalized: "Connected")
         }
         return VStack(alignment: .leading, spacing: 12) {
+            // A disconnect, or a new sign-in from here, that failed.
+            if let failure = strava.failure {
+                FFNotice(text: failure, tone: .ember, systemImage: "exclamationmark.triangle")
+            }
             FFGroupedRows {
                 FFGroupedRow(
                     title: String(appLocalized: "strava.connected-as", defaultValue: "Connected as \(name)"),
@@ -427,13 +434,15 @@ private struct StravaPoints: View {
     }
 }
 
-/// "View on Strava": bold and Strava orange, as Strava's guidelines ask for links to its pages.
+/// "View on Strava": bold, one of the styles Strava's guidelines allow for links to its pages.
 struct StravaLinkLabel: View {
+    @Environment(\.ffTheme) private var theme
+
     var body: some View {
         Text(String(appLocalized: "View on Strava"))
             .ffType(.label)
             .fontWeight(.bold)
-            .foregroundStyle(Color(red: 252 / 255, green: 82 / 255, blue: 0))
+            .foregroundStyle(theme.text)
     }
 }
 

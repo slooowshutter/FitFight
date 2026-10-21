@@ -281,6 +281,32 @@ test("Strava routes keep codes, names and ids, never row values or the webhook s
     }
 });
 
+test("Fight routes that score Strava Fights keep no row values either", () => {
+    const check = Object.assign(new Error('new row violates check constraint "fight_score_snapshots_value_nonnegative"'), {
+        name: "PostgresError",
+        code: "23514",
+        schema_name: "private",
+        table_name: "fight_score_snapshots",
+        constraint_name: "fight_score_snapshots_value_nonnegative",
+        detail: "Failing row contains (Morning Ride, -1).",
+    });
+    const fightId = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
+    for (const [url, params] of [
+        ["https://fitfight.app/api/v1/fights", {}],
+        [`https://fitfight.app/api/v1/fights/${fightId}/accept`, { fightID: fightId }],
+        ["https://fitfight.app/api/v1/invites/abc123/accept", { token: "abc123" }],
+    ] as const) {
+        const row = serverErrorLogEntry(check, {
+            request: new Request(url, { method: "POST" }),
+            params,
+            status: 500,
+        });
+        assert.ok(row);
+        assert.equal(row.failure, "PostgresError 23514 fight_score_snapshots_value_nonnegative fight_score_snapshots");
+        assert.ok(!JSON.stringify(row).includes("Morning Ride"), `${url} stores a Strava value`);
+    }
+});
+
 test("Strava sharing errors keep FitFight's own message and the Fight id", () => {
     const fightId = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
     const row = serverErrorLogEntry(

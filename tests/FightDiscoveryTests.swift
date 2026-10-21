@@ -4,6 +4,8 @@ private struct User { let id: UUID }
 private struct AuthSession { let user: User }
 private enum FitFightAPIError: Error { var errorDescription: String? { nil } }
 private enum Failure: Error { case offline }
+/// The API's metric object; FitFightJoinableFight only carries it to the preview.
+struct FightMetricRow: Decodable, Equatable {}
 
 @MainActor private final class SessionStore {
     var authSession: AuthSession? = AuthSession(user: User(id: UUID()))
@@ -68,6 +70,7 @@ private enum Failure: Error { case offline }
         let legacy = try! JSONDecoder().decode(FitFightJoinableFight.self, from: legacyData)
         precondition(legacy.membershipState == nil && !legacy.hasJoined,
                      "Older servers must not disable an invitation based on ambiguous membership")
+        precondition(legacy.metric == nil, "A summary without a metric is a Steps Fight")
         let task = Task { await model.loadFightDiscovery(session: session) }
         while model.api.pending.count < 2 { await Task.yield() }
         let overlapping = Task { await model.loadFightDiscovery(session: session) }

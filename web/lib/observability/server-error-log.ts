@@ -41,6 +41,12 @@ const SB_SECRET = /\bsb_secret_[A-Za-z0-9]+/g;
  */
 const STRAVA_PATHS =
     /^\/api\/(?:v1\/strava|strava|internal\/whoop\/sync)(?:\/|$)|^\/api\/v1\/fights\/[^/]+\/sharing\/?$/;
+/**
+ * Fight routes that also score Strava Fights (create, accept, invite accept). They never call Strava, so
+ * only a Postgres error can quote a Strava value: those rows follow the Strava rule, the others do not.
+ */
+const STRAVA_SCORING_PATHS =
+    /^\/api\/v1\/fights\/?$|^\/api\/v1\/fights\/[^/]+\/accept\/?$|^\/api\/v1\/invites\/[^/]+\/accept\/?$/;
 const POSTGRES_VALUE_FIELDS = ["detail", "where", "hint", "message"];
 
 type ServerErrorLogWriter = (row: ServerErrorLogInsert) => Promise<void>;
@@ -116,7 +122,11 @@ export function serverErrorLogEntry(
     } catch {
         path = "/";
     }
-    const stravaPath = STRAVA_PATHS.test(path);
+    const cause = error instanceof Error ? error.cause : undefined;
+    const stravaPath =
+        STRAVA_PATHS.test(path) ||
+        (STRAVA_SCORING_PATHS.test(path) &&
+            (postgres !== undefined || postgresFields(cause) !== undefined));
     const failure = (
         (stravaPath && !api
             ? [
@@ -146,7 +156,6 @@ export function serverErrorLogEntry(
     const traceId = requestTraceIdSchema.safeParse(
         input.request.headers.get("x-fitfight-trace-id"),
     );
-    const cause = error instanceof Error ? error.cause : undefined;
     const withoutValues = (fields: Record<string, string> | undefined) =>
         fields &&
         Object.fromEntries(

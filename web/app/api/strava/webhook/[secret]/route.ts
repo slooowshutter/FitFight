@@ -1,7 +1,7 @@
 import { after } from "next/server";
 import { ApiError, apiRoute, ERROR_CODES, json, readJson } from "@/lib/http";
-import { stravaEnvironment, stravaSecretMatches } from "@/lib/strava/strava";
-import { processStravaEvent } from "@/lib/strava/strava-sync";
+import { stravaEnvironmentIfSet, stravaSecretMatches } from "@/lib/strava/strava";
+import { processStravaEvent, stravaErrorCode } from "@/lib/strava/strava-sync";
 import { insertStravaWebhookEvent } from "@/lib/supabase/queries/strava-supabase-query";
 import {
     stravaWebhookChallengeSchema,
@@ -13,12 +13,13 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 120;
 
 /**
- * Strava signs nothing, so the address carries STRAVA_WEBHOOK_SECRET and every other path answers 404.
- * Returns the secret, which is also Strava's verify_token.
+ * Strava signs nothing, so the address carries STRAVA_WEBHOOK_SECRET and every other path answers 404,
+ * as does every path on a server without the Strava secrets. Returns the secret, which is also Strava's
+ * verify_token.
  */
 function requireSecret(secret: string): string {
-    const environment = stravaEnvironment();
-    if (!stravaSecretMatches(secret, environment.webhookSecret)) {
+    const environment = stravaEnvironmentIfSet();
+    if (!environment || !stravaSecretMatches(secret, environment.webhookSecret)) {
         throw new ApiError(404, ERROR_CODES.not_found, "Not found");
     }
     return environment.webhookSecret;
@@ -52,7 +53,12 @@ export const POST = apiRoute<{ secret: string }>(
         );
         const stored = await insertStravaWebhookEvent(event);
         if (stored) {
-            after(() => processStravaEvent(stored.id));
+            // NOTE: Next prints an error thrown in after() whole, Postgres detail included. Log a code only.
+            after(() =>
+                processStravaEvent(stored.id).catch((error: unknown) =>
+                    console.error("strava_sync_failed", stravaErrorCode(error)),
+                ),
+            );
         }
         return json({ ok: true });
     },

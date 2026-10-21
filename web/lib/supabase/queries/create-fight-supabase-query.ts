@@ -17,6 +17,7 @@ import {
     STRAVA_HIDDEN_STAT_METRICS_ENABLED,
     STRAVA_SHARE_CONSENT_VERSION,
 } from "@/lib/strava/strava-settings";
+import { addCalendarDay, civilDayBounds, civilDayStamp } from "@/lib/scoring/civil-day";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createDatabaseClient } from "@/lib/supabase/postgres";
 import type { FightRow, ProfileRow } from "@/lib/types/database";
@@ -139,8 +140,18 @@ export async function createFight(
         );
     }
 
-    const startsAt = new Date(input.startsAt).toISOString();
-    const endsAt = new Date(input.endsAt).toISOString();
+    let startsAt = new Date(input.startsAt).toISOString();
+    let endsAt = new Date(input.endsAt).toISOString();
+    if (!steps && !strava) {
+        // NOTE: Apple Health sends distance as one total per day, so a distance Fight covers whole days
+        // in its zone: its first day counts from midnight, and it ends at midnight starting its end day.
+        // The app snaps the same way, so the window it shows is the one that counts.
+        const firstDay = civilDayStamp(new Date(startsAt), input.timeZone);
+        const endDay = civilDayStamp(new Date(endsAt), input.timeZone);
+        startsAt = civilDayBounds(firstDay, input.timeZone).startsAt.toISOString();
+        endsAt = civilDayBounds(endDay > firstDay ? endDay : addCalendarDay(firstDay), input.timeZone)
+            .startsAt.toISOString();
+    }
     const since = new Date(Date.now() - IDEMPOTENCY_WINDOW_MS).toISOString();
     const stored = storedFightIdentity(
         input.name,

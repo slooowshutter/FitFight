@@ -62,6 +62,11 @@ export const stravaLatestSnapshotRowSchema = z.object({
     input_hash: z.string(),
 });
 
+/** The Strava activities a member's final snapshot counted. Null on snapshots that are not Strava's. */
+export const stravaFinalSnapshotRowSchema = z.object({
+    counted_activity_ids: z.array(z.coerce.number().int().positive()).nullable(),
+});
+
 /** One (Fight, member) pair to rescore. */
 export const stravaScoreTargetRowSchema = z.object({
     fight_id: z.string().uuid(),
@@ -72,6 +77,7 @@ export type StravaScoreActivityRow = z.infer<typeof stravaScoreActivityRowSchema
 export type StravaScoreFightRow = z.infer<typeof stravaScoreFightRowSchema>;
 export type StravaScoreMemberRow = z.infer<typeof stravaScoreMemberRowSchema>;
 export type StravaLatestSnapshotRow = z.infer<typeof stravaLatestSnapshotRowSchema>;
+export type StravaFinalSnapshotRow = z.infer<typeof stravaFinalSnapshotRowSchema>;
 export type StravaScoreTargetRow = z.infer<typeof stravaScoreTargetRowSchema>;
 
 /** One member's Strava Fight score, computed from their activities. Never leaves the server as is. */

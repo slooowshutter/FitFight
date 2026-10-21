@@ -53,7 +53,7 @@ const STRAVA_STREAM_KEYS =
     "time,distance,altitude,velocity_smooth,heartrate,cadence,watts,temp,moving,grade_smooth";
 
 /** What last_error and an event's outcome record about a failure: a code or FitFight's own message, never a Strava body. */
-function stravaErrorCode(error: unknown): string {
+export function stravaErrorCode(error: unknown): string {
     if (error instanceof ApiError) {
         return error.message.slice(0, 200);
     }

@@ -15,9 +15,6 @@ export type ScoreMemberResult = {
     hitGoal: boolean;
 };
 
-/** "lower": the lowest value wins, as in a Fastest Fight. */
-export type ScoreDirection = "higher" | "lower";
-
 export function fightPot(
     stakeMinor: number | null | undefined,
     acceptedCount: number,
@@ -33,13 +30,12 @@ export function fightPot(
 export function competitionRank(
     value: number,
     values: (number | null)[],
-    direction: ScoreDirection = "higher",
+    lowerWins = false,
 ): number {
     return (
         values.filter(
             (other) =>
-                other !== null &&
-                (direction === "lower" ? other < value : other > value),
+                other !== null && (lowerWins ? other < value : other > value),
         ).length + 1
     );
 }
@@ -121,17 +117,17 @@ function goalTarget(
 
 /**
  * Ranks and pot shares. A member with a null value ranks after everyone, with a null rank.
- * `highest_total` with direction "lower" is a Fastest Fight: the best value wins.
+ * `highest_total` with `lowerWins` is a Fastest Fight: the lowest value wins.
  */
 export function scoreFight(input: {
     outcomeRule: OutcomeRule;
     stakeMinor: number | null;
     defaultGoalValue: number | null;
     members: ScoreMemberInput[];
-    direction?: ScoreDirection;
+    lowerWins?: boolean;
 }): ScoreMemberResult[] {
     const members = input.members;
-    const direction = input.direction ?? "higher";
+    const lowerWins = input.lowerWins ?? false;
     const values = members.map((member) => member.value);
     const pot = fightPot(input.stakeMinor, members.length);
     const outcomes = new Map<string, number>();
@@ -140,14 +136,14 @@ export function scoreFight(input: {
         case "highest_total": {
             const scored = values.filter((value) => value !== null);
             const top =
-                direction === "lower"
+                lowerWins
                     ? scored.length > 0 ? Math.min(...scored) : null
                     : Math.max(0, ...scored);
             const winners = members
                 .filter((member) => member.value !== null && member.value === top)
                 .map((m) => m.userId);
             const split =
-                top !== null && (direction === "lower" || top > 0)
+                top !== null && (lowerWins || top > 0)
                     ? splitEvenly(pot, winners)
                     : new Map<string, number>();
             for (const member of members) {
@@ -190,7 +186,7 @@ export function scoreFight(input: {
                 rank:
                     member.value === null
                         ? null
-                        : competitionRank(member.value, values, direction),
+                        : competitionRank(member.value, values, lowerWins),
                 outcomeMinor: outcomes.get(member.userId) ?? 0,
                 hitGoal: target !== null && (member.value ?? 0) >= target,
             };

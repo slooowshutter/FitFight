@@ -91,7 +91,7 @@ test("a Fastest Fight ranks the lowest time first and a member without a time la
         outcomeRule: "highest_total",
         stakeMinor: null,
         defaultGoalValue: null,
-        direction: "lower",
+        lowerWins: true,
         members: [
             { userId: "alex", value: 1499, personalTarget: null },
             { userId: "nina", value: null, personalTarget: null },
@@ -108,8 +108,8 @@ test("a Fastest Fight ranks the lowest time first and a member without a time la
             { userId: "nina", rank: null, currentValue: null },
         ],
     );
-    assert.equal(competitionRank(1499, [1388, null, 1499], "lower"), 2);
-    assert.equal(competitionRank(1388, [1388, null, 1499], "lower"), 1);
+    assert.equal(competitionRank(1499, [1388, null, 1499], true), 2);
+    assert.equal(competitionRank(1388, [1388, null, 1499], true), 1);
 });
 
 test("a null value never beats anyone in a higher-wins Fight", () => {
@@ -133,7 +133,7 @@ test("a null value never beats anyone in a higher-wins Fight", () => {
         outcomeRule: "highest_total",
         stakeMinor: null,
         defaultGoalValue: null,
-        direction: "lower",
+        lowerWins: true,
         members: [{ userId: "a", value: null, personalTarget: null }],
     });
     assert.deepEqual(nobody.map((row) => row.rank), [null]);

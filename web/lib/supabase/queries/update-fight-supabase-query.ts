@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Sql } from "postgres";
 import { fightMetricLabel } from "@/lib/domain/fights/fight-metrics";
+import { civilDayBounds, civilDayStamp } from "@/lib/scoring/civil-day";
 import { APP_WIDE_JOIN_CODE } from "@/lib/domain/fights/join-code";
 import { ApiError, ERROR_CODES } from "@/lib/http";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -141,6 +142,17 @@ export async function updateFight(
             friendRoundSeconds = length === "week" ? FRIEND_FIGHT_WEEK_SECONDS : 30 * 86_400;
             input.endsAt = switchedFriendRoundEnd(length, fight, now);
         }
+    }
+
+    if (measure.metric_source === "apple_health" && measure.metric !== "steps") {
+        // NOTE: a distance Fight covers whole days in its zone (see createFight), so a new start or end
+        // moves to midnight, as the app shows it.
+        const zone = input.timeZone ?? fight.time_zone;
+        const midnight = (value: string | undefined) =>
+            value === undefined
+                ? undefined
+                : civilDayBounds(civilDayStamp(new Date(value), zone), zone).startsAt.toISOString();
+        input = { ...input, startsAt: midnight(input.startsAt), endsAt: midnight(input.endsAt) };
     }
 
     const removeIds = [...new Set(input.removeUserIds ?? [])];

@@ -9,6 +9,7 @@ import { scoreStravaActivities } from "@/lib/scoring/strava-score";
 import { STRAVA_SHARE_CONSENT_VERSION, stravaSettings } from "@/lib/strava/strava-settings";
 import { createDatabaseClient } from "@/lib/supabase/postgres";
 import {
+    stravaFinalSnapshotRowSchema,
     stravaLatestSnapshotRowSchema,
     stravaScoreActivityRowSchema,
     stravaScoreFightRowSchema,
@@ -90,8 +91,8 @@ async function lockStravaMember(sql: TransactionSql, fightId: string, userId: st
  * members with score_state 'counting', one transaction per (Fight, member) under
  * pg_advisory_xact_lock(hashtextextended('strava-score:' || user_id, 0)), skips the insert when the
  * input hash is unchanged, updates garmin_sourced, then calls recalculateFight after the commit.
- * Finished Fights in the same scope keep their places: a counted activity that left after the result
- * (deleted on Strava, made private or flagged) removes that member's number (plan D11).
+ * Finished Fights in the same scope keep their places: an activity of the final total that stops counting
+ * after the result (deleted on Strava, made private or flagged) removes that member's number (plan D11).
  * Returns the Fights it rescored. A user with no Strava Fight returns { fightIds: [] }.
  */
 export async function scoreStravaFights(
@@ -137,14 +138,28 @@ export async function scoreStravaFights(
             `);
             const score = scoreStravaActivities(fight, activities, now);
             if (fight.state === "final") {
-                // NOTE: places are frozen after the result. A number that got worse (an activity left)
-                // is removed instead of rescored; a late upload never changes a finished Fight.
-                const lower = fight.metric_aggregation === "fastest";
-                if (
-                    member.finalized_at === null || member.final_value === null
-                    || (score.value !== null
-                        && (lower ? score.value <= member.final_value : score.value >= member.final_value))
-                ) {
+                if (member.finalized_at === null || member.final_value === null) {
+                    return null;
+                }
+                // NOTE: places are frozen after the result. The number is removed exactly when an activity
+                // the final total counted stops counting (deleted on Strava, made private, flagged, moved
+                // to another sport). A late upload never changes a finished Fight, even when it overlaps a
+                // counted activity and so marks it a duplicate.
+                const [finalRow] = await sql`
+                    select counted_activity_ids::text[] from private.fight_score_snapshots
+                    where fight_id = ${fight.id} and user_id = ${target.user_id} and is_final
+                        and cutoff_at <= ${fight.ends_at}
+                    order by cutoff_at desc, created_at desc, id desc
+                    limit 1
+                `;
+                const counted = finalRow
+                    ? stravaFinalSnapshotRowSchema.parse(finalRow).counted_activity_ids ?? []
+                    : [];
+                const left = counted.some((id) => {
+                    const reason = score.reasons.get(id);
+                    return reason === undefined || (reason !== null && reason !== "duplicate");
+                });
+                if (!left) {
                     return null;
                 }
                 await sql`select set_config('fitfight.allow_score_correction', 'on', true)`;
@@ -171,17 +186,22 @@ export async function scoreStravaFights(
                 await sql`update private.fight_score_snapshots set updated_at = now() where id = ${latest.id}`;
             } else if (score.value !== null || latest !== null) {
                 // NOTE: a Longest or Fastest member whose every counted activity left gets a value-0
-                // snapshot without checkpoints, which recalculateFight reads as no value.
+                // snapshot without checkpoints, which recalculateFight reads as no value. After the end
+                // every snapshot shares cutoff_at = ends_at, so a set of activities that comes back (made
+                // private, then public again) meets its own older row, which becomes the newest again.
+                const counted = [...score.reasons].flatMap(([id, reason]) => (reason === null ? [String(id)] : []));
                 await sql`
                     insert into private.fight_score_snapshots (
                         fight_id, user_id, source_id, upload_id, cutoff_at, value, input_hash,
-                        calculation_version, is_final, created_at, step_checkpoints, metric_checkpoints
+                        calculation_version, is_final, created_at, step_checkpoints, metric_checkpoints,
+                        counted_activity_ids
                     ) values (
                         ${fight.id}, ${target.user_id}, ${member.selected_source_id}, null,
                         ${new Date(Math.min(now.getTime(), fight.ends_at.getTime()))}, ${score.value ?? 0},
-                        ${score.inputHash}, 1, false, clock_timestamp(), null, ${sql.json(score.checkpoints)}
+                        ${score.inputHash}, 1, false, clock_timestamp(), null, ${sql.json(score.checkpoints)},
+                        ${sql.array(counted)}::bigint[]
                     )
-                    on conflict (fight_id, user_id, cutoff_at, input_hash) do nothing
+                    on conflict (fight_id, user_id, cutoff_at, input_hash) do update set created_at = clock_timestamp()
                 `;
             }
             await sql`
@@ -233,6 +253,52 @@ export async function stravaMemberDisconnected(
             `;
         });
         await recalculateFight(target.fight_id, now, database, settings);
+    }
+    return { fightIds: fights.map((target) => target.fight_id) };
+}
+
+/**
+ * After a Strava reconnect that allows activities: in the user's open Strava Fights, a member a disconnect
+ * stopped follows their latest choice for that Fight again (Share counts, Stop does not), and those Fights
+ * are rescored. Finished Fights stay as they are. Idempotent.
+ */
+export async function stravaMemberReconnected(
+    userId: string,
+    database: Sql = createDatabaseClient(),
+    settings: StravaSettings = stravaSettings(),
+    now: Date = new Date(),
+): Promise<{ fightIds: string[] }> {
+    const state = await readStravaConnectionState(userId, database);
+    if (!state?.connected || !state.activity_scope) {
+        return { fightIds: [] };
+    }
+    const fights = stravaScoreTargetRowSchema.array().parse(await database`
+        select member.fight_id, member.user_id
+        from public.fight_members as member
+        join public.fights as fight on fight.id = member.fight_id
+        where member.user_id = ${userId} and member.state = 'accepted' and member.score_state = 'disconnected'
+            and member.finalized_at is null and fight.metric_source = 'strava'
+            and fight.state in ('scheduled', 'live', 'awaiting_final_sync')
+        order by member.fight_id
+    `);
+    for (const target of fights) {
+        await database.begin(async (sql) => {
+            await lockStravaMember(sql, target.fight_id, userId);
+            await sql`
+                update public.fight_members as member
+                set score_state = case when (
+                    select consent.action from private.strava_share_consents as consent
+                    where consent.fight_id = member.fight_id and consent.user_id = member.user_id
+                    order by consent.created_at desc, consent.id desc
+                    limit 1
+                ) = 'share' then 'counting' else 'not_sharing' end
+                where fight_id = ${target.fight_id} and user_id = ${userId}
+                    and state = 'accepted' and score_state = 'disconnected' and finalized_at is null
+            `;
+        });
+    }
+    if (fights.length > 0) {
+        await scoreStravaFights({ userId, startDate: null }, database, settings, now);
     }
     return { fightIds: fights.map((target) => target.fight_id) };
 }

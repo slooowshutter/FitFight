@@ -36,8 +36,9 @@ a PR, so there is none.
   Details. The Garmin line shows above the standings, on the hero and on the Fights card.
   The result is final 24 hours after the end.
 - **Apple Health distance Fights (everyone).** Rides, Runs and walks, or Swims, from
-  Apple Health's merged distance. They are also the fallback: **Restart on Apple Health**
-  when the switch is off.
+  Apple Health's merged distance, counted in whole days. They are also the fallback for
+  Rides, E-bike rides, Runs, Walks and hikes, and Swims Fights: **Restart on Apple
+  Health** when the switch is off. Other sports end with no winner and no restart.
 - **Old builds** never receive non-Steps Fights. Invite pushes say "Open the latest
   FitFight to join".
 - **Web /app** shows Strava Fights read-only. Connecting, creating and joining stay on the
@@ -46,27 +47,51 @@ a PR, so there is none.
 - **Privacy:** a Strava section on the English and French Privacy Policy.
 - **Settings in code:** staging `connect: "testers"`, `friendDisplay: true`,
   `webhook: true`; production all off. `STRAVA_CLIENT_ID` is `0`, so nobody can connect
-  until Marc creates the Strava app. `STRAVA_TESTER_HANDLES` is `["marc"]`.
+  until Marc creates the Strava app. `STRAVA_TESTER_HANDLES` is `["marc"]`. A listed
+  username cannot change, and nobody else can take it.
+- **Review fixes (21 Oct 2026).** A review of the integrated branch found 25 defects. All
+  are fixed on the branch:
+  - Scores: a ride made private and then public again after the end counts again; after
+    the result, only a counted activity that leaves removes a number (a late upload never
+    does); a Strava reconnect counts the member again in running Fights; a privacy change
+    within 10 minutes of an earlier, processed webhook event is no longer dropped.
+  - Apple Health distance Fights cover whole days (midnight to midnight), on the server,
+    in the app and in the mirror. Join previews and the web join dialog name the metric.
+  - Privacy: session replay now starts only by hand and stays off on Strava screens, even
+    when PostHog's settings load later; Strava sync errors in `after()` log a code only;
+    Postgres errors on the Fight routes that score Strava Fights keep no row values.
+  - App: no crash on New in the Simulator preview; units follow the iPhone's Measurement
+    System; every Strava sport type has a French name; failures of Disconnect and Restart
+    on Apple Health show; finished Fights say "No place" and "No result"; an invitee who
+    never joined sees no "No winner"; the 20 Oct release note is back.
+  - The mirror matches Swift on the Strava join preview, New (People, Duration, Review),
+    the Fights card, Edit and the result-pending hero.
 
 **Evidence, kept separate.**
 
-- **Code (21 Oct 2026, integrated branch, local only):** every check below passed on a
+- **Code (21 Oct 2026, after the review fixes, local only):** these checks passed on a
   local Supabase stack and this Mac.
-  - `web`: `npx next typegen`, `npm run typecheck`, `npm test` (603 tests), and
+  - `web`: `npx next typegen`, `npm run typecheck`, `npm test` (605 tests), and
     `npm run build` with the staging Supabase URL.
-  - Database, in CI order: `supabase db reset`, `supabase db lint` (no errors),
-    `npm run test:legacy-113` before the staging cutoff, then the cutoff and pgTAP
-    (22 files, 351 tests), `npm run test:database` (165 tests), the deferred client
-    cutoff with its pgTAP (18 tests) and `test:database` (161 passed, 4 skipped as
-    before), the Strava metric migration replayed after the staging cutoff (351
-    tests), and the legacy deletion boundary (45 tests, compatibility test passed).
+  - Database, in CI order: `forbid-destructive-sql.py`, `supabase db reset`,
+    `supabase db lint` (no errors), `npm run test:legacy-113` before the staging cutoff,
+    then the cutoff and pgTAP (22 files, 351 tests), `npm run test:database` (168 tests),
+    the deferred client cutoff with its pgTAP (18 tests) and `test:database` (162 passed,
+    5 skipped: the service-role Fight updates, as before), and the Strava metric
+    migration replayed after the staging cutoff (351 tests). In one closed-access run,
+    the admin dashboard test saw a users card change between two reads. It passed 3 of 3
+    reruns, so it is a timing flake, not a change in this branch.
   - iOS: the Simulator build, `check_localizations.py`, the Swift contract tests
     against `contracts/fixtures`, and the other native checks in `ios-build.yml`.
     `AppUpdateCheckerTests` and `test_ai_companion_state.py` refuse to run off
-    GitHub-hosted macOS, so CI must confirm them.
+    GitHub-hosted macOS, and `fastlane/testflight_test.rb` needs minitest 5 (this Mac
+    has 6), so CI must confirm those three.
   - `scripts/app-mirror-check.sh`: the app and the mirror show the same Fights list,
-    October Ride, Moving time and Fastest 5k. The 10K streak flame next to Fights
-    shows only in the mirror, as it did before this branch.
+    October Ride, Moving time, Fastest 5k, the Strava invite's join preview and the New
+    tab, in Night and Day. Before the fixes the app crashed on New in the preview, so New
+    was never compared. The 10K streak flame next to Fights shows only in the mirror, as
+    it did before this branch. The New steps and Edit cannot be launched from a
+    variable yet, so they were checked against the Swift code.
   - No cloud database, deploy or Strava call was used.
 - **Cloud checks:** none yet. Before any deploy, run on the disposable cloud database:
   the two migrations; a byte-for-byte diff of every header-less response (snapshot,
@@ -192,7 +217,8 @@ codes or key names. Marc does anything on strava.com. Record each result here.
   16. A number removed after the result, and a Disconnected row
   17. Fights list card
   18. Notifications with no numbers
-  19. Sharing off: own-only view, Hidden rows, No winner, Restart on Apple Health
+  19. Sharing off on October Ride: own-only view, Hidden rows, No winner, Restart on
+      Apple Health (only ride, run, walk and swim Fights have it)
   20. Web list and Fight page
   21. Admin "Strava spots used, of 10" card
   22. Privacy and Terms sections

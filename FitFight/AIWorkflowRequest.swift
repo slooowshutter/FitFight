@@ -22,13 +22,13 @@ struct FitFightAIError: Decodable, LocalizedError {
         case "ai_rate_limited":
             return String(localized: "You have made a few requests recently. Try again shortly.")
         case "ai_daily_limit":
-            return String(localized: "You have reached today's AI limit. It resets at midnight UTC.")
+            return String(localized: "You have reached today's drawing limit. It resets at midnight UTC.")
         case "ai_in_progress":
             return String(localized: "Your previous request is still unresolved. Check its status.")
         case "ai_request_conflict":
             return String(localized: "This request was already used with different parameters.")
         case "ai_busy":
-            return String(localized: "AI is busy. Try again later.")
+            return String(localized: "Drawing is busy right now. Try again later.")
         case "ai_unavailable":
             return String(localized: "This feature is temporarily unavailable on our side.")
         case "ai_failed":

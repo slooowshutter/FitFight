@@ -71,13 +71,29 @@ export async function readFightSnapshot(
                     -- null: the Fight waits for everyone's final Steps.
                     case when closes_after_grace
                         then ends_at + final_sync_grace_seconds * interval '1 second' end as grace_ends_at,
-                    (
-                        select coalesce(image.webp_url, image.image_url) from private.fight_group_images as image
-                        where image.fight_id = fight.id and image.status = 'ready'
-                        order by image.finished_at desc
-                        limit 1
-                    ) as group_image_url
+                    ready.url as group_image_url,
+                    -- A fight has at most one waiting or running image (fight_group_images_one_open).
+                    case when ready.url is not null then jsonb_build_object(
+                        'url', ready.url,
+                        'drawn_at', ready.finished_at,
+                        'runner_ids', coalesce(jsonb_path_query_array(ready.runners, '$[*].userId'), '[]'::jsonb),
+                        'next_at', (
+                            select waiting.due_at from private.fight_group_images as waiting
+                            where waiting.fight_id = fight.id and waiting.status = 'waiting'
+                        ),
+                        'drawing', exists (
+                            select 1 from private.fight_group_images as running
+                            where running.fight_id = fight.id and running.status = 'running'
+                        )
+                    ) end as group_image
                 from public.fights as fight
+                left join lateral (
+                    select coalesce(image.webp_url, image.image_url) as url, image.finished_at, image.runners
+                    from private.fight_group_images as image
+                    where image.fight_id = fight.id and image.status = 'ready'
+                    order by image.finished_at desc
+                    limit 1
+                ) as ready on true
                 where ${hosted
                     // ponytail: every current hosted round in one payload; page it if a host has thousands.
                     ? sql`fight.host_id = ${userId} and fight.state in ('live', 'awaiting_final_sync')

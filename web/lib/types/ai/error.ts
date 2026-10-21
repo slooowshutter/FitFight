@@ -33,12 +33,12 @@ export const aiErrorMessages: Record<AiErrorCode, string> = {
     ai_rate_limited:
         "You have made a few requests recently. Try again shortly.",
     ai_daily_limit:
-        "You have reached today's AI limit. It resets at midnight UTC.",
+        "You have reached today's drawing limit. It resets at midnight UTC.",
     ai_in_progress:
         "Your previous request is still unresolved. Check its status.",
     ai_request_conflict:
         "This request was already used with different parameters.",
-    ai_busy: "AI is busy. Try again later.",
+    ai_busy: "Drawing is busy right now. Try again later.",
     ai_unavailable: "This feature is temporarily unavailable on our side.",
     ai_failed: "We couldn't complete this request.",
     ai_invalid_result: "We couldn't read the generated result.",

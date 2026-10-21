@@ -28,7 +28,7 @@ function databaseRow<T>(schema: ZodType<T>, row: unknown): T {
         throw new ApiError(
             500,
             "db_error",
-            "Could not read the AI request record.",
+            "Could not read the drawing request record.",
         );
     }
     return parsed.data;
@@ -108,7 +108,7 @@ async function reserveProviderRequest(
         return new ApiError(
             503,
             "ai_busy",
-            "AI is busy. Try again later.",
+            "Drawing is busy right now. Try again later.",
             undefined,
             {
                 retry_after_seconds: Math.min(
@@ -305,7 +305,7 @@ export async function reserveAiRequest(
                 return new ApiError(
                     429,
                     "ai_daily_limit",
-                    "You have reached today's AI limit. It resets at midnight UTC.",
+                    "You have reached today's drawing limit. It resets at midnight UTC.",
                     undefined,
                     {
                         retry_after_seconds: Math.max(
@@ -320,7 +320,7 @@ export async function reserveAiRequest(
                 return new ApiError(
                     503,
                     "ai_busy",
-                    "AI is busy. Try again later.",
+                    "Drawing is busy right now. Try again later.",
                 );
             }
             const portraits: string[] = [];

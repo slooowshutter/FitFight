@@ -3560,6 +3560,30 @@ components:
                                 type: [string, "null"]
                                 format: uri
                                 description: The fight's newest group image, a transparent PNG of every runner's companion on supabase.tryblend.ai. Null until one is ready; absent from older responses.
+                            group_image:
+                                type: [object, "null"]
+                                description: The same newest ready group image with who is drawn on it and what comes next. Null until an image is ready; absent from older responses. group_image_url stays for older builds.
+                                required: [url, drawn_at, runner_ids, next_at, drawing]
+                                properties:
+                                    url:
+                                        type: string
+                                        format: uri
+                                        description: Same value as group_image_url (the WebP copy when it exists).
+                                    drawn_at:
+                                        type: string
+                                        format: date-time
+                                        description: When this image finished, or when a new round of a repeating fight reused it.
+                                    runner_ids:
+                                        type: array
+                                        description: User IDs of the runners drawn on this image.
+                                        items: { type: string, format: uuid }
+                                    next_at:
+                                        type: [string, "null"]
+                                        format: date-time
+                                        description: When the waiting next image is due to start drawing. Null when none is waiting.
+                                    drawing:
+                                        type: boolean
+                                        description: True while a new image for this fight is drawing.
                 members:
                     type: array
                     items:

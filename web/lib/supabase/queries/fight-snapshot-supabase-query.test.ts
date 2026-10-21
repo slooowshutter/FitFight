@@ -111,6 +111,10 @@ test("the friend rounds fixture carries the Friends summary and marks every roun
     assert.equal(fixture.fights[0].name, "Friends");
     assert.equal(fixture.hosted, null);
     assert.ok(fixture.members.every((member) => member.state === "accepted"));
+    assert.equal(fixture.fights[0].group_image?.url, fixture.fights[0].group_image_url, "older builds keep group_image_url");
+    assert.deepEqual(fixture.fights[0].group_image?.runner_ids, fixture.members.map((member) => member.user_id));
+    assert.equal(fixture.fights[0].group_image?.next_at, "2026-10-15T09:30:00Z");
+    assert.equal(fixture.fights[0].group_image?.drawing, false);
 });
 
 test("an ended round comes with the live one, and only the live one is counted", () => {
@@ -168,6 +172,7 @@ test("older snapshot responses without friend fields still parse unchanged", () 
         const fixture = fightSnapshotSchema.parse(raw);
         assert.equal("friends" in fixture, false);
         assert.ok(fixture.fights.every((fight) => !("friends" in fight)));
+        assert.ok(fixture.fights.every((fight) => !("group_image" in fight)), "servers before group_image still parse");
     }
 });
 
@@ -254,6 +259,73 @@ test("snapshot establishes transaction-local caller permissions before its singl
     assert.match(calls[4].query, /companion_id/);
     assert.match(calls[4].query, /select snapshot.value, snapshot.step_checkpoints/);
     assert.doesNotMatch(calls[4].query, /as final_sync_grace_seconds/);
+    assert.match(calls[4].query, /ready\.url as group_image_url/);
+    assert.match(calls[4].query, /'runner_ids', coalesce\(jsonb_path_query_array\(ready\.runners, '\$\[\*\]\.userId'\), '\[\]'::jsonb\)/);
+    assert.match(calls[4].query, /waiting\.status = 'waiting'/);
+    assert.match(calls[4].query, /running\.status = 'running'/);
+});
+
+test("a fight's group image comes back with its runners, next time and drawing state, or null", async () => {
+    const userId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+    const fight = {
+        owner_id: userId,
+        name: "Steps",
+        state: "live",
+        starts_at: "2026-10-19T00:00:00+00:00",
+        ends_at: "2026-10-26T00:00:00+00:00",
+        time_zone: "UTC",
+        grace_ends_at: null,
+        action_text: null,
+        series_id: null,
+        friends: false,
+    };
+    const url = "http://127.0.0.1:54321/storage/v1/object/public/fight-group-images/group.webp";
+    const drawn = {
+        ...fight,
+        id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+        group_image_url: url,
+        group_image: {
+            url,
+            drawn_at: "2026-10-20T09:12:00.123456+00:00",
+            runner_ids: [userId],
+            next_at: "2026-10-20T10:30:00+00:00",
+            drawing: false,
+        },
+    };
+    const undrawn = { ...fight, id: "cccccccc-cccc-4ccc-8ccc-cccccccccccc", group_image_url: null, group_image: null };
+    const snapshot = {
+        fights: [drawn, undrawn],
+        members: [],
+        profiles: [],
+        series: [],
+        step_days: [],
+        hosted: null,
+        friends: { rounds: 0, leading: 0, requests: 0 },
+    };
+    const database = {
+        begin: async (
+            _options: string,
+            callback: (transaction: (strings: TemplateStringsArray) => Promise<unknown>) => Promise<unknown>,
+        ) =>
+            callback(
+                Object.assign(
+                    async (strings: TemplateStringsArray) => {
+                        const query = strings.join("?");
+                        if (query.includes("private.profile_friendships")) return [{ requests: 0, friend_ids: [] }];
+                        return query.includes("as snapshot") ? [{ snapshot }] : [];
+                    },
+                    { array: (values: unknown[]) => values },
+                ),
+            ),
+    };
+    const result = await readFightSnapshot(userId, "UTC", database as never);
+    assert.deepEqual(result.fights[0].group_image, drawn.group_image);
+    assert.equal(result.fights[1].group_image, null);
+    assert.equal(
+        fightSnapshotSchema.safeParse({ ...snapshot, fights: [{ ...drawn, group_image: { ...drawn.group_image, runner_ids: ["x"] } }] }).success,
+        false,
+        "runner_ids are user IDs",
+    );
 });
 
 test("the friends and hosted flags each select only their own rounds", async () => {

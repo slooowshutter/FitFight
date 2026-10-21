@@ -963,8 +963,16 @@ struct CompanionFightSummary: View {
     @EnvironmentObject private var steps: HealthKitStepsStore
     @Environment(\.ffTheme) private var theme
     @Environment(\.dynamicTypeSize) private var typeSize
+    @State private var showingPhoto = false
 
     private var racing: [Standing] { fight.standings.filter { !$0.invited && !$0.deferred } }
+    private var previewPhoto: UIImage? {
+        #if DEBUG && targetEnvironment(simulator)
+        CompanionPreview.isEnabled ? CompanionPreview.photos[fight.id] : nil
+        #else
+        nil
+        #endif
+    }
     private var mine: Standing? { racing.first { $0.person.isYou } }
     private var rival: Standing? { racing.first { !$0.person.isYou } }
     private var gap: Double? {
@@ -974,14 +982,34 @@ struct CompanionFightSummary: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            if let groupImageURL = fight.groupImageURL {
+            if fight.groupImageURL != nil || previewPhoto != nil {
                 // Transparent art straight on the screen, no box, 12 pt from the edges like the approved proposal.
-                RemotePhoto(url: groupImageURL, kind: .photo, contentMode: .fit) { Color.clear }
+                // Tapping it says who is on it; cached fights from earlier builds wait for a refresh.
+                Button { showingPhoto = true } label: {
+                    Group {
+                        if let groupImageURL = fight.groupImageURL {
+                            RemotePhoto(url: groupImageURL, kind: .photo, contentMode: .fit) { Color.clear }
+                        } else if let previewPhoto {
+                            Image(uiImage: previewPhoto).resizable().scaledToFit()
+                        }
+                    }
                     .aspectRatio(3 / 2, contentMode: .fit)
-                    .padding(.horizontal, 12 - theme.space.screenPadding)
-                    .accessibilityElement()
-                    .accessibilityLabel(String(appLocalized: "Everyone in this fight running together"))
-                    .accessibilityAddTraits(.isImage)
+                }
+                .buttonStyle(FFPressStyle(scale: 0.985))
+                .disabled(fight.groupPhoto == nil)
+                .padding(.horizontal, 12 - theme.space.screenPadding)
+                .accessibilityLabel(String(appLocalized: "Everyone in this fight running together"))
+                .accessibilityHint(String(appLocalized: "Shows who is on this photo."))
+                .accessibilityAddTraits(.isImage)
+                .sheet(isPresented: $showingPhoto) {
+                    if let photo = fight.groupPhoto {
+                        FightPhotoSheet(fight: fight, photo: photo)
+                            .fitFightTheme(theme)
+                            .presentationBackground(theme.overlay)
+                            .presentationCornerRadius(theme.radius.shell)
+                            .presentationDragIndicator(.visible)
+                    }
+                }
             } else if CompanionPreview.isEnabled && racing.count == 4 {
                 CompanionScene()
                     .frame(height: 220)

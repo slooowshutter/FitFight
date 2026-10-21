@@ -6,6 +6,33 @@ Do **not** restore removed surfaces. Do **not** build WHOOP, Strava, Active Minu
 
 ---
 
+## Fight photo sheet, prepared 20 Oct 2026
+
+Marc picked "Who is on it" from the mirror options (20 Oct 2026): tap the group photo at the
+top of a fight to see how many runners are on it, who joins the next one and when, and why it
+takes a while ("Each new photo costs us money to draw..."). No label on the photo itself. Marc's
+rule from the same day: never say "AI" to users (AGENTS.md); the two app error messages that did
+now say "drawing" instead.
+
+**Contract:** additive optional `group_image` on each fight in `POST /api/v1/fights/snapshot` and
+`/refresh`: `{ url, drawn_at, runner_ids, next_at, drawing }`, null without a ready image.
+`group_image_url` is unchanged. Older builds ignore the new key; the new build keeps the photo
+untappable when the key is missing. Migration `20261020120000_fight_group_image_status.sql`
+lets the snapshot reader see `runners` and `due_at` and the fight's waiting or running row
+(a second read policy; the ready-only policy stays). Order: migration, backend, then the app.
+
+**Native:** `FitFight/FightPhotoSheet.swift`, opened from the photo in `CompanionFightSummary`;
+English and French strings; 1.2.0 release note; Companion preview has the mirror's photos
+(Debug only, PreviewAssets).
+
+**Verified locally (20 Oct):** web typecheck, `npm test` (563), the photo and snapshot database
+tests on a disposable local Supabase, schema lint, the destructive-SQL check; iOS Debug and
+Release simulator builds, the native API contract test (old payloads, null `group_image`, null
+`next_at`) and the localization check; app and mirror screenshots side by side. Not yet: a
+staging deploy or the sheet on a phone.
+
+---
+
 ## AI work on Vercel Workflow, prepared 17 Oct 2026
 
 Marc's decision (16 Oct 2026): checking for AI work every minute is not good; move it to

@@ -40,6 +40,12 @@ extension CompanionPreview {
     static let groupID = "F0000000-0000-4000-8000-000000000001"
     static let duelID = "F0000000-0000-4000-8000-000000000002"
     static let invitationID = "F0000000-0000-4000-8000-000000000004"
+    /// The app mirror's photos of Step it Up, Eat it and Walk Wars, by fight id. PreviewAssets holds them and
+    /// Release builds leave it out.
+    static let photos: [String: UIImage] = Dictionary(uniqueKeysWithValues: [
+        (groupID, "Fight-photo-step-it-up"), (duelID, "Fight-photo-eat-it"),
+        ("F0000000-0000-4000-8000-000000000003", "Fight-photo-walk-wars"),
+    ].compactMap { id, name in NSDataAsset(name: name).flatMap { UIImage(data: $0.data) }.map { (id, $0) } })
 
     enum DisplayState: String, CaseIterable, Identifiable {
         case populated, tied, solo, deferred, pending, finished, empty, loading, offline
@@ -146,6 +152,13 @@ extension CompanionPreview {
             history.standings = history.standings.map { var row = $0; row.finalStepsComplete = true; return row }
             return history
         }
+        // Like the mirror: Sam joined Step it Up 25 minutes ago, so he joins its photo in 35 minutes.
+        group.groupPhoto = FightPhoto(runnerIDs: people.prefix(3).map(\.id), drawnAt: now.addingTimeInterval(-262 * 60),
+                                      nextAt: now.addingTimeInterval(35 * 60), drawing: false)
+        weekend.groupPhoto = FightPhoto(runnerIDs: weekend.standings.map(\.person.id),
+                                        drawnAt: now.addingTimeInterval(-21 * 3_600), nextAt: nil, drawing: false)
+        duel.groupPhoto = FightPhoto(runnerIDs: [people[0].id, people[4].id],
+                                     drawnAt: now.addingTimeInterval(-50 * 3_600), nextAt: nil, drawing: false)
 
         switch state {
         case .populated, .offline:

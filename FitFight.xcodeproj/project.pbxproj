@@ -83,6 +83,7 @@
         A10000000000000000000371 /* HealthKitActivityAggregates.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000370 /* HealthKitActivityAggregates.swift */; };
         A10000000000000000000500 /* HealthKitActivitySync.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000501 /* HealthKitActivitySync.swift */; };
         A10000000000000000000373 /* FightPostThread.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000372 /* FightPostThread.swift */; };
+        A10000000000000000000510 /* FightPhotoSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000511 /* FightPhotoSheet.swift */; };
         A10000000000000000000379 /* PushNotificationService.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000378 /* PushNotificationService.swift */; };
         A10000000000000000000381 /* NotificationOnboardingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000380 /* NotificationOnboardingView.swift */; };
         A10000000000000000000383 /* DebugMenuView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000382 /* DebugMenuView.swift */; };
@@ -209,6 +210,7 @@
         A10000000000000000000370 /* HealthKitActivityAggregates.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HealthKitActivityAggregates.swift; sourceTree = "<group>"; };
         A10000000000000000000501 /* HealthKitActivitySync.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HealthKitActivitySync.swift; sourceTree = "<group>"; };
         A10000000000000000000372 /* FightPostThread.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FightPostThread.swift; sourceTree = "<group>"; };
+        A10000000000000000000511 /* FightPhotoSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FightPhotoSheet.swift; sourceTree = "<group>"; };
         A10000000000000000000400 /* CompanionViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CompanionViews.swift; sourceTree = "<group>"; };
         A10000000000000000000402 /* CompanionPreview.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CompanionPreview.swift; sourceTree = "<group>"; };
         A10000000000000000000410 /* RemoteImageCache.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RemoteImageCache.swift; sourceTree = "<group>"; };
@@ -320,6 +322,7 @@
                 A10000000000000000000432 /* TextTranslationButton.swift */,
                 A10000000000000000000424 /* FeedbackTabView.swift */,
                 A10000000000000000000372 /* FightPostThread.swift */,
+                A10000000000000000000511 /* FightPhotoSheet.swift */,
                 A10000000000000000000366 /* HealthOnboardingView.swift */,
                 A10000000000000000000380 /* NotificationOnboardingView.swift */,
                 A10000000000000000000384 /* OnboardingPreviewView.swift */,
@@ -579,6 +582,7 @@
                 A10000000000000000000385 /* OnboardingPreviewView.swift in Sources */,
                 A10000000000000000000417 /* SlideHapticsLabView.swift in Sources */,
                 A10000000000000000000373 /* FightPostThread.swift in Sources */,
+                A10000000000000000000510 /* FightPhotoSheet.swift in Sources */,
                 A10000000000000000000367 /* HealthOnboardingView.swift in Sources */,
                 A10000000000000000000312 /* SessionStore.swift in Sources */,
                 A10000000000000000000313 /* AppleSignInControl.swift in Sources */,

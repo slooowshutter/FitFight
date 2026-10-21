@@ -328,10 +328,10 @@
         <script>
             "use strict";
             // Which app this page matches. Update both lines whenever a Swift change is mirrored here.
-            const MIRROR = { matches: "develop 27871a51", updated: "17 Oct 2026" };
+            const MIRROR = { matches: "develop ea418c80 + fight photo sheet", updated: "20 Oct 2026" };
             const STORE_KEY = "fitfight-app-mirror";
             // Bump when the fake data shape changes, so saved data from an older page is replaced.
-            const DATA_VERSION = 1;
+            const DATA_VERSION = 2;
             const ROOT = "../../../../";
             const QUERY = new URLSearchParams(location.search);
 
@@ -3377,7 +3377,9 @@
         const others = racers.filter((s) => !isYou(s.person)).map((s) => s.score);
         const gap = !isUpcoming(f) && mine && others.length ? mine.score - Math.max(...others) : null;
         let art;
-        if (racers.length === 4) {
+        if (f.photo) {
+            art = photoArt(f);
+        } else if (racers.length === 4) {
             art = `<div class="fdv-race"><img src="${ROOT}FitFight/PreviewAssets.xcassets/Companion-race.imageset/${S.theme === "day" ? "day" : "night"}.png" alt="Rabbit, Turtle, Fox and Badger running together"></div>`;
         } else {
             const today = D().todaySteps || 0;
@@ -4043,6 +4045,83 @@
         .fdv-rule { height: 1px; background: var(--line); }
         /* FFButton greys out only when disabled; a busy Join keeps its moss fill. */
         .fdv-join .ff-btn.primary:disabled { background: var(--mossFill); color: var(--mossOn); box-shadow: none; }
+    `);
+
+    // ═══ FIGHT PHOTO: FightPhotoSheet ═══
+    // Tap the group photo at the top of a fight: who is on it, when the next one comes, and why it takes a while.
+    // Fake data: Step it Up's photo has you, Leo and Nina; Sam joined 25 minutes ago, so the next photo comes in 35 minutes.
+    // Walk Wars and Eat it are up to date. `state` on the sheet route previews the other moments (drawing, limit).
+    DATA_HOOKS.push((d) => {
+        const now = Date.now(), min = 60e3;
+        const set = (id, file, on, o) => {
+            const f = d.fights.find((x) => x.id === id);
+            if (f && on.every((p) => f.standings.some((s) => s.person === p))) f.photo = { src: `app-photos/${file}.webp`, on, ...o };
+        };
+        set("group", "step-it-up", [d.you, "leo", "nina"], { drawnAt: iso(now - 262 * min), nextAt: iso(now + 35 * min) });
+        set("weekend", "walk-wars", [d.you, "nina", "leo", "sam"], { drawnAt: iso(now - 21 * 60 * min) });
+        set("duel", "eat-it", [d.you, "theo"], { drawnAt: iso(now - 50 * 60 * min) });
+    });
+
+    const PHOTO_STATES = ["waiting", "drawing", "limit", "current"];
+    const PHOTO_WHY = "Each new photo costs us money to draw. So we wait an hour after someone joins or changes companion, then draw one photo with all the changes. Each fight gets up to 2 new photos a day.";
+    const clock = (date) => { const d = new Date(date); return `${two(d.getHours())}:${two(d.getMinutes())}`; };
+    const andList = (names) => (names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`);
+
+    // The photo at the top of the fight (CompanionFightSummary): transparent art, 3:2, 12 pt from the screen edges.
+    const photoArt = (f) => `<button type="button" class="fdv-photo" data-on="present:fightPhoto?id=${esc(f.id)}" aria-label="About this photo"><img src="${esc(f.photo.src)}" alt="Everyone in this fight running together"></button>`;
+
+    screen("fightPhoto", {
+        kind: "drawer",
+        title: "Fight photo",
+        render(p) {
+            const f = D().fights.find((x) => x.id === p.id);
+            if (!f?.photo) return `<div class="fp"></div>`;
+            const racers = racing(f).map((s) => s.person);
+            const on = racers.filter((id) => f.photo.on.includes(id));
+            const missing = racers.filter((id) => !f.photo.on.includes(id));
+            const state = PHOTO_STATES.includes(p.state) ? p.state : missing.length ? "waiting" : "current";
+            const late = andList(missing.map(nameOf));
+            const verb = missing.length === 1 && !isYou(missing[0]) ? "joins" : "join";
+            const drawn = new Date(f.photo.drawnAt);
+            const line = {
+                waiting: `${late} ${verb} the photo around ${clock(f.photo.nextAt)}. In ${remaining(f.photo.nextAt)}.`,
+                drawing: `The new photo with ${late} is being drawn. Ready in a few minutes.`,
+                limit: `${late} ${verb} tomorrow’s photo around 09:12.`,
+                current: `Drawn ${drawn.toDateString() === new Date().toDateString() ? "today" : "yesterday"} at ${clock(drawn)}.`,
+            }[state];
+            const shown = state === "current" ? on : [...on, ...missing];
+            const person = (id, later) => `<span class="fp-person">${avatar(id, 48, { style: later ? "opacity:0.45" : "" })}<span class="t-micro ${later ? "fp-gold" : "c-2"}">${esc(nameOf(id))}</span></span>`;
+            return `<div class="fp">${FF.sheetHeader("Fight photo")}
+                <div class="vstack" style="gap:4px"><span class="hstack" style="gap:8px;align-items:baseline"><span class="fp-count">${on.length}<span class="c-3"> of ${shown.length}</span></span><span class="t-label c-2">on this photo</span></span><span class="t-caption ${state === "current" ? "c-2" : "fp-gold"}">${esc(line)}</span></div>
+                <div class="fp-people">${on.map((id) => person(id, false)).join("")}${state === "current" ? "" : missing.map((id) => person(id, true)).join("")}</div>
+                <p class="t-caption c-2 fp-why"><b>Why it takes a while.</b> ${esc(PHOTO_WHY)}</p>
+            </div>`;
+        },
+    });
+
+    links("Fight photo", [
+        ["Step it Up with its photo", "#fights/fight?id=group"],
+        ["Fight photo: Sam joins next", "#fights/fight?id=group/~fightPhoto?id=group"],
+        ["Fight photo: drawing now", "#fights/fight?id=group/~fightPhoto?id=group&state=drawing"],
+        ["Fight photo: tomorrow", "#fights/fight?id=group/~fightPhoto?id=group&state=limit"],
+        ["Fight photo: everyone is on it", "#fights/fight?id=weekend/~fightPhoto?id=weekend"],
+        ["Eat it with its photo", "#fights/fight?id=duel"],
+    ]);
+
+    addCSS(`
+        .fdv-photo { position: relative; display: block; width: calc(100% + 16px); margin: 0 -8px; aspect-ratio: 3 / 2; padding: 0; border: 0; background: none; cursor: pointer; transition: transform 0.2s var(--ease); }
+        .fdv-photo img { width: 100%; height: 100%; object-fit: contain; display: block; }
+        .fdv-photo:active { transform: scale(0.985); }
+        .fp { --fpGold: var(--gold); display: flex; flex-direction: column; gap: 16px; padding: 12px 20px 24px; background: var(--overlay); color: var(--text); }
+        [data-theme="day"] .fp { --fpGold: color-mix(in srgb, var(--gold) 58%, var(--text)); }
+        .fp-gold { color: var(--fpGold); }
+        .fp .ff-sheet-header { margin-bottom: -4px; }
+        .fp-count { font-size: 34px; font-weight: 800; letter-spacing: -0.03em; }
+        .fp-people { display: flex; gap: 16px; flex-wrap: wrap; }
+        .fp-person { display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 48px; }
+        .fp-why { line-height: 1.45; }
+        .fp-why b { color: var(--text); font-weight: 800; }
+        @media (prefers-reduced-motion: reduce) { .fdv-photo { transition: none; } }
     `);
 
     // ─── Map links ──────────────────────────────────────────────────

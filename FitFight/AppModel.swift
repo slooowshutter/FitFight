@@ -84,6 +84,17 @@ struct FightDay: Codable, Identifiable, Hashable {
     var id: String { label }
 }
 
+/// Who is on a fight's group photo and when the next one comes, for the Fight photo sheet.
+struct FightPhoto: Codable, Hashable {
+    /// Person ids of the racers drawn on the photo.
+    var runnerIDs: [String]
+    var drawnAt: Date
+    /// When the next photo is due. nil when none is planned.
+    var nextAt: Date?
+    /// A new photo is being drawn now.
+    var drawing: Bool
+}
+
 struct Fight: Codable, Identifiable, Hashable {
     var id: String
     var name: String
@@ -120,6 +131,8 @@ struct Fight: Codable, Identifiable, Hashable {
     var friendRoundLength: String? = nil
     /// Everyone's companions running together, drawn by the server. Optional for the same reason.
     var groupImageURL: URL? = nil
+    /// Who is on that picture. Optional for the same reason.
+    var groupPhoto: FightPhoto? = nil
 
     var hasAction: Bool {
         !actionText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -1833,7 +1846,18 @@ final class AppModel: ObservableObject {
             timeZone: row.timeZone,
             friends: row.friends,
             friendRoundLength: series?.friendRoundLength,
-            groupImageURL: row.groupImageUrl.flatMap(URL.init(string:))
+            groupImageURL: row.groupImageUrl.flatMap(URL.init(string:)),
+            groupPhoto: row.groupImage.flatMap { image in
+                parseServerDate(image.drawnAt).map { drawnAt in
+                    FightPhoto(
+                        // Person ids are uppercase uuidStrings; the server sends lowercase.
+                        runnerIDs: image.runnerIds.compactMap { UUID(uuidString: $0)?.uuidString },
+                        drawnAt: drawnAt,
+                        nextAt: image.nextAt.flatMap(parseServerDate),
+                        drawing: image.drawing
+                    )
+                }
+            }
         )
         localizeFight(&fight, formatScore: formatScore)
         return fight

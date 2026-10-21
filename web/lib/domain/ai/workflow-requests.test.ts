@@ -479,7 +479,7 @@ test("failed persistence after an upstream rejection still returns the recovery 
                     throw new ApiError(
                         503,
                         "ai_busy",
-                        "AI is busy. Try again later.",
+                        "Drawing is busy right now. Try again later.",
                     );
                 },
                 finish: async () => {

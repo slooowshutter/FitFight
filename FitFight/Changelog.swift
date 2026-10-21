@@ -28,6 +28,13 @@ enum Changelog {
             version: "1.2.0",
             year: 2026,
             month: 10,
+            day: 20,
+            notes: "Tap the picture at the top of a fight to see who is on it, when the next one comes and why it takes a while."
+        ),
+        ReleaseNote(
+            version: "1.2.0",
+            year: 2026,
+            month: 10,
             day: 17,
             notes: "New post: Photo or video shows Take Photo and Photo Library right under the button, so adding a photo no longer sometimes does nothing."
         ),

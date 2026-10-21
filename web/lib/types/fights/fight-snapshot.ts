@@ -49,6 +49,20 @@ export const fightSnapshotSchema = z.object({
             friends: z.boolean().optional(),
             /** The fight's newest group image, a transparent PNG on Blend; null until one is ready, absent from older responses. */
             group_image_url: z.string().url().nullable().optional(),
+            /**
+             * The same newest ready image with the runners drawn on it, when the waiting one is due and whether
+             * one is drawing now. Null until an image is ready, absent from older responses.
+             */
+            group_image: z
+                .object({
+                    url: z.string().url(),
+                    drawn_at: timestampSchema,
+                    runner_ids: z.array(z.string().uuid()),
+                    next_at: timestampSchema.nullable(),
+                    drawing: z.boolean(),
+                })
+                .nullable()
+                .optional(),
         }),
     ),
     members: z.array(

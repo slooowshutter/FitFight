@@ -1,6 +1,304 @@
 {
     "sourceLanguage": "en",
     "strings": {
+        "Tap the picture at the top of a fight to see who is on it, when the next one comes and why it takes a while.": {
+            "localizations": {
+                "fr": {
+                    "stringUnit": {
+                        "state": "translated",
+                        "value": "Touche l’image en haut d’un défi pour voir qui est dessus, quand arrive la prochaine et pourquoi ça prend du temps."
+                    }
+                }
+            }
+        },
+        "Fight photo": {
+            "localizations": {
+                "fr": {
+                    "stringUnit": {
+                        "state": "translated",
+                        "value": "Photo du défi"
+                    }
+                }
+            }
+        },
+        "fight-photo.of-total": {
+            "extractionState": "manual",
+            "localizations": {
+                "en": {
+                    "stringUnit": {
+                        "state": "translated",
+                        "value": "of %lld"
+                    }
+                },
+                "fr": {
+                    "stringUnit": {
+                        "state": "translated",
+                        "value": "sur %lld"
+                    }
+                }
+            }
+        },
+        "on this photo": {
+            "localizations": {
+                "fr": {
+                    "stringUnit": {
+                        "state": "translated",
+                        "value": "présents sur la photo"
+                    }
+                }
+            }
+        },
+        "Why it takes a while.": {
+            "localizations": {
+                "fr": {
+                    "stringUnit": {
+                        "state": "translated",
+                        "value": "Pourquoi ça prend du temps."
+                    }
+                }
+            }
+        },
+        "Each new photo costs us money to draw. So we wait an hour after someone joins or changes companion, then draw one photo with all the changes. Each fight gets up to 2 new photos a day.": {
+            "localizations": {
+                "fr": {
+                    "stringUnit": {
+                        "state": "translated",
+                        "value": "Chaque nouvelle photo nous coûte de l’argent à dessiner. Alors on attend une heure après qu’une personne rejoint le défi ou change de compagnon, puis on dessine une seule photo avec tous les changements. Chaque défi reçoit au plus 2 nouvelles photos par jour."
+                    }
+                }
+            }
+        },
+        "Shows who is on this photo.": {
+            "localizations": {
+                "fr": {
+                    "stringUnit": {
+                        "state": "translated",
+                        "value": "Montre qui est sur cette photo."
+                    }
+                }
+            }
+        },
+        "fight-photo.drawn-today": {
+            "extractionState": "manual",
+            "localizations": {
+                "en": {
+                    "stringUnit": {
+                        "state": "translated",
+                        "value": "Drawn today at %@."
+                    }
+                },
+                "fr": {
+                    "stringUnit": {
+                        "state": "translated",
+                        "value": "Dessinée aujourd’hui à %@."
+                    }
+                }
+            }
+        },
+        "fight-photo.drawn-yesterday": {
+            "extractionState": "manual",
+            "localizations": {
+                "en": {
+                    "stringUnit": {
+                        "state": "translated",
+                        "value": "Drawn yesterday at %@."
+                    }
+                },
+                "fr": {
+                    "stringUnit": {
+                        "state": "translated",
+                        "value": "Dessinée hier à %@."
+                    }
+                }
+            }
+        },
+        "fight-photo.drawn-on": {
+            "extractionState": "manual",
+            "localizations": {
+                "en": {
+                    "stringUnit": {
+                        "state": "translated",
+                        "value": "Drawn on %1$@ at %2$@."
+                    }
+                },
+                "fr": {
+                    "stringUnit": {
+                        "state": "translated",
+                        "value": "Dessinée le %1$@ à %2$@."
+                    }
+                }
+            }
+        },
+        "fight-photo.drawing": {
+            "extractionState": "manual",
+            "localizations": {
+                "en": {
+                    "stringUnit": {
+                        "state": "translated",
+                        "value": "The new photo with %@ is being drawn. Ready in a few minutes."
+                    }
+                },
+                "fr": {
+                    "stringUnit": {
+                        "state": "translated",
+                        "value": "La nouvelle photo avec %@ est en train d’être dessinée. Prête dans quelques minutes."
+                    }
+                }
+            }
+        },
+        "fight-photo.joins-today.one": {
+            "extractionState": "manual",
+            "localizations": {
+                "en": {
+                    "stringUnit": {
+                        "state": "translated",
+                        "value": "%1$@ joins the photo around %2$@. In %3$@."
+                    }
+                },
+                "fr": {
+                    "stringUnit": {
+                        "state": "translated",
+                        "value": "%1$@ rejoint la photo vers %2$@. Dans %3$@."
+                    }
+                }
+            }
+        },
+        "fight-photo.joins-today.many": {
+            "extractionState": "manual",
+            "localizations": {
+                "en": {
+                    "stringUnit": {
+                        "state": "translated",
+                        "value": "%1$@ join the photo around %2$@. In %3$@."
+                    }
+                },
+                "fr": {
+                    "stringUnit": {
+                        "state": "translated",
+                        "value": "%1$@ rejoignent la photo vers %2$@. Dans %3$@."
+                    }
+                }
+            }
+        },
+        "fight-photo.joins-today.you": {
+            "extractionState": "manual",
+            "localizations": {
+                "en": {
+                    "stringUnit": {
+                        "state": "translated",
+                        "value": "%1$@ join the photo around %2$@. In %3$@."
+                    }
+                },
+                "fr": {
+                    "stringUnit": {
+                        "state": "translated",
+                        "value": "%1$@ rejoignez la photo vers %2$@. Dans %3$@."
+                    }
+                }
+            }
+        },
+        "fight-photo.joins-tomorrow.one": {
+            "extractionState": "manual",
+            "localizations": {
+                "en": {
+                    "stringUnit": {
+                        "state": "translated",
+                        "value": "%1$@ joins tomorrow’s photo around %2$@."
+                    }
+                },
+                "fr": {
+                    "stringUnit": {
+                        "state": "translated",
+                        "value": "%1$@ rejoint la photo de demain vers %2$@."
+                    }
+                }
+            }
+        },
+        "fight-photo.joins-tomorrow.many": {
+            "extractionState": "manual",
+            "localizations": {
+                "en": {
+                    "stringUnit": {
+                        "state": "translated",
+                        "value": "%1$@ join tomorrow’s photo around %2$@."
+                    }
+                },
+                "fr": {
+                    "stringUnit": {
+                        "state": "translated",
+                        "value": "%1$@ rejoignent la photo de demain vers %2$@."
+                    }
+                }
+            }
+        },
+        "fight-photo.joins-tomorrow.you": {
+            "extractionState": "manual",
+            "localizations": {
+                "en": {
+                    "stringUnit": {
+                        "state": "translated",
+                        "value": "%1$@ join tomorrow’s photo around %2$@."
+                    }
+                },
+                "fr": {
+                    "stringUnit": {
+                        "state": "translated",
+                        "value": "%1$@ rejoignez la photo de demain vers %2$@."
+                    }
+                }
+            }
+        },
+        "fight-photo.joins-next.one": {
+            "extractionState": "manual",
+            "localizations": {
+                "en": {
+                    "stringUnit": {
+                        "state": "translated",
+                        "value": "%@ joins the next photo."
+                    }
+                },
+                "fr": {
+                    "stringUnit": {
+                        "state": "translated",
+                        "value": "%@ rejoint la prochaine photo."
+                    }
+                }
+            }
+        },
+        "fight-photo.joins-next.many": {
+            "extractionState": "manual",
+            "localizations": {
+                "en": {
+                    "stringUnit": {
+                        "state": "translated",
+                        "value": "%@ join the next photo."
+                    }
+                },
+                "fr": {
+                    "stringUnit": {
+                        "state": "translated",
+                        "value": "%@ rejoignent la prochaine photo."
+                    }
+                }
+            }
+        },
+        "fight-photo.joins-next.you": {
+            "extractionState": "manual",
+            "localizations": {
+                "en": {
+                    "stringUnit": {
+                        "state": "translated",
+                        "value": "%@ join the next photo."
+                    }
+                },
+                "fr": {
+                    "stringUnit": {
+                        "state": "translated",
+                        "value": "%@ rejoignez la prochaine photo."
+                    }
+                }
+            }
+        },
         "feed.unread-count": {
             "extractionState": "manual",
             "localizations": {
@@ -12886,12 +13184,12 @@
                 }
             }
         },
-        "You have reached today's AI limit. It resets at midnight UTC.": {
+        "You have reached today's drawing limit. It resets at midnight UTC.": {
             "localizations": {
                 "fr": {
                     "stringUnit": {
                         "state": "translated",
-                        "value": "Vous avez atteint la limite IA du jour. Elle est réinitialisée à minuit UTC."
+                        "value": "Vous avez atteint la limite de dessins du jour. Elle est réinitialisée à minuit UTC."
                     }
                 }
             }
@@ -12916,12 +13214,12 @@
                 }
             }
         },
-        "AI is busy. Try again later.": {
+        "Drawing is busy right now. Try again later.": {
             "localizations": {
                 "fr": {
                     "stringUnit": {
                         "state": "translated",
-                        "value": "L’IA est occupée. Réessayez plus tard."
+                        "value": "Les dessins sont très demandés en ce moment. Réessayez plus tard."
                     }
                 }
             }

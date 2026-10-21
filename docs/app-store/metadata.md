@@ -93,6 +93,15 @@ Six 1320 x 2868 JPEGs per language for the 6.9-inch iPhone set; App Store Connec
 
 The Profile capture shows the version line of the simulator build (`1.2.0 · build 1 · prod`). Do not use real names or real Health data in marketing assets.
 
+## Strava wording rule
+
+Prepared 21 Oct 2026, for the Strava connection ([status](../status.md#strava-connection-prepared-21-oct-2026)). Apple Guidelines 5.2.1 and 5.2.2 and Strava's brand rules apply, in English and French.
+
+- Until Strava approves and production turns Strava on, no listing field says "Strava": not the name, subtitle, keywords, promotional text, description, What's new or screenshots. The Strava test runs on TestFlight only.
+- Keywords never contain "Strava", even after approval.
+- After approval, the description may say "Compatible with Strava" once, and a screenshot may show the Strava sheet with the sample people. Use only Strava's official "Compatible with Strava" artwork from `docs/design/source/assets/strava/`, never larger than FitFight's name. Never put "Strava" in the app name and never use any part of Strava's logo as the app icon.
+- Apple Health distance Fights are for everyone, so 1.3.0's What's new can describe them once production serves them.
+
 ## French (France) localization
 
 Keep English (U.S.) as the primary App Store language and add French (France) as a localization.

@@ -52,3 +52,8 @@ alter policy fight_post_tags_select_visible on public.fight_post_tags to fitfigh
 alter policy fight_post_reactions_select_visible on public.fight_post_reactions to fitfight_backend_reader;
 alter policy fight_post_comments_select_visible on public.fight_post_comments to fitfight_backend_reader;
 alter policy fight_post_channels_select_visible on public.fight_post_channels to fitfight_backend_reader;
+
+-- 20261021130000 gave build 113's own reads Steps-only twins of the two policies above; they go with
+-- the client grants.
+drop policy if exists fights_select_involved_steps on public.fights;
+drop policy if exists fight_members_select_steps on public.fight_members;

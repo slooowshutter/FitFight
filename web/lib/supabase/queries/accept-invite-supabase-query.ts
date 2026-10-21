@@ -8,6 +8,7 @@ import { acceptFightParticipation } from "./accept-fight-participation-supabase-
 export async function acceptInvite(
     userId: string, rawToken: string, personalTarget?: number,
     start: FightJoinStart = "now", now: Date = new Date(),
+    client: { metrics: boolean; shareConsentVersion?: number } = { metrics: false },
 ) {
     const token = decodeURIComponent(rawToken).trim();
     if (!token) throw new ApiError(400, "validation", "Missing invite token");
@@ -16,5 +17,5 @@ export async function acceptInvite(
     const [row] = await database`select fight_id from public.fight_invites where token_hash = ${tokenHash}`;
     if (!row) throw new ApiError(404, "not_found", "Invite not found");
     const fightId = acceptingInviteSchema.shape.fight_id.parse(row.fight_id);
-    return acceptFightParticipation(userId, fightId, personalTarget, start, now, tokenHash, database);
+    return acceptFightParticipation(userId, fightId, personalTarget, start, now, tokenHash, database, undefined, client);
 }

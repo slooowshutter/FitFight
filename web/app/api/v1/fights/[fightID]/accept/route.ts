@@ -1,5 +1,6 @@
 import {
     apiRoute,
+    clientFeatures,
     corsPreflight,
     json,
     readJson,
@@ -28,6 +29,13 @@ export const POST = apiRoute<{ fightID: string }>(
             parsed.data.personalTarget,
             parsed.data.start,
             new Date(),
+            undefined,
+            undefined,
+            undefined,
+            {
+                metrics: clientFeatures(request).has("fight-metrics"),
+                shareConsentVersion: parsed.data.shareConsentVersion,
+            },
         );
         return json(fight);
     },

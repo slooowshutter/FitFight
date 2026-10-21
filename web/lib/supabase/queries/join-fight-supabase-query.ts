@@ -7,6 +7,7 @@ import {
     canDeferFightJoin,
     fightJoinMemberState,
 } from "@/lib/domain/fights/join-start";
+import { STRAVA_FIGHT_MESSAGES } from "@/lib/domain/fights/strava-fight-access";
 import { ApiError, ERROR_CODES } from "@/lib/http";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createDatabaseClient } from "@/lib/supabase/postgres";
@@ -23,7 +24,13 @@ import {
     joinableFightListFightSchema,
     joinableFightListSeriesSchema,
 } from "@/lib/types/fights/joinable-fight-list";
-import { joiningFightRowSchema, joiningSeriesRowSchema, joiningMemberRowSchema } from "@/lib/types/fights/joinable-fight";
+import {
+    joinCodeMetricRowSchema,
+    joiningFightRowSchema,
+    joiningMemberRowSchema,
+    joiningSeriesRowSchema,
+} from "@/lib/types/fights/joinable-fight";
+import { publishDistanceFightScores } from "./activity-pipeline-supabase-query";
 import { ensureAppleHealthSource } from "./apple-health-source-supabase-query";
 import { loadSeries } from "./fight-access-supabase-query";
 import { mintNextRecurringFight } from "./mint-recurring-fight-supabase-query";
@@ -33,7 +40,20 @@ export const JOINABLE_MEMBER_CAP = 50;
 const JOIN_ATTEMPTS_PER_USER_HOUR = 10;
 const JOIN_ATTEMPTS_PER_IP_HOUR = 30;
 const JOINABLE_FIGHT_SELECT =
-    "id,state,starts_at,ends_at,time_zone,action_text,roster:fight_members(count),membership:fight_members(user_id,state)";
+    "id,state,metric,metric_source,starts_at,ends_at,time_zone,action_text,roster:fight_members(count),membership:fight_members(user_id,state)";
+
+/**
+ * Strava Fights are joined by username invite only, whatever the build. Other Fights that do not count
+ * Steps need a build that sends the fight-metrics feature; installed builds show the message verbatim.
+ */
+function refuseUnjoinableMetric(fight: Pick<FightRow, "metric" | "metric_source">, metrics: boolean): void {
+    if (fight.metric_source === "strava") {
+        throw new ApiError(404, ERROR_CODES.not_found, STRAVA_FIGHT_MESSAGES.codeRefused);
+    }
+    if (fight.metric !== "steps" && !metrics) {
+        throw new ApiError(404, ERROR_CODES.not_found, STRAVA_FIGHT_MESSAGES.updateRequired);
+    }
+}
 
 async function recordJoinAttempt(
     userId: string,
@@ -218,11 +238,13 @@ async function toSummary(
     };
 }
 
+/** `metrics`: the caller can show Fights that do not count Steps. Strava Fights are never listed. */
 export async function listJoinableFights(
     userId: string,
     admin = createAdminClient(),
     now: Date = new Date(),
     suggestedOnly = false,
+    metrics = false,
 ): Promise<JoinableFightSummary[]> {
     let request = admin
         .from("fight_series")
@@ -281,7 +303,9 @@ export async function listJoinableFights(
         if (
             fight.state === "final" ||
             fight.state === "cancelled" ||
-            fight.state === "awaiting_final_sync"
+            fight.state === "awaiting_final_sync" ||
+            fight.metric_source === "strava" ||
+            (fight.metric !== "steps" && !metrics)
         ) {
             continue;
         }
@@ -317,11 +341,26 @@ export async function listJoinableFights(
     return summaries;
 }
 
+/** Whether the round behind this join code counts Strava, which nobody joins by code or link. */
+export async function joinCodeCountsStrava(
+    code: string,
+    database: Sql = createDatabaseClient(),
+): Promise<boolean> {
+    const [row] = await database`
+        select fight.metric_source
+        from public.fight_series as series
+        join public.fights as fight on fight.id = series.current_fight_id
+        where series.join_code = ${code}
+    `;
+    return row !== undefined && joinCodeMetricRowSchema.parse(row).metric_source === "strava";
+}
+
 export async function getJoinableFightByCode(
     userId: string,
     rawCode: string,
     admin = createAdminClient(),
     now: Date = new Date(),
+    metrics = false,
 ): Promise<JoinableFightSummary> {
     const code = normalizeJoinCode(rawCode);
     if (!isJoinCode(code)) {
@@ -343,6 +382,7 @@ export async function getJoinableFightByCode(
     if (!fight) {
         throw new ApiError(404, ERROR_CODES.not_found, "Fight not found");
     }
+    refuseUnjoinableMetric(fight, metrics);
     if (
         fight.state === "final" ||
         fight.state === "cancelled" ||
@@ -364,6 +404,7 @@ export async function joinFight(
     admin = createAdminClient(),
     now: Date = new Date(),
     sql: Sql = createDatabaseClient(),
+    metrics = false,
 ) {
     await recordJoinAttempt(userId, clientIp, sql);
 
@@ -421,6 +462,7 @@ export async function joinFight(
     if (!fight) {
         throw new ApiError(404, ERROR_CODES.not_found, "Fight not found");
     }
+    refuseUnjoinableMetric(fight, metrics);
     if (["final", "cancelled", "awaiting_final_sync"].includes(fight.state)) {
         throw new ApiError(
             409,
@@ -473,6 +515,9 @@ export async function joinFight(
             on conflict (series_id, user_id) do update set state = 'accepted', joined_at = excluded.joined_at
         `;
         if (memberState === "accepted") await recordSharedFightParticipation(transaction, current.id, userId);
+        if (memberState === "accepted" && fight.metric === "distance") {
+            await publishDistanceFightScores(transaction, userId, source.id, current.id);
+        }
         return { id: current.id, state: current.state };
     });
     await recalculateFight(summary.id, now, sql);

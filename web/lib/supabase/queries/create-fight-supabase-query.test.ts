@@ -212,11 +212,13 @@ for (const start of ["now", "scheduled"] as const) {
             statement.text.includes("insert into public.fights ("),
         );
         assert.deepEqual(fightInsert?.values, [
-            owner, base.name, state, base.startsAt, base.endsAt, base.timeZone,
+            owner, base.name, state, base.startsAt, base.endsAt, base.timeZone, "steps",
             "highest_total", "shared", null, "action", null, "USD",
             base.actionText, seriesId,
+            // closes_after_grace: a Steps Fight someone makes waits for everyone.
+            false,
+            "apple_health", "total", null, null, null, 1, 86_400,
         ]);
-        assert.match(fightInsert?.text ?? "", /closes_after_grace\s*\)[\s\S]*,\s*false\s*\)/, "a fight someone makes waits for everyone");
         const invitations = statements.filter(
             (statement) =>
                 statement.text.includes("insert into") &&

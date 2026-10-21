@@ -46,10 +46,12 @@ export async function mintNextRecurringFight(
         const [inserted] = await sql`
             insert into public.fights(owner_id, name, state, starts_at, ends_at, time_zone, metric,
                 outcome_rule, goal_policy, default_goal_value, stake_kind, stake_minor, currency, action_text, series_id, host_id, friends,
-                closes_after_grace)
-            select owner_id, name, 'live', ${window.startsAt}, ${window.endsAt}, time_zone, 'steps',
+                closes_after_grace, metric_source, metric_aggregation, sport_group, sport_types, effort_distance,
+                manual_activities, metric_definition_version, final_sync_grace_seconds)
+            select owner_id, name, 'live', ${window.startsAt}, ${window.endsAt}, time_zone, metric,
                 outcome_rule, goal_policy, default_goal_value, stake_kind, stake_minor, currency, action_text, series_id, host_id, friends,
-                closes_after_grace
+                closes_after_grace, metric_source, metric_aggregation, sport_group, sport_types, effort_distance,
+                manual_activities, metric_definition_version, final_sync_grace_seconds
             from public.fights where id = ${previous.id} returning id
         `;
         const nextId = recurringRoundSchema.shape.id.parse(inserted.id);

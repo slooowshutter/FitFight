@@ -9,7 +9,7 @@ export async function administerFight(userId: string, fightId: string, input: Ad
     if (!canAdministerFights(userId)) throw new ApiError(403, "forbidden", "Only Marc can administer a fight");
     return database.begin(async (sql) => {
         await lockFightSeries(sql, fightId);
-        const [row] = await sql`select id, state::text, series_id, ends_at from public.fights where id = ${fightId} for update`;
+        const [row] = await sql`select id, state::text, series_id, ends_at, metric, metric_source from public.fights where id = ${fightId} for update`;
         if (!row) throw new ApiError(404, "not_found", "Fight not found");
         const fight = administeredFightSchema.parse(row);
         if (!fight.series_id) throw new ApiError(409, "conflict", "This fight has no series");
@@ -23,6 +23,10 @@ export async function administerFight(userId: string, fightId: string, input: Ad
         }
         if (input.visibility !== undefined && series.host_id) {
             throw new ApiError(409, "conflict", "A founder fight stays one on one");
+        }
+        // Strava totals are shown only to people invited by username, and only for one round.
+        if (fight.metric_source === "strava" && (input.visibility !== undefined || input.recurring === true)) {
+            throw new ApiError(409, "conflict", "A Strava Fight stays private and does not repeat");
         }
         if (input.visibility !== undefined) {
             await sql`update public.fight_series set visibility = ${input.visibility} where id = ${series.id}`;

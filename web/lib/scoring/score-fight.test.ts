@@ -85,3 +85,56 @@ test("proportional and goal scoring allocate the complete pot", () => {
     assert.equal(goals.find((row) => row.userId === "a")?.hitGoal, true);
     assert.equal(goals.find((row) => row.userId === "b")?.outcomeMinor, 0);
 });
+
+test("a Fastest Fight ranks the lowest time first and a member without a time last, unranked", () => {
+    const fastest = scoreFight({
+        outcomeRule: "highest_total",
+        stakeMinor: null,
+        defaultGoalValue: null,
+        direction: "lower",
+        members: [
+            { userId: "alex", value: 1499, personalTarget: null },
+            { userId: "nina", value: null, personalTarget: null },
+            { userId: "leo", value: 1388, personalTarget: null },
+            { userId: "sam", value: 1499, personalTarget: null },
+        ],
+    });
+    assert.deepEqual(
+        fastest.map(({ userId, rank, currentValue }) => ({ userId, rank, currentValue })),
+        [
+            { userId: "leo", rank: 1, currentValue: 1388 },
+            { userId: "alex", rank: 2, currentValue: 1499 },
+            { userId: "sam", rank: 2, currentValue: 1499 },
+            { userId: "nina", rank: null, currentValue: null },
+        ],
+    );
+    assert.equal(competitionRank(1499, [1388, null, 1499], "lower"), 2);
+    assert.equal(competitionRank(1388, [1388, null, 1499], "lower"), 1);
+});
+
+test("a null value never beats anyone in a higher-wins Fight", () => {
+    const longest = scoreFight({
+        outcomeRule: "highest_total",
+        stakeMinor: null,
+        defaultGoalValue: null,
+        members: [
+            { userId: "a", value: null, personalTarget: null },
+            { userId: "b", value: 0, personalTarget: null },
+        ],
+    });
+    assert.deepEqual(
+        longest.map(({ userId, rank }) => ({ userId, rank })),
+        [
+            { userId: "b", rank: 1 },
+            { userId: "a", rank: null },
+        ],
+    );
+    const nobody = scoreFight({
+        outcomeRule: "highest_total",
+        stakeMinor: null,
+        defaultGoalValue: null,
+        direction: "lower",
+        members: [{ userId: "a", value: null, personalTarget: null }],
+    });
+    assert.deepEqual(nobody.map((row) => row.rank), [null]);
+});

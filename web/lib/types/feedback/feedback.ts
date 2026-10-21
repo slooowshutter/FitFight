@@ -64,6 +64,8 @@ export const feedbackMetadataSchema = z
         screen_scale: z.number().finite().min(0).max(16).optional(),
         screen_width: z.number().finite().min(0).max(10_000).optional(),
         screen_height: z.number().finite().min(0).max(10_000).optional(),
+        /** Sent from a screen that shows Strava data: the report never goes to a coding agent. */
+        strava_screen: z.boolean().optional(),
     })
     .passthrough()
     .refine(

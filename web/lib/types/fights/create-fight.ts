@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { createFightMetricFieldsSchema } from "./fight-metric";
 import { fightVisibilitySchema } from "./joinable-fight";
 import { timeZoneSchema } from "@/lib/types/time/time-zone";
 
@@ -24,10 +25,10 @@ export const createFightSchema = z
         actionText: z.string().trim().max(240).optional(),
         inviteHandles: z.array(z.string()).optional(),
         start: z.enum(["now", "scheduled"]).default("now"),
-        metric: z.literal("steps").optional(),
         visibility: fightVisibilitySchema.default("invite_only"),
         recurring: z.boolean().default(true),
     })
+    .merge(createFightMetricFieldsSchema)
     .superRefine((value, ctx) => {
         const starts = Date.parse(value.startsAt);
         const ends = Date.parse(value.endsAt);

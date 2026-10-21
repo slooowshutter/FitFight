@@ -70,7 +70,7 @@ for (const entry of [
         const sql = Object.assign(async (strings: TemplateStringsArray) => {
             const query = strings.join("?");
             if (query.includes("from public.fights")) {
-                return [{ id: fightId, state: "live", series_id: fightId, ends_at: new Date(Date.now() + 3_600_000) }];
+                return [{ id: fightId, state: "live", series_id: fightId, ends_at: new Date(Date.now() + 3_600_000), metric: "steps", metric_source: "apple_health" }];
             }
             if (query.includes("from public.fight_series")) return [series];
             if (query.includes("count(*)")) return [{ n: 1 }];

@@ -130,7 +130,12 @@ export async function processNotificationOutbox(
                 then fight.ends_at + fight.final_sync_grace_seconds * interval '1 second' end as sync_deadline,
             -- The fight's Details screen shows its end in this zone; profiles rarely store one.
             coalesce(fight.time_zone, 'UTC') as time_zone,
-            to_jsonb(prefs) as preferences
+            to_jsonb(prefs) as preferences,
+            case when fight.id is not null then jsonb_build_object(
+                'metric', fight.metric, 'metric_source', fight.metric_source,
+                'metric_aggregation', fight.metric_aggregation, 'sport_group', fight.sport_group,
+                'effort_distance', fight.effort_distance
+            ) end as fight_metric
         from claimed
         left join public.fights as fight on fight.id = claimed.fight_id
         left join public.fight_members as member
@@ -177,6 +182,14 @@ export async function processNotificationOutbox(
             continue;
         }
 
+        // A Fight that does not count Steps never asks for final steps and never sends a daily check-in.
+        const steps = row.fight_metric === null || row.fight_metric.metric === "steps";
+        if (!steps && (intent.kind === "final_sync" || intent.kind === "daily_status")) {
+            await markIntent(database, intent.id, "skipped", "superseded");
+            result.skipped += 1;
+            continue;
+        }
+
         if (
             (intent.kind === "final_sync" || intent.kind === "friends_sync") &&
             (row.final_steps_complete === true || row.fight_state !== "awaiting_final_sync")
@@ -194,7 +207,7 @@ export async function processNotificationOutbox(
         const social = ["social_digest", "post_comment", "comment_reply", "mention"].includes(intent.kind);
         if ((!social && (intent.kind === "fight_invite" ? row.member_state !== "invited" : row.member_state !== "accepted"))
             || ((intent.kind === "ending_24h" || intent.kind === "ending_week") && row.fight_state !== "live")
-            || (intent.kind === "fight_ended" && !row.final_steps_complete && prefs.final_sync)) {
+            || (intent.kind === "fight_ended" && steps && !row.final_steps_complete && prefs.final_sync)) {
             await markIntent(database, intent.id, "skipped", "superseded");
             result.skipped += 1;
             continue;

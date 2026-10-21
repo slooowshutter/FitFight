@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { InviteDownload } from "@/components/testflight-invite";
 import { appDownload } from "@/lib/releases/app-download";
 import { isJoinCode, normalizeJoinCode } from "@/lib/domain/fights/join-code";
+import { joinCodeCountsStrava } from "@/lib/supabase/queries/join-fight-supabase-query";
 
 export const metadata: Metadata = {
     title: "Rejoindre un défi | FitFight",
@@ -20,6 +21,8 @@ export default async function FrenchJoinPage({
     const { code } = await params;
     const display = normalizeJoinCode(code);
     if (!isJoinCode(display)) notFound();
+    // A Fight that counts Strava shows totals only to people its creator invited by username.
+    const strava = await joinCodeCountsStrava(display);
 
     return (
         <main className="legal-page" lang="fr">
@@ -35,12 +38,24 @@ export default async function FrenchJoinPage({
             </header>
             <article className="legal-content">
                 <p className="eyebrow">REJOINDRE UN DÉFI</p>
-                <h1>Ouvrez ce défi dans FitFight</h1>
-                <p className="legal-intro">
-                    Code <strong>{display}</strong>. Ouvrez ce lien d’invitation
-                    dans FitFight pour rejoindre le défi, même s’il est privé.
-                    Les scores restent dans l’app.
-                </p>
+                {strava ? (
+                    <>
+                        <h1>Ce défi compte les activités Strava</h1>
+                        <p className="legal-intro">
+                            Ce défi compte les activités Strava. Demandez à son
+                            créateur d’inviter votre nom d’utilisateur.
+                        </p>
+                    </>
+                ) : (
+                    <>
+                        <h1>Ouvrez ce défi dans FitFight</h1>
+                        <p className="legal-intro">
+                            Code <strong>{display}</strong>. Ouvrez ce lien d’invitation
+                            dans FitFight pour rejoindre le défi, même s’il est privé.
+                            Les scores restent dans l’app.
+                        </p>
+                    </>
+                )}
                 <InviteDownload {...appDownload()} language="fr" />
             </article>
             <footer className="legal-footer">

@@ -98,6 +98,8 @@ export async function loadProfileFightFacts(
         join private.fight_record_contexts context on context.fight_id = fight.id
         join private.fight_participation_records mine on mine.fight_id = fight.id
         where mine.user_id = ${userId} and fight.host_id is null
+            -- Records and rivalries count Steps Fights only: Strava totals never leave their Fight.
+            and fight.metric = 'steps'
             ${page?.fightIds ? sql`and fight.id = any(${sql.array(page.fightIds)}::uuid[])` : sql``}
             ${page?.cursor ? sql`and (fight.ends_at, fight.id) <= (
                 select cursor_fight.ends_at, cursor_fight.id from private.fight_participation_records cursor_member
@@ -142,6 +144,7 @@ async function loadSharedFightIds(sql: TransactionSql, viewerId: string, targetI
         join public.fights fight on fight.id = mine.fight_id
         where mine.user_id = ${viewerId} and theirs.user_id = any(${sql.array(targetIds)}::uuid[])
             and mine.state in ('accepted', 'deferred') and theirs.state in ('accepted', 'deferred')
+            and fight.metric = 'steps'
             and (fight.series_id is null or exists (
                 select 1 from public.fight_series_members my_series
                 join public.fight_series_members their_series on their_series.series_id = my_series.series_id

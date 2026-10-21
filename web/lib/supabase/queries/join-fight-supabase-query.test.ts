@@ -93,6 +93,8 @@ test("suggested and joinable lists load summaries in one bounded read", async ()
                 starts_at: "2026-09-14T12:00:00Z",
                 ends_at: "2026-09-21T12:00:00Z",
                 time_zone: "UTC",
+                metric: "steps",
+                metric_source: "apple_health",
                 action_text: "Cook dinner",
                 roster: [{ count: 3 }],
                 membership: index === 0 ? [{ user_id: userId, state: "accepted" }] : [],

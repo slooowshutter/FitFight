@@ -82,6 +82,7 @@ test("notification controls preserve old clients and batch activity without losi
         ...digests[0], fight_state: "live", fight_host_id: null, fight_friends: false, fight_name: "Weekend Warriors", owner_handle: "owner",
         ends_at: "2026-09-21T17:00:00Z", sync_deadline: "2026-09-22T17:00:00Z", time_zone: "Europe/Paris",
         member_state: "accepted", final_steps_complete: false, preferences: await readNotificationPreferences(owner, database),
+        fight_metric: null,
     });
     const content = await readNotificationContent(delivery, "en", database);
     assert.ok(content?.body.includes("and 1 other reacted"));

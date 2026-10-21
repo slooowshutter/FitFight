@@ -44,6 +44,13 @@ export async function departFightMemberships(actorId: string, fightId: string, t
         if (active.length > 0) {
             await sql`update public.fight_members set state = 'withdrawn' where user_id = ${targetId}
                 and fight_id = any(${sql.array(active.map((member) => member.fight_id))}::uuid[])`;
+            // A Strava total is shown only to joined members, and someone who left no longer shares it.
+            await sql`update public.fight_members as member
+                set current_value = null, rank = null, garmin_sourced = false
+                from public.fights as fight
+                where fight.id = member.fight_id and fight.metric_source = 'strava'
+                    and member.user_id = ${targetId} and member.finalized_at is null
+                    and member.fight_id = any(${sql.array(active.map((member) => member.fight_id))}::uuid[])`;
             if (!voluntary) {
                 await sql`update public.fight_invites set revoked_at = coalesce(revoked_at, now())
                     where invited_user_id = ${targetId} and fight_id = any(${sql.array(active.map((member) => member.fight_id))}::uuid[])`;

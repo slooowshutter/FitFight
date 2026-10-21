@@ -39,12 +39,15 @@ test("finalizing a fight uses a bounded number of writes as the roster grows", a
                             default_goal_value: null,
                             host_id: null,
                             friends: false,
+                            metric: "steps",
+                            metric_source: "apple_health",
+                            metric_aggregation: "total",
                         },
                     ]);
                 if (query.includes("from public.fight_members"))
-                    return Promise.resolve(members);
+                    return Promise.resolve(members.map((member) => ({ ...member, score_state: null })));
                 if (query.includes("from private.fight_score_snapshots"))
-                    return Promise.resolve(snapshots);
+                    return Promise.resolve(snapshots.map((snapshot) => ({ ...snapshot, no_value: false })));
                 return Promise.resolve([]);
             },
             { array: (values: readonly unknown[]) => values, json },
@@ -161,12 +164,15 @@ function mockRecalculateDatabase(input: {
                         default_goal_value: null,
                         host_id: null,
                         friends: input.friends ?? false,
+                        metric: "steps",
+                        metric_source: "apple_health",
+                        metric_aggregation: "total",
                     },
                 ]);
             if (query.includes("from public.fight_members"))
-                return Promise.resolve(input.members);
+                return Promise.resolve(input.members.map((member) => ({ ...member, score_state: null })));
             if (query.includes("from private.fight_score_snapshots"))
-                return Promise.resolve(input.snapshots);
+                return Promise.resolve(input.snapshots.map((snapshot) => ({ ...snapshot, no_value: false })));
             return Promise.resolve([]);
         },
         { array: (values: readonly unknown[]) => values, json },

@@ -13,13 +13,17 @@ export async function setFightSuggested(userId: string, fightId: string, suggest
     if (!canAdministerFights(userId)) throw new ApiError(403, "forbidden", "Only Marc can suggest a fight");
     return database.begin(async (sql) => {
         await lockFightSeries(sql, fightId);
-        const [row] = await sql`select id, state::text, series_id, ends_at from public.fights where id = ${fightId} for update`;
+        const [row] = await sql`select id, state::text, series_id, ends_at, metric, metric_source from public.fights where id = ${fightId} for update`;
         if (!row) throw new ApiError(404, "not_found", "Fight not found");
         const fight = administeredFightSchema.parse(row);
         if (!fight.series_id) throw new ApiError(409, "conflict", "This fight cannot be suggested");
         const [seriesRow] = await sql`select id, visibility::text, paused_at, current_fight_id, host_id, owner_id, name, join_code, suggested from public.fight_series where id = ${fight.series_id} for update`;
         const series = suggestedSeriesSchema.parse(seriesRow);
         const now = new Date();
+        // Suggesting invites every account, including installed builds that only show Steps Fights.
+        if (suggested && fight.metric !== "steps") {
+            throw new ApiError(409, "conflict", "Only a Steps Fight can be suggested");
+        }
         if (suggested && (series.visibility !== "joinable" || series.paused_at !== null || series.current_fight_id !== fight.id
             || !["live", "scheduled", "inviting"].includes(fight.state) || fight.ends_at.getTime() <= now.getTime())) {
             throw new ApiError(409, "conflict", "Only an active public fight can be suggested");

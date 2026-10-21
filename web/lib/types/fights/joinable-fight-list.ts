@@ -1,9 +1,12 @@
 import { z } from "zod";
+import { fightMetricKeySchema, fightMetricSourceSchema } from "./fight-metric";
 import { fightStateValues, fightMemberStateValues } from "./membership-decision";
 
 export const joinableFightListFightSchema = z.object({
     id: z.string().uuid(),
     state: z.enum(fightStateValues),
+    metric: fightMetricKeySchema,
+    metric_source: fightMetricSourceSchema,
     starts_at: z.string().datetime({ offset: true }),
     ends_at: z.string().datetime({ offset: true }),
     time_zone: z.string(),

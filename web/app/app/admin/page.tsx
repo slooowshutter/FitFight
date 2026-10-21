@@ -398,7 +398,7 @@ function StatCard({ card }: { card: AdminDashboardCard }) {
                 </CardTitle>
             </CardHeader>
             {changeText || card.note ? (
-                <CardFooter className="flex-col items-start gap-1 text-xs">
+                <CardFooter className="flex-1 flex-col items-start gap-1 text-xs">
                     {changeText ? (
                         <span className={cn("font-bold tabular-nums", tone)}>
                             {changeText}

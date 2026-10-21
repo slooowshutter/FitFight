@@ -17,7 +17,8 @@ the mirror, Marc taps it on his phone, then the winner is ported to Swift and th
   `https://htmlpreview.github.io/?https://raw.githubusercontent.com/slooowshutter/FitFight/<branch>/docs/design/source/kit/app.html#<route>`
 - The route after `#` is the navigation: the tab, then pushed screens, then `~` modals.
   `#fights/fight?id=duel/~editFight?id=duel` is the Roommate Rumble fight with its Edit sheet open. The map writes every route.
-- Query options: `?shot=1` (the bare phone, for screenshots), `theme=day`, `scenario=empty` (see below), `admin=1`,
+- Query options: `?shot=1` (the bare phone, for screenshots), `theme=day`, `units=imperial` (miles and feet, like a
+  phone set to the United States; the map's km and mi switch), `scenario=empty` (see below), `admin=1`,
   `account=welcome|onboarding|restoring|unavailable`, `variant=<feature>:<option>` (a design option, see below).
 - Fake data and settings persist in the browser. **Reset data** in the map restores them.
 
@@ -27,6 +28,13 @@ The people and fights are the ones in `FitFight/CompanionPreview.swift` (Alex is
 Up, Roommate Rumble, Walk Wars, Office Showdown, The breakfast club, Coffee is on you). The map's data sets are the Companion preview display
 states: Populated, Tied, Solo, Next round, Pending final sync, Finished, Empty, Loading, Cached / offline. Change the
 Swift fixture and the mirror's `makeData` together.
+
+The Populated set also has four Strava Fights, added by the Strava area: October Ride (ride distance, 1 week: Leo
+212.4 km with a Garmin, Alex 180.1, Nina 96.3, Sam 0), Moving time (all sports, Nina against Alex), Fastest 5k
+(finished; only offered after the hidden-stats check) and Gravel weekend (Leo's invitation). Alex, Leo, Nina and Sam
+are in the Strava test; Theo is not. `fight?id=ride&scenario=...` shows October Ride in its other states (invitee,
+hidden, notSharing, disconnected, awaiting, final, removed, noWinner, and sharingOff or sharingOn for the whole
+app), and `strava=<state>` on Settings, the Strava sheet, New and a Fight sets the Strava connection.
 
 ## How the file is built
 
@@ -40,10 +48,11 @@ header; search for it to find an area. An area shares helpers through `globalThi
 2. **Kit**: `FF.button`, `FF.card`, `FF.groupedRow`, `FF.segmented`, `FF.field`, `FF.slide`, `FF.screen`... one function per
    `DesignSystem` Swift type, same name, same numbers. `icon("sf.symbol")` draws SF Symbols as strokes; add missing
    ones to `ICONS`.
-3. **Shell**: fake data (`makeData`), navigation (`push`, `present`, `dismiss`, `back`, `setTab`, `go`), events, rendering
-   of sheets, drawers, iOS alerts, action sheets and menus, and the map.
+3. **Shell**: fake data (`makeData`), what a Fight counts and how its numbers read (`fightMetric`, `metricValue`,
+   `fightForViewer`, like `FightMetric.swift`), navigation (`push`, `present`, `dismiss`, `back`, `setTab`, `go`),
+   events, rendering of sheets, drawers, iOS alerts, action sheets and menus, and the map.
 4. **Areas**: one block per part of the app (root and onboarding, Fights, fight detail, New, Feed, Feedback, Profile,
-   companions, admin). Each registers its screens, actions and map links.
+   Strava, companions, admin). Each registers its screens, actions and map links.
 
 The pieces an area uses:
 

@@ -143,7 +143,8 @@ export function standingText(
     if (standing.value !== null)
         return formatFightValue(standing.value, fight.metric, locale);
     return {
-        shown: "None yet",
+        // A longest or fastest Fight with no qualifying activity.
+        shown: fight.status === "finished" ? "No result" : "None yet",
         hidden: "Hidden",
         not_sharing: "Not sharing",
         disconnected: "Disconnected",

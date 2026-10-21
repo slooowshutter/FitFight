@@ -348,7 +348,10 @@ footer {
         width: min(100% - 28px, 760px);
     }
 
+    /* Three French links do not fit beside the brand on a phone: they move to their own line. */
     .legal-header {
+        flex-wrap: wrap;
+        gap: 12px 20px;
         padding-block: 18px;
     }
 
@@ -358,6 +361,11 @@ footer {
 
     .legal-content {
         padding-block: 54px 72px;
+    }
+
+    .legal-footer {
+        flex-wrap: wrap;
+        gap: 10px 16px;
     }
 }
 

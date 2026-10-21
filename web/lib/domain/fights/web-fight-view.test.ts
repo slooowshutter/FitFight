@@ -223,7 +223,7 @@ test("a finished Fastest 5k ranks the lowest time first and keeps places", () =>
         [
             ["leo", 1, "23:08", null],
             ["alex", 2, "24:59", "1:51 behind"],
-            ["nina", null, "None yet", null],
+            ["nina", null, "No result", null],
         ],
     );
 });

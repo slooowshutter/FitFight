@@ -105,9 +105,12 @@ struct SeriesStats {
             if final, let rank = racers.first(where: { $0.person.isYou })?.rank {
                 yourPlaces.append((rank, round))
             }
-            // A racer who never sent final steps forfeits, so their stale score is not a finish.
+            // The runner-up is the server's second place, like the results screen, so a late syncer still counts.
+            // Before 16 Oct 2026 the server ranked a missing sync below the people who finished: when only the
+            // winner finished, that racer is the runner-up, and one with more steps than the winner is no finish.
             if final, leaders.count == 1,
-               let second = racers.filter({ $0.id != leaders[0].id && $0.finalStepsComplete != false }).max(by: { $0.score < $1.score }),
+               let second = racers.filter({ $0.id != leaders[0].id })
+                   .min(by: { ($0.rank ?? .max, -$0.score) < ($1.rank ?? .max, -$1.score) }),
                second.score <= leaders[0].score {
                 finishes.append(Finish(
                     winner: leaders[0].person, runnerUp: second.person, margin: leaders[0].score - second.score,

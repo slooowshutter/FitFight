@@ -14,19 +14,34 @@ concurrency:
 jobs:
     audit:
         runs-on: ubuntu-latest
-        timeout-minutes: 20
+        timeout-minutes: 45
         permissions:
-            contents: read
+            contents: write
+        env:
+            FITFIGHT_RELEASE_VERSION: "1.4.0"
+            APP_STORE_CONNECT_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+            APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+            APP_STORE_CONNECT_API_KEY: ${{ secrets.APP_STORE_CONNECT_API_KEY }}
         steps:
             - uses: actions/checkout@v4
             - uses: ruby/setup-ruby@v1
               with:
                   ruby-version: "3.3"
                   bundler-cache: true
-            - name: Audit current release metadata and screenshots
-              env:
-                  FITFIGHT_RELEASE_VERSION: "1.4.0"
-                  APP_STORE_CONNECT_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
-                  APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
-                  APP_STORE_CONNECT_API_KEY: ${{ secrets.APP_STORE_CONNECT_API_KEY }}
-              run: bundle exec ruby scripts/app-store-release-audit.rb audit
+            - name: Verify that Apple has processed production build 240
+              run: |
+                  set -euo pipefail
+                  for attempt in $(seq 1 40); do
+                    bundle exec ruby scripts/app-store-release-audit.rb audit > /tmp/audit.txt
+                    if grep -q '"version":"240","processingState":"VALID"' /tmp/audit.txt; then
+                      grep '"builds"' /tmp/audit.txt
+                      exit 0
+                    fi
+                    sleep 30
+                  done
+                  grep '"builds"' /tmp/audit.txt
+                  exit 1
+            - name: Select 1.4.0 build 240 and submit it for App Review with automatic release
+              run: bundle exec ruby scripts/app-store-release-audit.rb submit 240
+            - name: Admit the submitted build as the production review build
+              run: bash scripts/publish-app-releases.sh

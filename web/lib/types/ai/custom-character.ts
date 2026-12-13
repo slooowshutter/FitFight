@@ -80,7 +80,7 @@ export const customCharacterStoreSchema = z.object({
  * 1000 UTF-16 units the database and every AI input allow. A paid claim arrives after Apple charged, so a long
  * description is cut at a whole character instead of refused. The request body cap is the only other limit.
  */
-const characterDescriptionSchema = z.string().trim().min(1).transform((text) => {
+export const characterDescriptionSchema = z.string().trim().min(1).transform((text) => {
     if (text.length <= 1000) return text;
     let fitted = "";
     for (const { segment } of new Intl.Segmenter("en", { granularity: "grapheme" }).segment(text)) {
@@ -183,6 +183,7 @@ export const customCharacterClaimResultSchema = z.object({
     refunded: z.boolean(),
 });
 
+export type CharacterDescription = z.infer<typeof characterDescriptionSchema>;
 export type CustomCharacterPurchaseRow = z.infer<typeof customCharacterPurchaseRowSchema>;
 export type CustomCharacterProgress = z.infer<typeof customCharacterProgressSchema>;
 export type CustomCharacterStore = z.infer<typeof customCharacterStoreSchema>;

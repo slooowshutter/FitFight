@@ -26,7 +26,8 @@ export async function insertAiStep(step: AiStepRecord, database: Sql = createDat
             cost_usd, cost_source, input, output, code_version
         ) values (
             ${step.request_id}, ${step.run_id}, ${step.workflow}, ${step.step}, ${step.step_id}, ${step.attempt}, ${step.kind},
-            ${step.provider}, ${step.model}, ${step.model_used}, ${step.upstream}, ${step.status}, ${step.error},
+            ${step.provider}, ${step.model}, ${step.model_used}, ${step.upstream}, ${step.status},
+            case when (select kept from run) then ${step.error}::text end,
             ${step.started_at}, ${step.duration_ms}, ${step.first_token_ms}, ${step.input_tokens},
             ${step.output_tokens}, ${step.reasoning_tokens}, ${step.cached_tokens}, ${step.cost_usd},
             ${step.cost_source}, case when (select kept from run) then ${JSON.stringify(step.input)}::text::jsonb else '{}'::jsonb end,

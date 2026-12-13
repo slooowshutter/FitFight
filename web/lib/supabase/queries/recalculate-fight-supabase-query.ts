@@ -19,7 +19,7 @@ import {
  * A member scored from daily Steps (friend rounds, a founder round's host) has final Steps once any
  * later date is stored, but a first Apple Health import sends the last 7 days before the older ones.
  * With some round dates missing, they settle only after their score stays unchanged this long; a
- * date with no Steps then counts as none (Marc, 13 Dec 2026).
+ * date with no Steps then counts as none.
  * NOTE: awaitingDueAt in the closer waits for the same hold.
  */
 export const GAP_SETTLE_HOURS = 6;

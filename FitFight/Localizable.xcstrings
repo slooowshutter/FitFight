@@ -1,12 +1,32 @@
 {
     "sourceLanguage": "en",
     "strings": {
-        "Block is back on Player cards: tap someone's name, then Block. You stop seeing their profile, posts and comments.": {
+        "You can block someone from their profile, even if they only sent a friend request or left a comment.": {
             "localizations": {
                 "fr": {
                     "stringUnit": {
                         "state": "translated",
-                        "value": "Bloquer revient sur les cartes de joueur : touchez le nom de quelqu’un, puis Bloquer. Vous ne voyez plus son profil, ses publications ni ses commentaires."
+                        "value": "Vous pouvez bloquer une personne depuis son profil, même si elle vous a seulement envoyé une demande d’ami ou laissé un commentaire."
+                    }
+                }
+            }
+        },
+        "Public fights now close within 24 hours of the end. We fixed late step updates, streaks at launch and second place in History.": {
+            "localizations": {
+                "fr": {
+                    "stringUnit": {
+                        "state": "translated",
+                        "value": "Les défis publics se terminent au plus tard 24 heures après la fin prévue. Nous avons corrigé les retards de synchronisation des pas, les séries au démarrage et la deuxième place dans l’historique."
+                    }
+                }
+            }
+        },
+        "You can buy again after a failed payment. If we cannot finish drawing your character, you can contact support from the character screen.": {
+            "localizations": {
+                "fr": {
+                    "stringUnit": {
+                        "state": "translated",
+                        "value": "Vous pouvez réessayer après un échec de paiement. Si nous ne pouvons pas terminer votre personnage, contactez le support depuis son écran."
                     }
                 }
             }
@@ -1572,12 +1592,12 @@
                 }
             }
         },
-        "We could not confirm whether this drawing started. Contact support and we will finish your character at no cost.": {
+        "We could not finish this drawing. Contact support and we will finish your character at no cost.": {
             "localizations": {
                 "fr": {
                     "stringUnit": {
                         "state": "translated",
-                        "value": "Nous n’avons pas pu confirmer le début du dessin. Contactez le support et nous terminerons votre personnage sans frais."
+                        "value": "Nous n’avons pas pu terminer ce dessin. Contactez le support et nous terminerons votre personnage sans frais."
                     }
                 }
             }

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Sql } from "postgres";
+import { fightImageRunnerSchema } from "@/lib/types/fight-images/fight-image";
 import { deleteAccount } from "./delete-account-supabase-query";
 
 process.env.NEXT_PUBLIC_SUPABASE_URL = "https://example.supabase.co";
@@ -32,7 +33,7 @@ function createDatabaseStub(options: {
         }
         if (
             sql.startsWith(
-                "select id, status, runners, inputs, attempt_log, error from private.fight_group_images",
+                "select id, runners, inputs, attempt_log, error from private.fight_group_images",
             )
         ) {
             return Promise.resolve(options.pictures ?? []);
@@ -48,6 +49,7 @@ function createDatabaseStub(options: {
     }) as unknown as Sql;
     Object.assign(query, {
         array: (values: readonly unknown[]) => values,
+        json: (value: unknown) => value,
     });
     const database = Object.assign(query, {
         begin: async (
@@ -237,6 +239,12 @@ test("account deletion blanks its character in every fight picture record and mo
             call.sql.startsWith("update private.ai_steps"),
     );
     assert.equal(written.length, 4, "three pictures and one model log");
+    const ready = written.find((call) => call.values.at(-1) === "ready");
+    assert.deepEqual(
+        fightImageRunnerSchema.array().parse(ready?.values[1]),
+        [runners[1]],
+        "the remaining roster still decodes after the account leaves",
+    );
     const text = JSON.stringify(
         written.map((call) => call.values),
     ).toLowerCase();

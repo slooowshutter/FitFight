@@ -489,6 +489,14 @@ test("deleting an account withdraws every picture that drew it and blanks its ch
     assert.equal(shown.get(live), older, "a live fight falls back to its last picture without the deleted runner");
     assert.equal(shown.get(claimed), null);
     assert.equal(shown.has(owned), false, "the deleted account's own fight is gone");
+    const [cancelled] = await database`select id from private.fight_group_images where run_id = ${runs.live}`;
+    const cancelledJob = await readFightImage(cancelled.id, database);
+    assert.equal(cancelledJob?.status, "cancelled");
+    assert.deepEqual(cancelledJob.runners, [alexRunner, bobRunner], "a late workflow can still read the other runners");
+    const errorStepId = randomUUID();
+    await insertAiStep({ ...step, step_id: errorStepId, run_id: runs.late, status: "failed", error: description }, database);
+    const [lateError] = await database`select error from private.ai_steps where step_id = ${errorStepId}`;
+    assert.equal(lateError.error, null, "an error after account deletion cannot put the character back in the logs");
     const statuses = await database`
         select fight_id, status, error from private.fight_group_images
         where fight_id in (${ended}, ${live}, ${claimed}, ${other}) order by fight_id, created_at

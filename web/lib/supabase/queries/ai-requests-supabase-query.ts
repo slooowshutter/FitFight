@@ -323,7 +323,7 @@ export async function reserveAiRequest(
                 return new ApiError(
                     503,
                     "ai_busy",
-                    "AI is busy. Try again later.",
+                    "Drawing is busy right now. Try again later.",
                     undefined,
                     {
                         retry_after_seconds: untilMidnight,

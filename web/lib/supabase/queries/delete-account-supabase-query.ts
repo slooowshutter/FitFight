@@ -74,14 +74,13 @@ export async function deleteAccount(
             const pictures = await sql<
                 {
                     id: string;
-                    status: string;
                     runners: FightImageRunner[] | null;
                     inputs: unknown;
                     attempt_log: unknown;
                     error: string | null;
                 }[]
             >`
-                select id, status, runners, inputs, attempt_log, error from private.fight_group_images
+                select id, runners, inputs, attempt_log, error from private.fight_group_images
                 where runners @> jsonb_build_array(jsonb_build_object('userId', ${userId}::text))
                     or (status in ('waiting', 'running') and fight_id in (
                         select fight_id from public.fight_members where user_id = ${userId} and state = 'accepted'
@@ -125,13 +124,15 @@ export async function deleteAccount(
                     `;
                 }
                 for (const picture of pictures) {
+                    // A late workflow still decodes cancelled images. A blank user ID would invalidate the entire roster.
+                    const remaining = picture.runners?.filter((runner) => runner.userId !== userId);
                     await sql`
                         update private.fight_group_images
                         set status = case when status in ('ready', 'running') then 'cancelled' else status end,
                             error = case when status in ('ready', 'running') then 'a runner deleted their account'
                                 else ${picture.error?.replace(pattern, "") ?? null} end,
                             finished_at = case when status = 'running' then now() else finished_at end,
-                            runners = ${blank(picture.runners)}::text::jsonb, inputs = ${blank(picture.inputs)}::text::jsonb,
+                            runners = ${remaining ? sql.json(remaining) : null}, inputs = ${blank(picture.inputs)}::text::jsonb,
                             attempt_log = ${blank(picture.attempt_log)}::text::jsonb
                         where id = ${picture.id} and status <> 'waiting'
                     `;

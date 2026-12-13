@@ -328,7 +328,7 @@
         <script>
             "use strict";
             // Which app this page matches. Update both lines whenever a Swift change is mirrored here.
-            const MIRROR = { matches: "Block on player profiles · Fight photo sheet · Wall of Honor · 1.4.0", updated: "13 Dec 2026" };
+            const MIRROR = { matches: "Profile blocking · Fight deadlines · History results · Character purchases · 1.4.0", updated: "13 Dec 2026" };
             const STORE_KEY = "fitfight-app-mirror";
             // Bump when the fake data shape changes, so saved data from an older page is replaced.
             const DATA_VERSION = 5;
@@ -4893,6 +4893,7 @@
                 serverState: d.custom ? "scheduled" : "live", timeZone: tz,
                 flags: Object.fromEntries(cast.slice(1).map((pid) => [pid, { invited: true }])),
             });
+            if (d.joinable) fight.graceEndsAt = iso(end + DAY);
             if (d.custom) fight.days = [];
             D().fights.unshift(fight);
             if (d.joinable) D().discovery.public.unshift({ ...summaryOfFight(fight), ownerHandle: handleOf(D().you), alreadyMember: true, membershipState: "accepted" });
@@ -4992,7 +4993,7 @@
         const preset = [3, 7, 14, 30].includes(days);
         const stored = (fight.name || "").trim();
         return {
-            fight, upcomingPreview: p.upcoming === "1",
+            fight, friendRoundLength: fight.friendRoundLength || "month", upcomingPreview: p.upcoming === "1",
             title: stored === "Steps Fight" || stored === "Défi de pas" ? "" : stored,
             action: fight.actionText || "", joinable: fight.visibility === "joinable", recurring: !!fight.recurring,
             days: preset ? days : 7, custom: !preset, start, end, tz: fight.timeZone || localZone(),
@@ -5013,10 +5014,25 @@
         else if (endsAt <= Date.now()) error = "The end must be in the future.";
         return { startsAt, endsAt, error };
     }
-    const deadlineRow = (d) => FF.grouped([FF.groupedRow({
-        title: "Close 24 hours after the end", subtitle: d.closesAfterGrace ? "Anyone not synced by then keeps their last sync" : "Waits for everyone’s final steps",
-        icon: "clock", subtitleTone: d.closesAfterGrace ? "moss" : "neutral", trailing: sysToggle(d.closesAfterGrace, "toggle:closesAfterGrace", "Close 24 hours after the end"),
-    })]);
+    function deadlineRow(d) {
+        const fixed = d.joinable && !d.fight.friends;
+        const on = fixed || d.closesAfterGrace;
+        const title = "Results 24 hours after the end";
+        const toggle = sysToggle(on, "toggle:closesAfterGrace", title);
+        return FF.grouped([FF.groupedRow({
+            title, subtitle: on ? "Anyone who hasn’t synced by then keeps the steps they last synced." : "Off: results wait until everyone has synced, however long that takes.",
+            icon: "clock", subtitleTone: on ? "moss" : "neutral", trailing: fixed ? toggle.replace("<button ", "<button disabled ") : toggle,
+        })]);
+    }
+    function friendRoundEnd(d) {
+        const start = Date.parse(d.fight.windowStart), end = Date.parse(d.fight.windowEnd);
+        if (d.friendRoundLength === (d.fight.friendRoundLength || "month")) return end;
+        const now = Date.now(), week = 7 * DAY;
+        if (d.friendRoundLength === "week") return Math.min(start + (Math.floor((now - start) / week) + 1) * week, end);
+        const w = wall(start, d.tz);
+        const monthEnd = zoned(w.y, w.mo + 1, 1, 0, 0, 0, d.tz);
+        return monthEnd > now ? monthEnd : end;
+    }
 
     screen("editFight", {
         kind: "sheet", title: "Edit fight",
@@ -5044,7 +5060,14 @@
             const header = `<div class="ef-head"><span class="t-rowTitle">Edit fight</span>${FF.navGlyph("xmark", { on: "close", label: "Close" })}${step !== "review" ? '<button type="button" class="ef-done t-label c-moss" data-on="efDone">Done</button>' : ""}</div>`;
             const parts = [];
             if (friends) {
-                parts.push(limitedField("Loser action", "Cook dinner", "action", d.action, "nfBlur", 240), deadlineRow(d));
+                let note = d.friendRoundLength === "week" ? "Each round lasts 7 days." : "Each round runs to the end of the month.";
+                if (d.friendRoundLength !== (fight.friendRoundLength || "month")) {
+                    const day = new Date(friendRoundEnd(d)).toLocaleDateString("en-US", { month: "long", day: "numeric" });
+                    note += ` This round will end on ${day}.`;
+                }
+                const length = FF.segmented([["month", "1 month"], ["week", "1 week"]], d.friendRoundLength, { on: "set:friendRoundLength" });
+                parts.push(limitedField("Loser action", "Cook dinner", "action", d.action, "nfBlur", 240),
+                    `<div class="vstack" style="gap:8px"><div class="hstack"><span class="t-rowTitle grow">Length</span>${length}</div><p class="t-caption c-2">${esc(note)}</p></div>`, deadlineRow(d));
             } else if (step === "metric") parts.push(metricPage());
             else if (step === "duration") parts.push(durationPage({ d, tz: d.tz, canEditStart: d.canEditStart, startsImmediately: false, constrainEnd: true, scheduleError: sched.error, tzSpec: `nfTzOpen:for=edit&id=${p.id}` }));
             else if (step === "people") parts.push(peoplePage({ d, people: d.people.map((x) => ({ ...x, link: x.pendingAdd ? null : x.id === D().you ? "tab:you" : `present:profileSheet?id=${x.id}` })), createMode: false, addSpec: "efAdd", removeSpec: "efRemove" }));
@@ -5140,6 +5163,10 @@
                     if (!fight.standings.some((s) => s.person === pid)) fight.standings.push({ person: pid, score: 0, rank: fight.standings.length + 1, invited: true });
                 }
             }
+            if (d.fight.friends) {
+                fight.windowEnd = iso(friendRoundEnd(d));
+                fight.friendRoundLength = d.friendRoundLength;
+            } else if (d.joinable) d.closesAfterGrace = true;
             if (d.closesAfterGrace) fight.graceEndsAt = iso(Date.parse(fight.windowEnd) + DAY);
             else delete fight.graceEndsAt;
             fight.closesAfterGrace = d.closesAfterGrace;
@@ -5282,7 +5309,7 @@
         ["Edit error: couldn’t delete", "#fights/fight?id=group/~editFight?id=group&error=deleteFailed"],
         ["Edit: upcoming fight (start editable)", "#fights/fight?id=group/~editFight?id=group&upcoming=1&step=duration"],
         ["Edit: upcoming, time zone", "#fights/fight?id=group/~editFight?id=group&upcoming=1&step=duration/~newTimeZone?for=edit&id=group"],
-        ["Edit: friend round (action only)", `#fights/fight?id=friend-leo-${new Date().getMonth() + 1}/~editFight?id=friend-leo-${new Date().getMonth() + 1}`, { note: "Friends can both edit; no Delete" }],
+        ["Edit: friend round (length and action)", `#fights/fight?id=friend-leo-${new Date().getMonth() + 1}/~editFight?id=friend-leo-${new Date().getMonth() + 1}`, { note: "Friends can both edit; no Delete" }],
         ["Delete fight? dialog", "#fights/fight?id=group/~editFight?id=group/~editFightDelete?id=group"],
     ]);
 }
@@ -6825,6 +6852,9 @@
 
     // Changelog.swift, the 12 newest rows verbatim (newest first). Changelog.current is the first row of this marketing version.
     const CHANGELOG = [
+        ["1.4.0", "2026-12-13", "You can block someone from their profile, even if they only sent a friend request or left a comment."],
+        ["1.4.0", "2026-12-13", "Public fights now close within 24 hours of the end. We fixed late step updates, streaks at launch and second place in History."],
+        ["1.4.0", "2026-12-13", "You can buy again after a failed payment. If we cannot finish drawing your character, you can contact support from the character screen."],
         ["1.4.0", "2026-12-13", "Tap the picture at the top of a fight to see who is on it, when the next one comes and why it takes a while."],
         ["1.4.0", "2026-12-13", "New companion: when you are about to pay, Refer a friend sends your link, and you each get one for free."],
         ["1.4.0", "2026-12-13", "Tap the medal on Profile to open your Wall of Honor. See your wins and podium finishes, filter by medal, and revisit each fight."],
@@ -9740,7 +9770,7 @@
             : c.portrait ? `<div class="cpc-hero" style="height:220px"><img src="${PIG}" alt=""></div>` : "";
         return `<div class="vstack" style="gap:16px">${art}${labelEditor(c, ui)}</div>`;
     }
-    const problemHTML = (c) => `<p class="t-body c-ember">${c.phase === "needsSupport" ? "We could not confirm whether this drawing started. Contact support and we will finish your character at no cost." : "The images could not be completed. Retry this character without another purchase."}</p>`;
+    const problemHTML = (c) => `<p class="t-body c-ember">${c.phase === "needsSupport" ? "We could not finish this drawing. Contact support and we will finish your character at no cost." : "The images could not be completed. Retry this character without another purchase."}</p>`;
 
     // CompanionLabelEditor: the written ideas as cards, then Name and Line fields to save either one or your own.
     function labelEditor(c, ui) {

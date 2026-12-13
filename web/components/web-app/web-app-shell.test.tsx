@@ -7,7 +7,6 @@ const people = {
     bob: "a0000000-0000-4000-8000-00000000000b",
     carol: "a0000000-0000-4000-8000-00000000000c",
 };
-type Name = keyof typeof people;
 
 const base64 = (value: unknown) =>
     Buffer.from(JSON.stringify(value)).toString("base64url");
@@ -40,7 +39,7 @@ test("A new account in the same tab never sees the last person's profile", async
     const bobHeld = new Promise<void>((resolve) => {
         releaseBob = resolve;
     });
-    const asked: Name[] = [];
+    const asked: (keyof typeof people)[] = [];
     const json = (body: unknown, status = 200) =>
         new Response(JSON.stringify(body), {
             status,
@@ -49,7 +48,7 @@ test("A new account in the same tab never sees the last person's profile", async
     globalThis.fetch = async (input, init) => {
         const url = new URL(String(input), location.href);
         const token = new Headers(init?.headers).get("authorization") ?? "";
-        const name: Name = JSON.parse(
+        const name: keyof typeof people = JSON.parse(
             Buffer.from(token.split(".")[1], "base64url").toString(),
         ).name;
         if (url.pathname === "/auth/v1/user") {
@@ -80,7 +79,7 @@ test("A new account in the same tab never sees the last person's profile", async
             avatar: null,
         });
     };
-    const signIn = (name: Name) =>
+    const signIn = (name: keyof typeof people) =>
         act(async () => {
             await ownSupabase.auth.setSession({
                 access_token: [

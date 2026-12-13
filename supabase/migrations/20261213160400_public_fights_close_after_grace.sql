@@ -1,4 +1,4 @@
--- Public fights always close 24 hours after the end (Marc, 13 Dec 2026). Strangers join them, and
+-- Public fights close no later than 24 hours after the end. Strangers join them, and
 -- one who stops syncing below first place held the result forever. 20261016140000 turned the
 -- 24-hour ending off for every open fight people made, public ones included. Private fights and
 -- friend rounds keep waiting for everyone.

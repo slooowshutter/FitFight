@@ -259,16 +259,19 @@ struct EditFightView: View {
     }
 
     private var deadlineRow: some View {
-        FFGroupedRows {
+        let fixed = visibilityJoinable && fight.friends != true
+        let enabled = fixed || closesAfterGrace
+        return FFGroupedRows {
             FFGroupedRow(
                 title: String(appLocalized: "Results 24 hours after the end"),
-                subtitle: closesAfterGrace
+                subtitle: enabled
                     ? String(appLocalized: "Anyone who hasn’t synced by then keeps the steps they last synced.")
                     : String(appLocalized: "Off: results wait until everyone has synced, however long that takes."),
                 systemImage: "clock",
-                subtitleTone: closesAfterGrace ? .moss : .neutral,
+                subtitleTone: enabled ? .moss : .neutral,
                 trailing: AnyView(
-                    Toggle(String(appLocalized: "Results 24 hours after the end"), isOn: $closesAfterGrace)
+                    Toggle(String(appLocalized: "Results 24 hours after the end"), isOn: fixed ? .constant(true) : $closesAfterGrace)
+                        .disabled(fixed)
                         .labelsHidden()
                         .tint(theme.mossFill)
                 )
@@ -418,7 +421,7 @@ struct EditFightView: View {
                 joinCode: fight.joinCode != nil && joinCode != fight.joinCode ? joinCode : nil,
                 inviteHandles: inviteHandles,
                 removeUserIds: Array(removeUserIds),
-                closesAfterGrace: closesAfterGrace != (fight.graceEndsAt != nil) ? closesAfterGrace : nil,
+                closesAfterGrace: !visibilityJoinable && closesAfterGrace != (fight.graceEndsAt != nil) ? closesAfterGrace : nil,
                 friendRoundLength: friendRoundLength != (fight.friendRoundLength ?? "month") ? friendRoundLength : nil
             )
             if saved {

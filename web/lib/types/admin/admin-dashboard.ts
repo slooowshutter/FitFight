@@ -169,6 +169,7 @@ export const adminDashboardIdentitySchema = z.object({
         .passthrough(),
 });
 
+export type AdminDashboardIdentity = z.infer<typeof adminDashboardIdentitySchema>;
 export type AdminDashboardSection = z.infer<typeof adminDashboardSectionSchema>;
 export type AdminDashboardUnit = z.infer<typeof adminDashboardUnitSchema>;
 export type AdminDashboardEnvironment = z.infer<typeof adminDashboardEnvironmentSchema>;

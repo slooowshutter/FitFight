@@ -172,12 +172,6 @@ test("a cancelled image is done and queues its fight again", async () => {
 test("a start that throws fails the image, queues the fight again and hands the new image on", async () => {
     const { deps, finished, enqueued } = harness(waiting(now - 1), {
         claim: async () => ({ status: "running", job: { ...waiting(now - 1), status: "running", attempts: 1 }, cast }),
-        claimRetry: async (_id, attempt) => {
-            claims.push(attempt);
-            return true;
-        },
-        recordRetry: async (_id, runId) => void retries.push(runId),
-        webpFailed: async (id) => void failedCopies.push(id),
         upload: async () => {
             throw new Error("storage down");
         },
@@ -324,9 +318,6 @@ test("the sweep queues every fight and starts a workflow for every open image, e
 
 test("the sweep gives older ready images a WebP copy, and one that cannot convert does not stop the others", async () => {
     const broken = { id: "66666666-6666-4666-8666-666666666666", image_url: "https://supabase.tryblend.ai/gone.png" };
-    const claims: Parameters<typeof fightImageDependencies.claimRetry>[1][] = [];
-    const retries: string[] = [];
-    const failedCopies: string[] = [];
     const saved: string[] = [];
     const { deps, failedCopies } = harness(null, {
         unconverted: async () => [broken, { id: jobId, image_url: image }],

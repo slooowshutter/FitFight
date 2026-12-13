@@ -1,6 +1,26 @@
 {
     "sourceLanguage": "en",
     "strings": {
+        "New companion: when you are about to pay, Refer a friend sends your link, and you each get one for free.": {
+            "localizations": {
+                "fr": {
+                    "stringUnit": {
+                        "state": "translated",
+                        "value": "Nouveau compagnon : au moment de payer, Parrainer un ami envoie ton lien, et vous en recevez chacun un gratuit."
+                    }
+                }
+            }
+        },
+        "Refer a friend, you each get one for free": {
+            "localizations": {
+                "fr": {
+                    "stringUnit": {
+                        "state": "translated",
+                        "value": "Parraine un ami, vous en recevez chacun un gratuit"
+                    }
+                }
+            }
+        },
         "Final standings are unavailable for this fight.": {
             "localizations": {
                 "fr": {

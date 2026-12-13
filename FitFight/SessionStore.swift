@@ -177,7 +177,7 @@ final class SessionStore: ObservableObject {
         profile = FitFightProfile(
             userId: UUID(uuidString: CompanionPreview.people[0].id)!,
             handle: "alex", displayName: "Alex", handleSetAt: "2026-09-13T00:00:00Z",
-            referralCode: nil, avatar: nil
+            referralCode: UUID(uuidString: "8f2c6a1e-4b7d-4c19-9e35-0d6b2a7f41c3"), avatar: nil
         )
     }
     #endif

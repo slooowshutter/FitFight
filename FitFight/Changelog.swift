@@ -29,6 +29,13 @@ enum Changelog {
             year: 2026,
             month: 12,
             day: 13,
+            notes: "New companion: when you are about to pay, Refer a friend sends your link, and you each get one for free."
+        ),
+        ReleaseNote(
+            version: "1.3.0",
+            year: 2026,
+            month: 12,
+            day: 13,
             notes: "Tap the medal on Profile to open your Wall of Honor. See your wins and podium finishes, filter by medal, and revisit each fight."
         ),
         ReleaseNote(

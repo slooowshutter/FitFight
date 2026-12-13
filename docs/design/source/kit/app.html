@@ -328,7 +328,7 @@
         <script>
             "use strict";
             // Which app this page matches. Update both lines whenever a Swift change is mirrored here.
-            const MIRROR = { matches: "Profile · Wall of Honor · 1.3.0", updated: "13 Dec 2026" };
+            const MIRROR = { matches: "Wall of Honor · Refer a friend on New companion · 1.3.0", updated: "13 Dec 2026" };
             const STORE_KEY = "fitfight-app-mirror";
             // Bump when the fake data shape changes, so saved data from an older page is replaced.
             const DATA_VERSION = 3;
@@ -9673,6 +9673,9 @@
                 else {
                     const title = ui.pending ? "Purchase pending" : ui.storeOff ? "Purchases unavailable" : `Create for ${CHARACTER_PRICE}`;
                     button = FF.button(title, { size: "large", full: true, on: "cpcBuy", enabled: !ui.storeOff && !ui.pending && !ui.busy, busy: ui.busy });
+                }
+                if (!ready && !(s.free > 0)) {
+                    return FF.button("Refer a friend, you each get one for free", { kind: "ghost", size: "small", full: true, on: `present:sysShare?url=${encodeURIComponent(`https://fitfight.app/r/${D().referralCode}`)}` }) + button;
                 }
                 return `${button}<p class="t-caption c-2 cpc-note">Three portraits in about a minute. You pick your favourite.</p>`;
             }

@@ -42,6 +42,9 @@ on:
             - "scripts/check_localizations.py"
             - "fastlane/**"
             - ".github/workflows/ios-build.yml"
+            - ".github/workflows/ios-tests.yml"
+            - ".github/workflows/ios-testflight.yml"
+            - ".github/workflows/ios-app-store.yml"
     push:
         branches: [main, develop, preview, profiles-friends-and-stats, build-onboarding]
         paths:
@@ -83,6 +86,9 @@ on:
             - "scripts/check_localizations.py"
             - "fastlane/**"
             - ".github/workflows/ios-build.yml"
+            - ".github/workflows/ios-tests.yml"
+            - ".github/workflows/ios-testflight.yml"
+            - ".github/workflows/ios-app-store.yml"
 
 concurrency:
     group: ios-build-${{ github.ref }}
@@ -115,6 +121,11 @@ jobs:
                   print("tokens ok", len(app.get("colors", {}).get("accents", {})), "accents")
                   PY
 
+    tests:
+        uses: ./.github/workflows/ios-tests.yml
+        permissions:
+            contents: read
+
     build:
         name: Simulator
         runs-on: macos-26
@@ -123,116 +134,6 @@ jobs:
             contents: read
         steps:
             - uses: actions/checkout@v4
-
-            - name: Validate English and French localizations
-              run: python3 scripts/check_localizations.py
-
-            - name: Verify app update toasts
-              timeout-minutes: 1
-              run: |
-                  swiftc -swift-version 5 -target "$(uname -m)-apple-macosx13.0" FitFight/AppUpdateChecker.swift tests/AppUpdateCheckerTests.swift -o /tmp/fitfight-update-tests
-                  /tmp/fitfight-update-tests
-
-            - name: Verify Google sign-in and environment selection
-              run: python3 scripts/test_google_sign_in.py
-
-            - name: Verify account preferences and language switching
-              run: python3 scripts/test_account_preferences.py
-
-            - name: Verify offline Fight localization
-              run: python3 scripts/test_fight_localization.py
-
-            - name: Verify remaining-time labels
-              run: |
-                  swiftc -swift-version 5 -target "$(uname -m)-apple-macosx14.0" FitFight/AppLocalization.swift FitFight/RemainingTime.swift tests/RemainingTimeTests.swift -o /tmp/fitfight-remaining-tests
-                  /tmp/fitfight-remaining-tests
-
-            - name: Verify remote photo cache keys
-              run: |
-                  swiftc -swift-version 5 -target "$(uname -m)-apple-macosx13.0" FitFight/RemoteImageCache.swift tests/RemoteImageCacheTests.swift -o /tmp/fitfight-image-cache-tests
-                  /tmp/fitfight-image-cache-tests
-
-            - name: Verify live standings and snapshot ordering
-              run: python3 scripts/test_fight_live_updates.py
-
-            - name: Verify Fight charts use confirmed scores
-              run: python3 scripts/test_fight_chart_scores.py
-
-            - name: Verify Apple Health wakes upload unless an upload runs
-              run: python3 scripts/test_healthkit_observer_wake.py
-
-            - name: Verify slide haptic ramps and fast swipes
-              run: python3 scripts/test_slide_haptics.py
-
-            - name: Verify native refresh and feed state
-              run: python3 scripts/test_native_state.py
-
-            - name: Verify companion prompt retention and reuse
-              run: python3 scripts/test_companion_state.py
-
-            - name: Verify Special purchase recovery
-              run: python3 scripts/test_special_purchases.py
-
-            - name: Verify custom character purchase recovery
-              run: python3 scripts/test_custom_character_purchases.py
-
-            - name: Verify remote photo loading
-              run: python3 scripts/check_remote_photo_loading.py
-
-            - name: Verify push signout and session restoration
-              run: python3 scripts/test_push_state.py
-
-            - name: Verify notification preferences and released clients
-              run: python3 scripts/test_notification_preferences.py
-
-            - name: Verify notification targets and activity loading
-              run: python3 scripts/test_feed_activity.py
-
-            - name: Verify fight discovery caching
-              run: python3 scripts/test_fight_discovery.py
-
-            - name: Verify calendar rematches
-              run: python3 scripts/test_profile_challenges.py
-
-            - name: Verify first-Fight onboarding progress and account isolation
-              run: python3 scripts/test_onboarding_state.py
-
-            - name: Verify Profile joins and round navigation
-              run: python3 scripts/test_profile_interactions.py
-
-            - name: Verify series trophy streaks
-              run: python3 scripts/test_trophy_streak.py
-
-            - name: Verify Past lists every finished round
-              run: python3 scripts/test_past_rounds.py
-
-            - name: Verify History leaderboard and records
-              run: python3 scripts/test_series_stats.py
-
-            - name: Verify native API contracts
-              run: |
-                  swiftc -swift-version 5 -target "$(uname -m)-apple-macosx14.0" FitFight/AppLocalization.swift FitFight/AIWorkflowRequest.swift FitFight/Media.swift FitFight/Profile.swift FitFight/FightSnapshot.swift FitFight/InAppAlert.swift tests/APIContractTests.swift -o /tmp/fitfight-contract-tests
-                  /tmp/fitfight-contract-tests contracts/fixtures
-
-            - name: Verify generation recovery and account isolation
-              run: python3 scripts/test_ai_companion_state.py
-
-            - name: Verify feedback and released-client decoding
-              run: python3 scripts/test_feedback_compatibility.py
-
-            - name: Verify profile access and response ordering
-              run: |
-                  swiftc -swift-version 5 -target "$(uname -m)-apple-macosx13.0" FitFight/SharedProfile.swift FitFight/ProfileScreenStore.swift tests/ProfileScreenStoreTests.swift -o /tmp/fitfight-profile-tests
-                  /tmp/fitfight-profile-tests contracts/fixtures
-
-            - name: Verify profile history navigation and rematches
-              run: python3 scripts/test_profile_navigation.py
-
-            - name: Verify Profile refresh after HealthKit upload
-              run: python3 scripts/test_profile_refresh.py
-
-            - name: Verify the 10K streak flame at launch
-              run: python3 scripts/test_ten_k_streak.py
 
             - name: Read Xcode version
               id: xcode

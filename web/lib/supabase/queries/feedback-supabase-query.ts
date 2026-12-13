@@ -1,8 +1,6 @@
 import type { Sql } from "postgres";
-import type { SupabaseClient } from "@supabase/supabase-js";
 import { isFitFightAdmin } from "@/lib/admin/is-fitfight-admin";
 import { ApiError, ERROR_CODES } from "@/lib/http";
-import { createAdminClient } from "@/lib/supabase/admin";
 import { createDatabaseClient } from "@/lib/supabase/postgres";
 import { readAdminViewer } from "@/lib/supabase/queries/auth-supabase-query";
 import {
@@ -299,10 +297,9 @@ export async function getFeedbackPost(
 export async function deleteFeedbackPost(
     userId: string,
     postId: string,
-    admin: SupabaseClient = createAdminClient(),
     database: Sql = createDatabaseClient(),
 ): Promise<void> {
-    const viewer = await readAdminViewer(userId, admin);
+    const viewer = await readAdminViewer(userId, database);
     await database.begin("read write", async (sql) => {
         const [row] = await sql<FeedbackOwnerRow[]>`
             select author_id from public.feedback_posts where id = ${postId} for update
@@ -320,10 +317,9 @@ export async function archiveFeedbackPost(
     userId: string,
     postId: string,
     input: FeedbackArchiveRequest,
-    admin: SupabaseClient = createAdminClient(),
     database: Sql = createDatabaseClient(),
 ): Promise<FeedbackArchiveResponse> {
-    const viewer = await readAdminViewer(userId, admin);
+    const viewer = await readAdminViewer(userId, database);
     if (!isFitFightAdmin(viewer)) {
         throw new ApiError(403, ERROR_CODES.forbidden, "Only the FitFight admin can archive feedback.");
     }

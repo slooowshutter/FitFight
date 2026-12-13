@@ -34,7 +34,7 @@ final class SessionStore: ObservableObject {
     private static let needsSuggestedPrefix = "ff.onboarding.needsSuggested."
     private static let firstFightPrefix = "ff.onboarding.firstFight."
     private static let profileCachePrefix = "fitfight.profile."
-    private static let adminHandles = ["marc", "rad"]
+    private static let adminPrefix = "fitfight.admin."
 
     var isSignedIn: Bool { authSession != nil || screenshotSignedIn }
 
@@ -120,14 +120,20 @@ final class SessionStore: ObservableObject {
         return profile?.companionId == nil && !CompanionStore.hasPendingChoice(for: profile?.userId)
     }
 
+    /// The server's answer for this account, saved on the phone so admin screens don't flicker at launch.
     var isFitFightAdmin: Bool {
         #if DEBUG && targetEnvironment(simulator)
         // Marc's Simulator always shows admin tools; App Store screenshots never do.
         if !ScreenshotExport.isEnabled { return true }
         #endif
         guard !screenshotSignedIn else { return false }
-        guard let handle = profile?.handle else { return false }
-        return Self.adminHandles.contains { handle.caseInsensitiveCompare($0) == .orderedSame }
+        guard let userId = profile?.userId else { return false }
+        return UserDefaults.standard.bool(forKey: Self.adminPrefix + userId.uuidString)
+    }
+
+    /// False until the server has answered once for this account (first launch after an update, every sign-in).
+    var isFitFightAdminKnown: Bool {
+        profile.map { UserDefaults.standard.object(forKey: Self.adminPrefix + $0.userId.uuidString) != nil } ?? false
     }
 
     func freshAccessToken() async throws -> String {
@@ -326,10 +332,12 @@ final class SessionStore: ObservableObject {
     func signOut() async {
         guard !screenshotSignedIn else { authError = CompanionPreview.writeUnavailable; return }
         authError = nil
+        let userID = authSession?.user.id
         await PushNotificationService.shared.revokeLocalRegistration()
         try? await client.auth.signOut()
         GIDSignIn.sharedInstance.signOut()
         clearSignedInState()
+        if let userID { UserDefaults.standard.removeObject(forKey: Self.adminPrefix + userID.uuidString) }
     }
 
     static func signInFailureMessage(_ error: Error) -> String {
@@ -460,6 +468,7 @@ final class SessionStore: ObservableObject {
             if let userID {
                 UserDefaults.standard.removeObject(forKey: Self.firstFightPrefix + userID.uuidString)
                 UserDefaults.standard.removeObject(forKey: Self.profileCachePrefix + userID.uuidString)
+                UserDefaults.standard.removeObject(forKey: Self.adminPrefix + userID.uuidString)
                 CompanionStore.deleteLocalLibrary(for: userID)
             }
             if !deletion.appleAuthorizationRevoked,
@@ -520,9 +529,17 @@ final class SessionStore: ObservableObject {
         for attempt in 0..<3 {
             do {
                 let token = try await freshAccessToken()
+                async let capabilities = try? api.fightAdministrationCapabilities(accessToken: token)
                 let row = try await api.profile(accessToken: token)
+                // The server decides admin from the account's Apple or Google sign-in email. It is saved
+                // before the fresh profile so both arrive together. A failed check keeps the saved answer;
+                // a backend without the answer means not admin.
+                let answer = await capabilities
                 try Task.checkCancellation()
                 guard authSession?.user.id == userId, client.auth.currentUser?.id == userId else { return }
+                if let answer {
+                    UserDefaults.standard.set(answer.admin == true, forKey: Self.adminPrefix + userId.uuidString)
+                }
                 cacheProfile(row, for: userId)
                 return
             } catch {

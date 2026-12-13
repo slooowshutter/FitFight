@@ -55,10 +55,7 @@ test("only the FitFight admin reads recent syncs over HTTP", async (t) => {
         auth: { persistSession: false, autoRefreshToken: false },
     });
     const identities: { userId: string; token: string }[] = [];
-    const previousHandles = process.env.FITFIGHT_ADMIN_HANDLES;
     t.after(async () => {
-        if (previousHandles === undefined) delete process.env.FITFIGHT_ADMIN_HANDLES;
-        else process.env.FITFIGHT_ADMIN_HANDLES = previousHandles;
         if (identities.length) {
             await database`delete from auth.users where id in ${database(identities.map((identity) => identity.userId))}`;
         }
@@ -78,9 +75,14 @@ test("only the FitFight admin reads recent syncs over HTTP", async (t) => {
         identities.push({ userId: created.data.user.id, token: login.data.session.access_token });
     }
     const [admin, tester] = identities;
-    const adminHandle = `rs_${admin.userId.slice(0, 8)}`;
-    await database`update public.profiles set handle = ${adminHandle} where user_id = ${admin.userId}`;
-    process.env.FITFIGHT_ADMIN_HANDLES = adminHandle;
+    // Admin comes from the email of an Apple sign-in on an account with no password and no email identity, never from
+    // the account's own email.
+    await database`update auth.users set encrypted_password = '' where id = ${admin.userId}`;
+    await database`delete from auth.identities where user_id = ${admin.userId}`;
+    await database`
+        insert into auth.identities (id, user_id, identity_data, provider, provider_id, last_sign_in_at, created_at, updated_at)
+        values (${randomUUID()}, ${admin.userId}, ${database.json({ sub: admin.userId, email: "marc@marclamy.com" })}, 'apple', ${`apple-${admin.userId}`}, now(), now(), now())
+    `;
     await database`
         insert into public.data_sources (user_id, provider, source_label, connection_route, last_success_at)
         values (${tester.userId}, 'apple_health', 'Apple Health', 'healthkit', now())

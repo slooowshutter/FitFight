@@ -1279,7 +1279,8 @@ paths:
     "/me/capabilities": {
         "get": {
             "operationId": "readFightCapabilities",
-            "summary": "Server-configured immutable Auth identity determines administration.",
+            "summary": "What the signed-in account may administer.",
+            "description": "manage_fights follows the server-configured immutable Auth user ID. admin is true when the email of the account's Apple or Google sign-in is on the committed admin list; the account's own email field and its username never count. admin is additive: older apps ignore it and older backends omit it, so apps read a missing admin as false.",
             "security": [
                 {
                     "bearerAuth": []
@@ -1301,10 +1302,14 @@ paths:
                             "schema": {
                                 "type": "object",
                                 "required": [
-                                    "manage_fights"
+                                    "manage_fights",
+                                    "admin"
                                 ],
                                 "properties": {
                                     "manage_fights": {
+                                        "type": "boolean"
+                                    },
+                                    "admin": {
                                         "type": "boolean"
                                     }
                                 }

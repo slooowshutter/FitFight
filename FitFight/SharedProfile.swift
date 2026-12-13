@@ -271,7 +271,9 @@ struct ProfileChallengeDraft: Equatable {
 
 struct FightAdministrationCapabilities: Decodable {
     let manageFights: Bool
-    enum CodingKeys: String, CodingKey { case manageFights = "manage_fights" }
+    /// The server's admin check (the account's Apple or Google sign-in email). Older backends omit it.
+    let admin: Bool?
+    enum CodingKeys: String, CodingKey { case manageFights = "manage_fights", admin }
 }
 
 struct AdministerFightRequest: Encodable {

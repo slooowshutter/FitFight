@@ -17,5 +17,6 @@ For Cursor cloud agents and anyone picking up this repo cold.
 | [research/apns-remote-push-plan.md](research/apns-remote-push-plan.md)              | Final-sync push reminders (plan only)                                                         |
 | [research/blend-backend-client-proposal.md](research/blend-backend-client-proposal.md) | Reusable Blend workflows, request limits, and app errors (original proposal)                     |
 | [blend-workflows.md](blend-workflows.md) | Blend client, request recovery, configuration, and activation |
+| [security-audit.md](security-audit.md) | Security and bug audit in plain words (updated 18 Oct 2026): admin by Apple or Google email (done in code), proven bugs and security holes, merge risks, what was checked and not real |
 
 Start with [`AGENTS.md`](../AGENTS.md) in the repo root.

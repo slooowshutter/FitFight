@@ -29,6 +29,39 @@ The app shows its environment strip only from this answer, never from its build
 settings: everyone sees it on `beta`, and the admin also sees it on `production`.
 It caches the last answer per API address and keeps it when the call fails.
 
+## FitFight admin (prepared 18 Oct 2026)
+
+Admin is decided by email, and only by the email Apple or Google gave when the
+person signed in: Marc (`marc@marclamy.com`) and Rad
+(`radhika.kanaskar@gmail.com`), listed in
+`web/lib/types/admin/fitfight-admin.ts`. The check (`readAdminViewer` plus
+`isFitFightAdmin`) reads `identity_data.email` of the account's `auth.identities`
+rows with provider `apple` or `google`, lowercased. The account's own email
+field never counts, because staging accepts email and password sign-ups without
+confirming the address. Those emails count only on an account with no password
+and no identity of another provider: with confirmation off, Supabase Auth joins a
+later Apple or Google sign-in to an earlier typed sign-up with the same email, and
+that joined account keeps its password. A Google email counts only with
+`email_verified` true; Supabase records every Apple email as verified, so the flag
+says nothing for Apple. The dashboard's login from the other project follows the
+same rules from its identities (every identity Apple or Google, Google verified).
+Usernames, account IDs and Vercel settings never count;
+`FITFIGHT_ADMIN_EMAILS` and `FITFIGHT_ADMIN_HANDLES` are gone. A deleted or
+missing profile is never admin. The same list decides admin in staging and
+production. Adding an admin is a code change to that list.
+
+It guards the admin routes (dashboard, recent syncs, founder fights, free
+characters), feedback archive, delete-any and the Cursor fix agent, and
+Broadcast posts. `GET /api/v1/me/capabilities` returns
+`{ "manage_fights": bool, "admin": bool }`; the iPhone app and the web app show
+admin screens from `admin` (additive: older apps ignore it, and apps read a
+missing `admin` from an older backend as false). The server checks again on
+every admin action, so a modified app gains nothing.
+
+`FITFIGHT_ADMIN_USER_ID` is a separate, Marc-only level and is unchanged: Fight
+administration (`canAdministerFights`, also `manage_fights`), the AI operator
+check, and the founder account for Fight Marc.
+
 ## Admin dashboard (prepared 29 Sep 2026)
 
 `GET /api/v1/admin/dashboard?section=<section>&days=<1-3650>[&bucket=day|week|month]` feeds the Admin tab
@@ -197,28 +230,27 @@ query only marks its own tile with `Query failed: ...`.
   retention cards need 10 people (the comparison needs both groups), churn chart
   points 10, onboarding and retention-by-signup points 5 signups, and user growth
   a base of 20 users. The time zone chart leaves out people without a saved zone.
-- **Access:** only the FitFight admin (`isFitFightAdmin`: username `marc` or `rad`, or the
-  admin email). The app always sends `X-FitFight-Auth-Project` with its own
-  Supabase project ref. When it names the other FitFight project, the backend
-  verifies the token with that project's public Auth endpoint and accepts it only
-  if the same Apple or Google identity (`auth.identities` provider and subject)
-  owns an admin profile here. The preview server therefore also accepts an App
-  Store build's production login. This is a read-only exception to environment
-  isolation; tokens are never exchanged or stored.
+- **Access:** only the [FitFight admin](#fitfight-admin-prepared-18-oct-2026). The app always sends
+  `X-FitFight-Auth-Project` with its own Supabase project ref. When it names the
+  other FitFight project, the backend verifies the token with that project's
+  public Auth endpoint and accepts it only if one of that login's Apple or Google
+  identities carries an admin email. The preview server therefore also accepts an
+  App Store build's production login, even without a staging account. Deleting an
+  account removes its login, so a deleted account is refused there. This is a
+  read-only exception to environment isolation; tokens are never exchanged or
+  stored.
 - **Production data:** both of the app's buttons call the preview server
   (`fit-fight-git-preview-blendai.vercel.app`) with `environment=production` or
   `staging`; without the parameter a server reads its own database. The preview
   server reads production through `PRODUCTION_ANALYTICS_DATABASE_URL`, a
   read-only `fitfight_analytics` user (SELECT only, BYPASSRLS, 20 s statement
   timeout, read-only transactions), scoped in Vercel to Preview on branch
-  `preview`. A production read requires the admin check on the server's own
-  project plus one more proof (`verifyProductionDashboardAdmin`): the account is
-  this server's `FITFIGHT_ADMIN_USER_ID` (on Preview, Marc's staging account
-  `87434630-dd64-4465-b79b-fd99e35368be`; his production account is
-  `854ed9b9-5de9-4d85-b10e-e201deb999de`), or an admin profile in production has
-  the same account ID or the same Apple ID in `private.apple_sign_in_tokens`.
+  `preview`. A production read needs only the admin check above: the same Apple
+  and Google email list decides admin in both projects, so there is no second,
+  account-ID proof (`verifyProductionDashboardAdmin` is gone, 18 Oct 2026).
   Supabase does not let the analytics user into the `auth` schema, so production
-  reads use only `public` and `private`. `createProductionAnalyticsClient` refuses a
+  reads use only `public` and `private`. A broken production connection answers
+  502 with the driver's message. `createProductionAnalyticsClient` refuses a
   `postgres.` user and any user outside the production project, and answers 503
   while the variable is missing. New charts reach production data with a
   `preview` merge; `main` is not needed.
@@ -233,7 +265,7 @@ query only marks its own tile with `Query failed: ...`.
 Health upload reached this server's database in the last 7 days, newest first.
 It reads `public.data_sources.last_success_at` (provider `apple_health`), which
 every Steps and activity upload sets, and leaves out deleted accounts. Only the
-FitFight admin (`isFitFightAdmin`) can read it; anyone else gets 403. The staging
+[FitFight admin](#fitfight-admin-prepared-18-oct-2026) can read it; anyone else gets 403. The staging
 app shows it to the admin on Fights, through the preview server, to find testers
 who still sync to staging instead of using the App Store version.
 
@@ -661,10 +693,10 @@ Posts include additive `archived` and nullable `archive_reason` fields.
 
 `GET /api/v1/feedback/{postID}` includes `can_launch_fix`, `can_delete`, and
 `can_archive` for the signed-in viewer. Authors can delete their own posts.
-The launch and archive flags require the existing FitFight admin allowlist:
-confirmed account email `marc@marclamy.com`, username `marc` or `rad`, or extras in
-`FITFIGHT_ADMIN_EMAILS` / `FITFIGHT_ADMIN_HANDLES`. User-editable metadata and
-identity email copies never grant admin access.
+The launch and archive flags require the
+[FitFight admin](#fitfight-admin-prepared-18-oct-2026): the email of an Apple or Google
+sign-in on the admin list. The account's own email field, usernames and
+user-editable metadata never grant admin access.
 
 Author-or-admin `DELETE /api/v1/feedback/{postID}` returns `{ deleted: true }`
 and removes the post, comments, votes, reports, and attachment links through

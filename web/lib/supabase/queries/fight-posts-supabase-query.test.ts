@@ -302,14 +302,15 @@ test("default feed listing includes app-wide posts", async () => {
     assert.match(queries[0] ?? "", /post\.app_wide/);
 });
 
-test("broadcast posts are Marc-only and skip fight copies", async () => {
+test("broadcast posts are admin-only and skip fight copies", async () => {
     const queries: string[] = [];
     const query = Object.assign(
         (first: TemplateStringsArray) => {
             const sql = first.join("?").replace(/\s+/g, " ").trim();
             queries.push(sql);
-            if (sql.includes("from public.profiles")) {
-                return Promise.resolve([{ handle: "maya_moves" }]);
+            // Signed in with Apple under an email that is not on the admin list.
+            if (sql.includes("auth.identities")) {
+                return Promise.resolve([{ email: "marc.lookalike@gmail.com" }]);
             }
             return Promise.resolve([]);
         },
@@ -331,7 +332,7 @@ test("broadcast posts are Marc-only and skip fight copies", async () => {
         (error: unknown) =>
             error instanceof Error && error.message === "Only Marc can broadcast",
     );
-    assert.ok(queries.some((sql) => sql.includes("from public.profiles")));
+    assert.ok(queries.some((sql) => sql.includes("auth.identities")));
 });
 
 test("Marc broadcast checks the daily post limit before writing", async () => {
@@ -340,8 +341,8 @@ test("Marc broadcast checks the daily post limit before writing", async () => {
         (first: TemplateStringsArray) => {
             const sql = first.join("?").replace(/\s+/g, " ").trim();
             queries.push(sql);
-            if (sql.includes("from public.profiles")) {
-                return Promise.resolve([{ handle: "marc" }]);
+            if (sql.includes("auth.identities")) {
+                return Promise.resolve([{ email: "marc@marclamy.com" }]);
             }
             if (sql.includes("interval '24 hours'")) {
                 return Promise.resolve([{ n: 20 }]);
@@ -368,7 +369,7 @@ test("Marc broadcast checks the daily post limit before writing", async () => {
             error.message ===
                 "You’ve posted a few times recently. Try again later.",
     );
-    assert.ok(queries.some((sql) => sql.includes("from public.profiles")));
+    assert.ok(queries.some((sql) => sql.includes("auth.identities")));
     assert.ok(queries.some((sql) => sql.includes("interval '24 hours'")));
 });
 

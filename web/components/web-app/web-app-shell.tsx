@@ -59,6 +59,7 @@ import {
     browserSupabase,
     signOut,
 } from "@/lib/supabase/browser-client";
+import { capabilitiesResponseSchema } from "@/lib/types/admin/fitfight-admin";
 import { devSignInResponseSchema } from "@/lib/types/auth/dev-sign-in";
 import { profileSchema, type Profile } from "@/lib/types/profiles/profile";
 
@@ -87,8 +88,6 @@ const tabs = [
     { href: "/app/feedback", label: "Feedback", icon: MessageSquareIcon },
     { href: "/app/profile", label: "Profile", icon: UserIcon },
 ];
-// The iPhone app's admin usernames (SessionStore.adminHandles). The dashboard API checks the real admin itself.
-const adminHandles = ["marc", "rad"];
 
 export function WebAppShell({ children }: { children: ReactNode }) {
     const [session, setSession] = useState<Session | null | undefined>(
@@ -97,6 +96,10 @@ export function WebAppShell({ children }: { children: ReactNode }) {
     const [failed, setFailed] = useState(false);
     const [working, setWorking] = useState(false);
     const me = useFitFightApi(session ? "me" : null, profileSchema);
+    const capabilities = useFitFightApi(
+        session ? "me/capabilities" : null,
+        capabilitiesResponseSchema,
+    );
     const pathname = usePathname();
 
     useEffect(() => {
@@ -231,9 +234,7 @@ export function WebAppShell({ children }: { children: ReactNode }) {
                                 <SidebarMenu>
                                     {[
                                         ...tabs,
-                                        ...(adminHandles.includes(
-                                            me.data.handle.toLowerCase(),
-                                        )
+                                        ...(capabilities.data?.admin
                                             ? [
                                                   {
                                                       href: "/app/admin",

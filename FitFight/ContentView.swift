@@ -216,6 +216,7 @@ struct ContentView: View {
                     appUpdate.isTestFlight
                         && session.isSignedIn
                         && session.profile != nil
+                        && session.isFitFightAdminKnown
                         && !session.isFitFightAdmin
                         && !dismissedAppStoreNotice
                         && !push.showPrePrompt

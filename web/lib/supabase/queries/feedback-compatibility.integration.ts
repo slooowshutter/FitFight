@@ -26,7 +26,6 @@ test("ordinary feedback, Profile links, votes, and explicit Send preserve suppor
     });
     const identities: { userId: string; token: string }[] = [];
     const previous = {
-        FITFIGHT_ADMIN_HANDLES: process.env.FITFIGHT_ADMIN_HANDLES,
         CURSOR_API_KEY: process.env.CURSOR_API_KEY,
         NOTION_TOKEN: process.env.NOTION_TOKEN,
     };
@@ -56,9 +55,14 @@ test("ordinary feedback, Profile links, votes, and explicit Send preserve suppor
         identities.push({ userId: created.data.user.id, token: login.data.session.access_token });
     }
     const [admin, viewer, other] = identities;
-    const adminHandle = `fb_${admin.userId.slice(0, 8)}`;
-    await database`update public.profiles set handle = ${adminHandle} where user_id = ${admin.userId}`;
-    process.env.FITFIGHT_ADMIN_HANDLES = adminHandle;
+    // Admin comes from the email of an Apple sign-in on an account with no password and no email identity, never from
+    // the account's own email.
+    await database`update auth.users set encrypted_password = '' where id = ${admin.userId}`;
+    await database`delete from auth.identities where user_id = ${admin.userId}`;
+    await database`
+        insert into auth.identities (id, user_id, identity_data, provider, provider_id, last_sign_in_at, created_at, updated_at)
+        values (${randomUUID()}, ${admin.userId}, ${database.json({ sub: admin.userId, email: "marc@marclamy.com" })}, 'apple', ${`apple-${admin.userId}`}, now(), now(), now())
+    `;
     delete process.env.CURSOR_API_KEY;
     delete process.env.NOTION_TOKEN;
     const postId = randomUUID();

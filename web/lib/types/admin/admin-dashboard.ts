@@ -113,30 +113,27 @@ export const adminDashboardCellRowSchema = z.object({
     value: z.coerce.number().finite(),
 });
 
-/** Supabase Auth returns each linked Apple or Google identity with the provider's subject. */
+/**
+ * Supabase Auth returns each linked Apple or Google identity with the email that provider gave at sign-in and whether
+ * the provider verified it (a JSON boolean, or the string "true" from some providers).
+ */
 export const adminDashboardIdentitySchema = z.object({
     provider: z.string(),
-    identity_data: z.object({ sub: z.string().min(1) }).passthrough(),
+    identity_data: z
+        .object({
+            email: z.string().nullish(),
+            email_verified: z
+                .union([z.boolean(), z.string()])
+                .nullish()
+                .transform((value) => value === true || value === "true"),
+        })
+        .passthrough(),
 });
-
-export const adminDashboardLinkedAccountSchema = z.object({ user_id: z.string().uuid() });
-
-/** `subject` is `auth.identities.provider_id`: one Apple or Google account has the same subject in both FitFight projects. */
-export const adminDashboardIdentityRowSchema = z.object({
-    provider: z.string(),
-    subject: z.string().min(1),
-});
-
-export const adminDashboardProductionAdminRowSchema = z.object({ handle: z.string() });
 
 export type AdminDashboardSection = z.infer<typeof adminDashboardSectionSchema>;
 export type AdminDashboardUnit = z.infer<typeof adminDashboardUnitSchema>;
 export type AdminDashboardEnvironment = z.infer<typeof adminDashboardEnvironmentSchema>;
 export type AdminDashboardBucket = z.infer<typeof adminDashboardBucketSchema>;
-export type AdminDashboardIdentity = z.infer<typeof adminDashboardIdentityRowSchema>;
-
-/** The verified admin's account on this server's project and its Apple or Google accounts. */
-export type AdminDashboardAdmin = { userId: string; identities: AdminDashboardIdentity[] };
 export type AdminDashboardQuery = z.infer<typeof adminDashboardQuerySchema>;
 export type AdminDashboardCard = z.infer<typeof adminDashboardCardSchema>;
 export type AdminDashboardChart = z.infer<typeof adminDashboardChartSchema>;

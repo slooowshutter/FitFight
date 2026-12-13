@@ -22,6 +22,7 @@ import type {
 } from "@/lib/types/feed/fight-post";
 import { companionIdSchema } from "@/lib/types/companions/companion";
 import type { AvatarMediaColumns } from "@/lib/types/media/media";
+import { readAdminViewer } from "./auth-supabase-query";
 import {
     eligibleMentionUserIds,
     enqueueFightFeedPostNotifications,
@@ -1028,23 +1029,15 @@ export async function createFeedPosts(
             "Pick at least one place to post",
         );
     }
-    if (includeBroadcast) {
-        const [profile] = await database<{ handle: string }[]>`
-            select handle
-            from public.profiles
-            where id = ${userId}
-                and deleted_at is null
-        `;
-        if (
-            !profile ||
-            !isFitFightAdmin({ handle: profile.handle, emails: [] })
-        ) {
-            throw new ApiError(
-                403,
-                ERROR_CODES.forbidden,
-                "Only Marc can broadcast",
-            );
-        }
+    if (
+        includeBroadcast &&
+        !isFitFightAdmin(await readAdminViewer(userId, database))
+    ) {
+        throw new ApiError(
+            403,
+            ERROR_CODES.forbidden,
+            "Only Marc can broadcast",
+        );
     }
     for (const fightId of fightIds) {
         await requireRosterMember(userId, fightId, database);

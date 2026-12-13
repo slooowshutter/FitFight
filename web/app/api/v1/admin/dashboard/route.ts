@@ -2,10 +2,7 @@ import type { Sql } from "postgres";
 import { ApiError, ERROR_CODES, apiRoute, corsPreflight, json } from "@/lib/http";
 import { createProductionAnalyticsClient } from "@/lib/supabase/postgres";
 import { readAdminDashboard } from "@/lib/supabase/queries/admin-dashboard-supabase-query";
-import {
-    verifyDashboardAdmin,
-    verifyProductionDashboardAdmin,
-} from "@/lib/supabase/queries/auth-supabase-query";
+import { verifyDashboardAdmin } from "@/lib/supabase/queries/auth-supabase-query";
 import { adminDashboardQuerySchema, type AdminDashboard } from "@/lib/types/admin/admin-dashboard";
 
 export const runtime = "nodejs";
@@ -17,7 +14,7 @@ export const maxDuration = 60;
 const recent = new Map<string, { at: number; dashboard: Promise<AdminDashboard> }>();
 
 export const GET = apiRoute(async (request) => {
-    const admin = await verifyDashboardAdmin(request);
+    await verifyDashboardAdmin(request);
     const search = new URL(request.url).searchParams;
     const query = adminDashboardQuerySchema.safeParse({
         section: search.get("section") ?? undefined,
@@ -36,19 +33,8 @@ export const GET = apiRoute(async (request) => {
         if (environment !== "production") {
             throw new ApiError(400, ERROR_CODES.validation, "This server only adds production data");
         }
+        // The admin check above also covers production: both projects use one Apple and Google email list.
         production = createProductionAnalyticsClient();
-        try {
-            await verifyProductionDashboardAdmin(admin, production);
-        } catch (error) {
-            if (error instanceof ApiError) throw error;
-            // The caller is the verified admin; the driver's message names the failing login,
-            // host or permission and never contains the connection password.
-            throw new ApiError(
-                502,
-                ERROR_CODES.db_error,
-                `Production database: ${error instanceof Error ? error.message : String(error)}`,
-            );
-        }
     }
     const key = `${environment}:${section}:${days}:${bucket ?? "auto"}`;
     const cached = recent.get(key);
@@ -58,6 +44,15 @@ export const GET = apiRoute(async (request) => {
     // A failed result is not reused: the next request retries.
     const result = await dashboard.catch((error: unknown) => {
         recent.delete(key);
+        if (production && !(error instanceof ApiError)) {
+            // The caller is the verified admin; the driver's message names the failing login,
+            // host or permission and never contains the connection password.
+            throw new ApiError(
+                502,
+                ERROR_CODES.db_error,
+                `Production database: ${error instanceof Error ? error.message : String(error)}`,
+            );
+        }
         throw error;
     });
     if ([...result.cards, ...result.charts].some((tile) => tile.note?.startsWith("Query failed"))) {

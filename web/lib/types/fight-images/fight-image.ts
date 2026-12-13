@@ -29,6 +29,9 @@ export const fightImageConfiguration = {
     readIntervalSeconds: 60,
     /** An image held back because maxRunning images are drawing tries again after this long. */
     runningCapWaitMinutes: 5,
+
+    /** Failed WebP copies of a ready image before it keeps serving its PNG and the cron stops trying. */
+    webpAttempts: 3,
 } as const;
 
 /** The fights an enqueue looks at: these fights, the fights a user runs in, or every fight. */

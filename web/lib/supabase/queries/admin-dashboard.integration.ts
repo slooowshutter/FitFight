@@ -8,7 +8,7 @@ import { adminDashboardSectionValues } from "@/lib/types/admin/admin-dashboard";
 import type { AdminUser } from "@/lib/types/admin/admin-users";
 import { databaseTestEnvironmentSchema } from "@/lib/types/testing/database";
 import { readAdminDashboard, readAdminTablePage, readAdminUsers } from "./admin-dashboard-supabase-query";
-import { finishFightImageAttempt } from "./fight-images-supabase-query";
+import { claimFightImageRetry, finishFightImageAttempt, recordFightImageRetry } from "./fight-images-supabase-query";
 
 const env = databaseTestEnvironmentSchema.parse(process.env);
 const database = postgres(env.DATABASE_URL, { max: 5 });
@@ -657,13 +657,18 @@ test("AI run times require a saved passing judgment for the same fight-image run
                 insert into private.fight_group_images(id, fight_id, status, due_at, run_id, attempts)
                 values (${imageId}, ${fightId}, 'running', now(), ${fixture.runId}, 1)
             `;
-            await finishFightImageAttempt(imageId, {
-                runId: fixture.runId, imageUrl, check: fixture.check, ...fixture.judgment, nextRunId: fixture.nextRunId,
-            }, transaction);
             if (fixture.nextRunId) {
+                await claimFightImageRetry(imageId, {
+                    runId: fixture.runId, imageUrl, check: fixture.check, problems: fixture.judgment.problems,
+                }, transaction);
+                await recordFightImageRetry(imageId, fixture.nextRunId, transaction);
                 await finishFightImageAttempt(imageId, {
                     runId: fixture.nextRunId, imageUrl, check: passedCheck,
                     ...judgeFightImage("trail", { Cat: 1, Dog: 1 }, passedCheck),
+                }, transaction);
+            } else {
+                await finishFightImageAttempt(imageId, {
+                    runId: fixture.runId, imageUrl, check: fixture.check, ...fixture.judgment,
                 }, transaction);
             }
         }

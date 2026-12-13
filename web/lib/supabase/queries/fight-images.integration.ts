@@ -10,11 +10,14 @@ import { insertAiStep } from "./ai-steps-supabase-query";
 import { deleteAccount } from "./delete-account-supabase-query";
 import {
     claimFightImage,
+    claimFightImageRetry,
     enqueueChangedFightImages,
     finishFightImageAttempt,
     readFightImage,
     readOpenFightImageIds,
     readUnconvertedFightImages,
+    recordFightImageRetry,
+    recordFightImageWebpFailure,
     saveFightImageRun,
 } from "./fight-images-supabase-query";
 import { readFightSnapshot } from "./fight-snapshot-supabase-query";
@@ -238,6 +241,95 @@ test("a fight whose image could not start queues again; a judged failure waits f
     assert.deepEqual(await open(), [], "a judged failure keeps the previous image until the runners change");
 });
 
+test("one step claims a retry before paying, and a retry that never started after no answer queues the fight again", async (t) => {
+    const [owner, peer] = [randomUUID(), randomUUID()];
+    const fight = randomUUID();
+    t.after(async () => {
+        await database`delete from public.fights where id = ${fight}`;
+        await database`delete from auth.users where id in (${owner}, ${peer})`;
+    });
+    await database`insert into auth.users (id) values (${owner}), (${peer})`;
+    await database`
+        insert into public.fights (id, owner_id, name, state, starts_at, ends_at, time_zone, outcome_rule, goal_policy)
+        values (${fight}, ${owner}, 'Group image claim', 'live', now() - interval '1 day', now() + interval '6 days',
+            'UTC', 'highest_total', 'shared')
+    `;
+    await database`
+        insert into public.fight_members (fight_id, user_id, state, accepted_at)
+        values (${fight}, ${owner}, 'accepted', now() - interval '2 minutes'), (${fight}, ${peer}, 'accepted', now())
+    `;
+    const [imageId] = await enqueueChangedFightImages({ fightIds: [fight] }, database);
+    await database`update private.fight_group_images set due_at = now() - interval '1 second' where fight_id = ${fight}`;
+    const claimed = await claimFightImage(imageId, database);
+    assert.ok(claimed?.status === "running");
+    assert.equal(claimed?.job.fight_id, fight);
+    await saveFightImageRun(claimed.job.id, { layout: "trail", runners: [], workflowId: "workflow", inputs: {}, runId: "run-1" }, database);
+    const row = async () => {
+        const [current] = await database`
+            select status, attempts, run_id, jsonb_array_length(attempt_log)::int as logged
+            from private.fight_group_images where id = ${claimed.job.id}
+        `;
+        return { ...current };
+    };
+
+    const timedOut = { runId: "run-1", imageUrl: null, check: null, problems: ["run timed out"] };
+    assert.equal(await claimFightImageRetry(claimed.job.id, timedOut, database), true);
+    assert.equal(await claimFightImageRetry(claimed.job.id, timedOut, database), false, "a second step holding the same run starts nothing");
+    assert.deepEqual(await row(), { status: "running", attempts: 2, run_id: null, logged: 1 });
+    await finishFightImageAttempt(claimed.job.id, { ...timedOut, imageUrl: image, problems: [], pass: true }, database);
+    assert.equal((await row()).status, "running", "a step holding the claimed run cannot close the new attempt");
+
+    await recordFightImageRetry(claimed.job.id, "run-2", database);
+    await recordFightImageRetry(claimed.job.id, "run-other", database);
+    assert.equal((await row()).run_id, "run-2", "only the claimed retry records its run");
+
+    assert.equal(await claimFightImageRetry(claimed.job.id, { ...timedOut, runId: "run-2" }, database), true);
+    await finishFightImageAttempt(
+        claimed.job.id,
+        { runId: null, imageUrl: null, check: null, problems: ["retry start failed: ai_start_unconfirmed"], pass: false, requeue: true },
+        database,
+    );
+    assert.deepEqual(await row(), { status: "failed", attempts: 3, run_id: null, logged: 3 });
+    await enqueueChangedFightImages({ fightIds: [fight] }, database);
+    const [open] = await database`
+        select count(*)::int as n from private.fight_group_images where fight_id = ${fight} and status = 'waiting'
+    `;
+    assert.equal(open.n, 1, "the fight queues again for a new picture");
+});
+
+test("a ready picture whose WebP copy fails three times keeps its PNG and is no longer picked", async (t) => {
+    const owner = randomUUID();
+    const fight = randomUUID();
+    const imageId = randomUUID();
+    t.after(async () => {
+        await database`delete from public.fights where id = ${fight}`;
+        await database`delete from auth.users where id = ${owner}`;
+    });
+    await database`insert into auth.users (id) values (${owner})`;
+    await database`
+        insert into public.fights (id, owner_id, name, state, starts_at, ends_at, time_zone, outcome_rule, goal_policy)
+        values (${fight}, ${owner}, 'Group image WebP', 'live', now() - interval '1 day', now() + interval '6 days',
+            'UTC', 'highest_total', 'shared')
+    `;
+    await database`
+        insert into private.fight_group_images (id, fight_id, status, due_at, finished_at, image_url)
+        values (${imageId}, ${fight}, 'ready', now(), now(), ${image})
+    `;
+    const picked = async () => (await readUnconvertedFightImages(database)).some((row) => row.id === imageId);
+
+    await recordFightImageWebpFailure(imageId, "image 404", database);
+    await recordFightImageWebpFailure(imageId, "The operation was aborted due to timeout", database);
+    assert.equal(await picked(), true, "two failed passes still try again");
+    await recordFightImageWebpFailure(imageId, "image 404", database);
+    assert.equal(await picked(), false, "the third failure stops the retries");
+    const [stored] = await database`select webp_url, attempt_log from private.fight_group_images where id = ${imageId}`;
+    assert.equal(stored.webp_url, null, "the PNG stays the served picture");
+    assert.deepEqual(
+        stored.attempt_log.map((entry: { webp_failed: string }) => entry.webp_failed),
+        ["image 404", "The operation was aborted due to timeout", "image 404"],
+    );
+});
+
 test("a new round of a repeating fight reuses the last image at once until its runners change", async (t) => {
     const [owner, peer, newcomer] = [randomUUID(), randomUUID(), randomUUID()];
     const [series, first, second, third] = [randomUUID(), randomUUID(), randomUUID(), randomUUID()];
@@ -433,7 +525,7 @@ test("deleting an account withdraws every picture that drew it and blanks its ch
         "the model logs stay, including those of the deleted account's own fight",
     );
 
-    await enqueueChangedFightImages(database);
+    await enqueueChangedFightImages({ fightIds: [ended] }, database);
     const [redrawn] = await database`select count(*)::int as count from private.fight_group_images where fight_id = ${ended}`;
     assert.equal(redrawn.count, 1, "no new paid drawing for an ended fight");
 });

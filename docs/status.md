@@ -1,10 +1,33 @@
 # FitFight status: what works, what’s fake, what’s next
 
-Read this before building. Last updated **13 Dec 2026**. Production release: **1.1.2 (210)** (live release endpoint, 28 Sep).
+Read this before building. Last updated **13 Dec 2026**. Production runs **1.3.0 (238)**.
 
 Do **not** restore removed surfaces. Do **not** build Strava, Active Minutes, Workout Count, payments beyond the approved Specials and custom-character purchases, or a broader marketing site unless the [Notion Product Backlog](https://app.notion.com/p/3d38907c7ecf816facdff36cb59f463e) says so. The WHOOP connection (raw data pull) was approved on 18 Oct 2026; WHOOP-based Fights and other WHOOP UI still wait for the backlog. Fight posts, the Feedback tab, challenge-reminder pushes, and feed social notifications are in this build. On the web, the home page, the privacy and support pages, the invite and referral pages, and the signed-in web app at `/app` exist.
 
 ---
+
+## App Store 1.4.0, prepared 13 Dec 2026
+
+The Wall of Honor, fight photo details and the companion referral link are new in 1.4.0.
+The project and all three release workflows use 1.4.0. CI assigns each build number.
+The English and French release notes are in [App Store metadata](app-store/metadata.md).
+
+On 13 Dec, `/api/app-release` showed production 1.3.0 (238) with no review or internal
+build. Staging showed 1.1.1 (201) for friends and 1.3.0 (237) for review and internal
+testing. Both endpoints returned `enforced: false`. Both health checks reported a ready
+schema. These checks cover the live services before this release.
+
+On `develop` at `265cc0ef`, the [iOS simulator build](https://github.com/slooowshutter/FitFight/actions/runs/49123917660)
+passed the native API, localization and profile tests. The [web checks](https://github.com/slooowshutter/FitFight/actions/runs/49123917705)
+passed. The [disposable database](https://github.com/slooowshutter/FitFight/actions/runs/49123917647)
+passed the build 113 compatibility, pgTAP and transaction tests. These runs cover
+the features before the version change. They do not verify a hosted migration.
+
+The version change leaves the API and database unchanged. For the fight photo sheet,
+apply `20261213120000_fight_group_image_status.sql` before the backend, then ship the app.
+The new `group_image` field is optional. Older clients still receive `group_image_url`.
+The production migration waits for the `preview` merge into `main`. Before submission,
+verify App Privacy for PostHog and confirm automatic release after approval.
 
 ## Wall of Honor, prepared 13 Dec 2026
 
@@ -459,7 +482,7 @@ lets the snapshot reader see `runners` and `due_at` and the fight's waiting or r
 (a second read policy; the ready-only policy stays). Order: migration, backend, then the app.
 
 **Native:** `FitFight/FightPhotoSheet.swift`, opened from the photo in `CompanionFightSummary`;
-English and French strings; 1.3.0 release note (13 Dec); Companion preview has the mirror's photos
+English and French strings; 1.4.0 release note (13 Dec); Companion preview has the mirror's photos
 (Debug only, PreviewAssets).
 
 **Verified locally (20 Oct):** web typecheck, `npm test` (563), the photo and snapshot database

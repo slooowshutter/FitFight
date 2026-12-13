@@ -25,21 +25,21 @@ enum Changelog {
     /// Newest first. Add a row here whenever we ship a user-facing change.
     static let releases: [ReleaseNote] = [
         ReleaseNote(
-            version: "1.3.0",
+            version: "1.4.0",
             year: 2026,
             month: 12,
             day: 13,
             notes: "Tap the picture at the top of a fight to see who is on it, when the next one comes and why it takes a while."
         ),
         ReleaseNote(
-            version: "1.3.0",
+            version: "1.4.0",
             year: 2026,
             month: 12,
             day: 13,
             notes: "New companion: when you are about to pay, Refer a friend sends your link, and you each get one for free."
         ),
         ReleaseNote(
-            version: "1.3.0",
+            version: "1.4.0",
             year: 2026,
             month: 12,
             day: 13,

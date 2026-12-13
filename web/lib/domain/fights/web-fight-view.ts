@@ -94,7 +94,7 @@ export function postableWebFights(
                 (fight.status === "pending" &&
                     fight.series?.recurring === true),
         )
-        .toSorted(
+        .sort(
             (left, right) =>
                 Number(right.status === "live") -
                     Number(left.status === "live") ||

@@ -282,8 +282,8 @@ function PostCard({
     const [editError, setEditError] = useState<string | null>(null);
     const [confirmDelete, setConfirmDelete] = useState(false);
     const [reported, setReported] = useState(false);
-    const ranked = post.reactions
-        .toSorted(
+    const ranked = [...post.reactions]
+        .sort(
             (left, right) =>
                 right.count - left.count || (left.emoji < right.emoji ? -1 : 1),
         )
@@ -636,7 +636,7 @@ function PostThread({
     const fail = (failure: Error) => setError(failure.message);
 
     const newestFirst = (items: FightPostComment[]) =>
-        items.toSorted(
+        [...items].sort(
             (left, right) =>
                 Date.parse(right.created_at) - Date.parse(left.created_at) ||
                 right.id.localeCompare(left.id),

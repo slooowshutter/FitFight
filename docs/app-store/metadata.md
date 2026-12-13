@@ -100,7 +100,7 @@ Prepared 21 Oct 2026, for the Strava connection ([status](../status.md#strava-co
 - Until Strava approves and production turns Strava on, no listing field says "Strava": not the name, subtitle, keywords, promotional text, description, What's new or screenshots. The Strava test runs on TestFlight only.
 - Keywords never contain "Strava", even after approval.
 - After approval, the description may say "Compatible with Strava" once, and a screenshot may show the Strava sheet with the sample people. Use only Strava's official "Compatible with Strava" artwork from `docs/design/source/assets/strava/`, never larger than FitFight's name. Never put "Strava" in the app name and never use any part of Strava's logo as the app icon.
-- Apple Health distance Fights are for everyone, so 1.3.0's What's new can describe them once production serves them.
+- Apple Health distance Fights are for everyone, so 1.4.0's What's new can describe them once production serves them.
 
 ## French (France) localization
 

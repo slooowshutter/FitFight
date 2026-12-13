@@ -1,6 +1,6 @@
 # FitFight status: what works, what’s fake, what’s next
 
-Read this before building. Last updated **21 Oct 2026**. Production release: **1.2.1 (234)** (live release endpoint, 21 Oct).
+Read this before building. Last updated **13 Dec 2026**. Production release: **1.3.0 (238)** (live release endpoint, 13 Dec).
 
 Do **not** restore removed surfaces. Do **not** build Apple Health Active Minutes or Workout Count, payments beyond the approved Specials and custom-character purchases, or a broader marketing site unless the [Notion Product Backlog](https://app.notion.com/p/3d38907c7ecf816facdff36cb59f463e) says so. The WHOOP connection (raw data pull) was approved on 18 Oct 2026; WHOOP-based Fights and other WHOOP UI still wait for the backlog. The direct Strava connection, Strava Fights for up to 10 testers and Apple Health distance Fights for everyone were approved on 20 Oct 2026 and built on 21 Oct 2026, code only: see [Strava connection](#strava-connection-prepared-21-oct-2026). Agents never read Strava data (`AGENTS.md`). Fight posts, the Feedback tab, challenge-reminder pushes, and feed social notifications are in this build. On the web, the home page, the privacy, terms and support pages, the invite and referral pages, and the signed-in web app at `/app` exist. The terms page is new on the Strava branch and waits for Marc's approval.
 
@@ -15,8 +15,10 @@ no design options round, and chose to keep every Strava row: "not deleting pls".
 works: [backend](backend.md#strava). Fight rules: [product](product.md#strava-and-apple-health-distance-fights).
 
 **What exists: code only, not merged, not deployed.** It is on branch
-`brazzaville/strava-tos-workaround` (from `develop` at `a503dcf3`). Marc has not asked for
-a PR, so there is none.
+`brazzaville/strava-tos-workaround` (from `develop` at `a503dcf3`), pushed as
+`origin/brazzaville/strava`. On 13 Dec 2026 it merged `develop` at `637ec698`, and the
+Strava build moved to 1.4.0 because Apple released 1.3.0 (238). Marc has not asked for a
+PR, so there is none.
 
 - **Connection.** Profile → Settings → Connectors lists Strava under WHOOP. The Strava
   sheet says what FitFight copies, how, who sees it and how to stop, then: "Disconnect
@@ -63,12 +65,33 @@ a PR, so there is none.
   - App: no crash on New in the Simulator preview; units follow the iPhone's Measurement
     System; every Strava sport type has a French name; failures of Disconnect and Restart
     on Apple Health show; finished Fights say "No place" and "No result"; an invitee who
-    never joined sees no "No winner"; the 20 Oct release note is back.
+    never joined sees no "No winner"; the 20 Oct release note is back (develop's #451
+    later removed that placeholder note on purpose).
   - The mirror matches Swift on the Strava join preview, New (People, Duration, Review),
     the Fights card, Edit and the result-pending hero.
 
 **Evidence, kept separate.**
 
+- **Code (13 Dec 2026, after the merge with `develop` `637ec698`, local only):** these
+  checks passed on this workspace's local Supabase stack and this Mac.
+  - `web`: `npx next typegen`, `npm run typecheck`, `npm test` (628 tests), and
+    `npm run build` against the local database.
+  - Database, in CI order: `forbid-destructive-sql.py`, `supabase db reset` (all
+    migrations, `20261020120000_ai_steps` then the two Strava ones), `supabase db lint`,
+    `npm run test:legacy-113`, the staging cutoff and pgTAP (22 files, 351 tests),
+    `npm run test:database` (171 tests), the deferred client cutoff with its pgTAP
+    (18 tests) and `test:database` (166 passed, 5 skipped, as before), the Strava metric
+    migration replayed after the staging cutoff (351 tests), and the legacy deletion
+    boundary (45 tests and its compatibility test).
+  - iOS: the Simulator build.
+  - `scripts/app-mirror-check.sh` (35 screens): the Fights list, October Ride, Moving
+    time, Fastest 5k, the Strava join preview, New, Feed and Profile match in Night and
+    Day. Differences that `develop` has too, because this branch does not touch their
+    code: the empty and loading Fights previews, the tab bar icons, the paid character
+    Done scroll position, and the By sport number size. The Strava join preview and
+    October Ride differ by about 6 pt of spacing.
+  - A review of the merge found 2 defects, both fixed: the chart legend spacer now holds
+    the widest value of a fastest Fight, and the mirror's Pace chip says Pace, as in Swift.
 - **Code (21 Oct 2026, after the review fixes, local only):** these checks passed on a
   local Supabase stack and this Mac.
   - `web`: `npx next typegen`, `npm run typecheck`, `npm test` (605 tests), and
@@ -99,12 +122,17 @@ a PR, so there is none.
   after the change, with Strava Fights in the seed; the existing `fight-snapshot*.json`
   fixtures in `tests/APIContractTests.swift`; `legacy-client-113.compatibility.ts` with a
   Strava Fight present; `/healthkit/steps` and the legacy NDJSON upload for a member in
-  both a Steps and a Strava Fight.
-- **Live deployment:** none. On 21 Oct 2026, signed out, `GET /api/v1/strava/connection`
-  returned 404 on both hosts. `/api/app-release` on 21 Oct: staging latest 1.1.1 (201),
-  review and internal 1.3.0 (236); production latest 1.2.1 (234), no review or internal
-  build; enforcement off on both. Keep these builds working, plus 113, 210, 225, 226 and
-  233. Read both hosts again before each deploy.
+  both a Steps and a Strava Fight. Add `me/rivalries`, `profiles/{id}/history`, `feed`,
+  `feed/activity` and the admin Metrics tab to the byte diff.
+- **Known gap:** `GET /feed` and `/feed/activity` have no client-metrics filter. An account
+  in a Strava or distance Fight that also opens build 237 or 238 sees that Fight's posts,
+  and a tap opens no Fight. Nothing fails to decode. Fix it before testers start.
+- **Live deployment:** none. On 13 Dec 2026, signed out, `GET /api/v1/strava/connection`
+  returned 404 on both hosts. `/api/app-release` on 13 Dec: staging latest 1.1.1 (201),
+  review and internal 1.3.0 (237); production latest 1.3.0 (238), no review or internal
+  build; enforcement off on both. Keep these builds working: 113, 201, 210, 225, 226, 232,
+  233, 234, 235, 236, 237 and 238. No installed build sends `fight-metrics`. Read both hosts
+  again before each deploy.
 
 **Marc only (about 15 minutes):**
 
@@ -149,7 +177,7 @@ a PR, so there is none.
 2. Run the cloud checks above.
 3. PR into `develop`, merged with Marc's OK. M1 and M2 apply to the staging database on
    that merge. The Steps-only RLS twins change nothing for Steps Fights.
-4. `develop` → `preview`, with Marc's OK. The staging host gets the backend, and a 1.3.0
+4. `develop` → `preview`, with Marc's OK. The staging host gets the backend, and a 1.4.0
    TestFlight build uploads. Tell Marc it is coming. With the Client ID committed, the
    next hourly tick creates Strava's push subscription for staging. Marc connects, then
    the live checks run.
@@ -392,6 +420,13 @@ with no warnings in the changed files. Localization, fight chart, profile
 refresh and native API boundary checks passed. The mirror screens were rendered
 in headless Chrome. Not checked: the app in the Simulator (this Mac has no
 Simulator runtime installed since 18 Oct) and a device with real Apple Health data.
+
+## Marketing version 1.4.0, 13 Dec 2026
+
+Apple released 1.3.0 (238) on 3 Nov 2026; production `/api/app-release` shows it as
+`latest`. That closed the 1.3.0 train, so a 1.3.0 upload would fail with 90186. On the
+Strava branch, `MARKETING_VERSION`, the TestFlight, App Store and release-tools workflows,
+`AGENTS.md`, `shipping.md`, the mirror and the two Strava release notes say 1.4.0.
 
 ## Marketing version 1.3.0, 20 Oct 2026
 

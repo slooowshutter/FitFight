@@ -176,8 +176,9 @@ struct FightDayChartsView: View {
                         .lineLimit(1)
                     if let day {
                         let value = kind == .pace ? series.cumulative[day] : series.daily[day]
-                        let peak = model.peak(cumulative: kind == .pace)
                         // The widest number holds the space, so sliding never rewraps the legend above the chart.
+                        // Not peakTotal: a fastest Fight's best so far starts above every final total.
+                        let peak = model.series.flatMap { kind == .pace ? $0.cumulative : $0.daily }.compactMap { $0 }.max() ?? 0
                         ZStack(alignment: .leading) {
                             Text(metric.isSteps ? peak.formatted(.number.precision(.fractionLength(0))) : metric.format(peak))
                                 .hidden()

@@ -56,7 +56,7 @@ In the App Store version that turns Strava on in production, before it is submit
 - **`FitFight/PrivacyInfo.xcprivacy`:** add `NSPrivacyCollectedDataTypeFitness`, linked, not
   tracking, purpose App Functionality, in the same version.
 - **Health:** the existing Health answer already covers the Apple Health daily distance
-  totals that distance Fights upload (1.3.0).
+  totals that distance Fights upload (1.4.0).
 - **Privacy Policy:** the Strava section (`fitfight.app/privacy#strava`, English and French)
   must be live on production first. It must keep matching the code: Disconnect stops
   reading, what FitFight copied stays until the account is deleted, and account deletion

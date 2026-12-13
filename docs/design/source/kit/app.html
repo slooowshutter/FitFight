@@ -331,7 +331,7 @@
             const MIRROR = { matches: "develop 637ec698 + the Strava build with its review fixes", updated: "13 Dec 2026" };
             const STORE_KEY = "fitfight-app-mirror";
             // Bump when the fake data shape changes, so saved data from an older page is replaced.
-            const DATA_VERSION = 4;
+            const DATA_VERSION = 5;
             const ROOT = "../../../../";
             const QUERY = new URLSearchParams(location.search);
 
@@ -622,7 +622,7 @@
                     todaySteps: scenario === "empty" ? 0 : 8432,
                     record: { played: 18, wins: 12, draws: 1, losses: 5 },
                     companion: "limited-tiger",
-                    app: { marketing: "1.3.0", build: 235, environment: "staging", date: "20 Oct" },
+                    app: { marketing: "1.4.0", build: 239, environment: "staging", date: "13 Dec" },
                 };
                 for (const hook of DATA_HOOKS) hook(data, scenario);
                 return data;
@@ -3814,7 +3814,6 @@
         if (m.key === "activity_count") return fmt.n(value, 1).replace(/\.0$/, "");
         return metricValue(value, m);
     }
-    // What a day's number means under the chart: "Daily distance", "Cumulative time", "Best so far".
     function dayCharts(f, ui, initialKind) {
         const kind = ui.fdKind || initialKind || D().fdChartKind || "oval";
         const model = chartModel(f);
@@ -3824,8 +3823,7 @@
         const shown = new Set(model.series.map((se) => se.person).filter((id) => defaults.has(id) !== toggled.has(id)));
         const visible = kind === "oval" ? model.series : model.series.filter((se) => shown.has(se.person));
         const count = model.labels.length;
-        // A longest or fastest Fight calls its running line Best so far.
-        const chips = `<div class="fdv-chips">${KINDS.map(([value, title]) => `<button type="button" class="fdv-chip" aria-pressed="${value === kind}" data-on="fdChart:${value}">${value === "pace" && m.aggregation !== "total" ? "Best so far" : title}</button>`).join("")}</div>`;
+        const chips = `<div class="fdv-chips">${KINDS.map(([value, title]) => `<button type="button" class="fdv-chip" aria-pressed="${value === kind}" data-on="fdChart:${value}">${title}</button>`).join("")}</div>`;
         if (!model.series.length) return `<div class="fdv-charts">${chips}</div>`;
         const legend = (shownSet, day) => `<div class="fdv-legend ${day == null ? "" : "day"}">${model.series.map((se) => {
             const on = shownSet ? shownSet.has(se.person) : true;
@@ -7158,8 +7156,8 @@
 
     // Changelog.swift, the 12 newest rows verbatim (newest first). Changelog.current is the first row of this marketing version.
     const CHANGELOG = [
-        ["1.3.0", "2026-12-13", "Settings has a Strava connection for a small test group, and their Fights can count Strava activities. It opens to more people later."],
-        ["1.3.0", "2026-12-13", "New can start a distance Fight from Apple Health: rides, runs and walks, or swims. Distances show in kilometres or miles, as your iPhone uses."],
+        ["1.4.0", "2026-12-13", "Settings has a Strava connection for a small test group, and their Fights can count Strava activities. It opens to more people later."],
+        ["1.4.0", "2026-12-13", "New can start a distance Fight from Apple Health: rides, runs and walks, or swims. Distances show in kilometres or miles, as your iPhone uses."],
         ["1.3.0", "2026-10-30", "Profile now shows your companion in the same pose as Fights, from today's steps. New post: Choose starts with nothing ticked, and fights that are over leave the list. New companion: Create another works at every step, and “Pick the words we draw” is now “Pick from our suggestions”."],
         ["1.3.0", "2026-10-21", "Inside a fight, Bars now shows the newest day first, so today is at the top."],
         ["1.3.0", "2026-10-20", "Dashboard opens on Fights: your win rate in a ring, your place in your last fights (tap one for its summary), your run, and Friends head to head with each friend's score and who leads, sorted A to Z, by most fights or by how long you have been friends. Slide across any chart to read its number; averages sit in a small badge. Steps marks the days you were in a fight. Tap Weeks and months, or a sport, for bars by day, week and month."],
@@ -9442,7 +9440,7 @@
         ["Edit October Ride", `${ride}/~editFight?id=ride`, { note: "Measure locked, invite only, no repeat" }],
         ["Moving time: all sports, 1 v 1", "#fights/fight?id=minutes"],
         ["Fastest 5k: lowest time wins", "#fights/fight?id=fast5k", { note: "Only after the hidden-stats check" }],
-        ["Fastest 5k: Best so far", "#fights/fight?id=fast5k&chart=pace"],
+        ["Fastest 5k: Pace, best so far", "#fights/fight?id=fast5k&chart=pace"],
         ["Invite: Share and join", "#fights/fight?id=rideInvite&join=challenge&strava=connected", { note: "The consent sentence above the button" }],
         ["Invite: Connect Strava to join", "#fights/fight?id=rideInvite&join=challenge&strava=notConnected"],
         ["Invite: not in the Strava test", "#fights/fight?id=rideInvite&join=challenge&strava=closedTest"],

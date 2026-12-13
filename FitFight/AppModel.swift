@@ -19,7 +19,7 @@ enum MetricKind: String, Codable, Hashable {
 }
 
 /// What a Fight counts, from where, in which unit, and whose values this person sees. `FightMetricRow`
-/// is the same on the wire. Cached Fights from builds before 1.3.0 stored the bare string "steps".
+/// is the same on the wire. Cached Fights from builds before 1.4.0 stored the bare string "steps".
 struct FightMetric: Codable, Hashable {
     var key: MetricKind
     /// apple_health or strava.

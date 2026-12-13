@@ -1,6 +1,26 @@
 {
     "sourceLanguage": "en",
     "strings": {
+        "New companion: when you are about to pay, Refer a friend sends your link, and you each get one for free.": {
+            "localizations": {
+                "fr": {
+                    "stringUnit": {
+                        "state": "translated",
+                        "value": "Nouveau compagnon : au moment de payer, Parrainer un ami envoie ton lien, et vous en recevez chacun un gratuit."
+                    }
+                }
+            }
+        },
+        "Refer a friend, you each get one for free": {
+            "localizations": {
+                "fr": {
+                    "stringUnit": {
+                        "state": "translated",
+                        "value": "Parraine un ami, vous en recevez chacun un gratuit"
+                    }
+                }
+            }
+        },
         "Profile now shows your companion in the same pose as Fights, from today's steps. New post: Choose starts with nothing ticked, and fights that are over leave the list. New companion: Create another works at every step, and “Pick the words we draw” is now “Pick from our suggestions”.": {
             "localizations": {
                 "fr": {

@@ -2,7 +2,7 @@
 
 English (U.S.) and French (France) App Store copy. Keep the existing approved app name, contact details, territories, and seller settings unless Marc requests a change.
 
-**1.2.0, prepared 16 Oct 2026:** Marc asked for the 1.2.0 listing to match the fitfight.app redesign of 15 Oct. The promotional text, description, What's new and screenshots below use the website's copy and sample people. 1.1.3 (226) was approved and is live. On 18 Oct 2026 Marc asked to submit 1.2.0 right away; What's new was extended with the work merged from 16 to 18 Oct, and `scripts/app-store-release-audit.rb draft` saves this copy and the screenshots. Keywords and the fields in App information are unchanged. On 19 Oct 2026 Marc named the version 1.2.1: the same App Store Connect version was pulled from review and renamed, so this listing, What's new and the screenshots carried over unchanged.
+**1.4.0, prepared 13 Dec 2026.** The new English and French notes cover the Wall of Honor, fight photos and companion referrals. Keep the existing listing and screenshots.
 
 ## App information
 
@@ -68,17 +68,13 @@ English (U.S.) and French (France) App Store copy. Keep the existing approved ap
 
 `step challenge,walking,fitness,friends,competition,pedometer,health`
 
-## What is new in 1.3.0
+## What is new in 1.4.0
 
-> Dashboard: it opens on your fights, with your win rate in a ring, your place in your last fights and your winning run. Tap a place to see how that fight ended.
-> Friends head to head: each friend's score and who leads. Sort A to Z, by most fights or by how long you have been friends.
-> Charts: slide across any chart to read its number. Steps marks the days you were in a fight. Tap Weeks and months, or a sport, for bars by day, week and month.
-> Inside a fight, Bars shows today at the top.
-> Profile shows your companion in the same pose as Fights, from today's steps.
-> Fight pictures show your own companion in its running kit.
-> Your own companion draws faster, and Create another works at every step.
-> New post: Choose starts with nothing ticked, and fights that are over leave the list.
-> Fights have no size limit: invite as many people as you like.
+> Tap the medal on your Profile to open your Wall of Honor. Filter by gold, silver or bronze and revisit the fights that earned you a spot on the podium.
+>
+> Missing from a fight photo? Tap the picture to see who is in it, who will join next and when the next photo is due.
+>
+> When you create a companion, you can now refer a friend right before checkout. Once a new friend joins through your link and syncs their first steps with Apple Health, you each get a free custom companion.
 
 ## Screenshot set
 
@@ -149,16 +145,12 @@ Keep English (U.S.) as the primary App Store language and add French (France) as
 
 `défi de pas,marche,fitness,amis,compétition,podomètre,santé`
 
-### Nouveautés de la version 1.3.0
+### Nouveautés de la version 1.4.0
 
-> Tableau de bord : il s’ouvre sur vos défis, avec votre taux de victoire dans un anneau, votre place dans vos derniers défis et votre série. Touchez une place pour voir comment ce défi s’est terminé.
-> Face-à-face entre amis : le score de chaque ami et qui mène. Triez de A à Z, par nombre de défis ou par ancienneté d’amitié.
-> Graphiques : glissez sur n’importe quel graphique pour lire son chiffre. Pas met en avant les jours où vous étiez en défi. Touchez Semaines et mois, ou un sport, pour des barres par jour, semaine et mois.
-> Dans un défi, Barres montre aujourd’hui en haut.
-> Le Profil montre votre compagnon dans la même pose que dans Défis, selon vos pas du jour.
-> Les images de défi montrent votre propre compagnon dans sa tenue de course.
-> Votre propre compagnon se dessine plus vite, et En créer un autre marche à chaque étape.
-> Nouvelle publication : Choix commence sans rien de coché, et les défis terminés quittent la liste.
-> Les défis n’ont plus de limite de taille : invitez autant de personnes que vous voulez.
+> Touchez la médaille sur votre profil pour ouvrir votre palmarès. Filtrez vos médailles par couleur et retrouvez les défis qui vous ont valu une place sur le podium.
+>
+> Vous ne figurez pas sur la photo du défi ? Touchez-la pour voir qui y est déjà, qui apparaîtra sur la prochaine et quand elle est prévue.
+>
+> Quand vous créez un compagnon, vous pouvez désormais parrainer un ami juste avant de payer. Dès qu’il s’inscrit avec votre lien et synchronise ses premiers pas avec Santé d’Apple, vous recevez chacun un compagnon personnalisé gratuit.
 
 Use the same six screenshot subjects as English, from the `app-store-screenshots-fr` artifact.

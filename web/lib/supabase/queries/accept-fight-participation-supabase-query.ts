@@ -1,5 +1,4 @@
 import { recordSharedFightParticipation } from "./profile-events-supabase-query";
-import { profileCountRowSchema } from "@/lib/types/profiles/shared-profile";
 import type { Sql } from "postgres";
 import { canDeferFightJoin, fightJoinMemberState } from "@/lib/domain/fights/join-start";
 import { STRAVA_FIGHT_MESSAGES, stravaFightAccess } from "@/lib/domain/fights/strava-fight-access";
@@ -65,8 +64,6 @@ export async function acceptFightParticipation(
         const stravaSourceId = fight.metric_source === "strava"
             ? await requireStravaMember(userId, client.shareConsentVersion, access, sql)
             : null;
-        const [capacity] = await sql`select count(*)::int n from public.fight_members where fight_id = ${fightId} and state in ('accepted', 'deferred')`;
-        if (profileCountRowSchema.parse(capacity).n >= 50) throw new ApiError(409, "fight_full", "This fight is full");
         const state = fightJoinMemberState(start, canDeferFightJoin({
             recurring: series?.recurring ?? false, paused: series?.paused_at != null,
             startsAt: fight.starts_at.toISOString(), timeZone: fight.time_zone, now,

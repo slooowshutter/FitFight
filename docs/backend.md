@@ -853,6 +853,13 @@ their last synced total and is ranked with it, marked incomplete (decided by Mar
 15 Oct 2026). Steps only go up, so the Fight finalizes as soon as no missing final
 sync can change a rank: everyone has an end-cutoff snapshot, or the only member
 without one is already strictly ahead of every other racer. Otherwise it waits.
+A member scored from daily Steps (friend rounds, a founder round's host) gets an
+end-cutoff snapshot as soon as any later date is stored, but a first Apple Health
+import sends the last 7 days before the older history. While that snapshot is missing
+some of the round's dates, the member counts as settled only once it has stayed
+unchanged for 6 hours (`GAP_SETTLE_HOURS`, Marc, 13 Dec 2026); a date that never
+arrives then counts as no Steps. `final_steps_complete` keeps its meaning, so the app
+still shows their final Steps as synced during the hold.
 
 The deadline is the per-fight setting `fights.closes_after_grace`: on, the Fight also
 finalizes at `ends_at + final_sync_grace_seconds` (24 hours); off, it waits for
@@ -867,11 +874,11 @@ refuse `false` (`403`). While a public fight waits for final Steps, its owner ca
 `{ "closesAfterGrace": true }` alone; every other edit of a waiting fight stays `409`. The snapshot's
 `grace_ends_at` and the final-sync push deadline are null when it is off. The
 closer and app refresh recalculate an awaiting Fight only once it is settled or past
-its deadline (`awaitingDueAt`, mirroring `recalculateFight`), so a Fight still
+its deadline (`awaitingDueAt`, mirroring `recalculateFight` and its 6-hour hold), so a Fight still
 waiting for someone costs nothing per tick. A member who already sent final Steps stops
 re-reading a still-awaiting Fight 7 days after its end (`SETTLED_FINAL_SYNC_DAYS`, also
-for friend and founder rounds scored from daily Steps), so waiting rounds leave active
-members' uploads. Profile results count every first place;
+for friend and founder rounds scored from daily Steps, which keep re-reading for 6 hours
+after their score last changed), so waiting rounds leave active members' uploads. Profile results count every first place;
 summaries frozen before this change keep their forfeits and all-missing draws.
 
 The snapshot fingerprint includes the read's `complete_through` timestamp. Replaying

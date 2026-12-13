@@ -20,6 +20,8 @@ export const fightCalculationRowSchema = z.object({
     default_goal_value: z.coerce.number().finite().nullable(),
     host_id: z.string().uuid().nullable(),
     friends: z.boolean(),
+    /** Dates a member scored from daily Steps can store for the round. */
+    round_days: z.number().int().nonnegative(),
 });
 
 export const fightCalculationMemberSchema = z.object({
@@ -33,6 +35,9 @@ export const fightCalculationSnapshotSchema = z.object({
     user_id: z.string().uuid(),
     value: z.coerce.number().finite().nonnegative(),
     cutoff_at: timestampSchema,
+    created_at: timestampSchema,
+    /** Round dates with stored daily Steps, null without checkpoints; read only for members scored from them. */
+    stored_days: z.number().int().nonnegative().nullable(),
 });
 
 export type FightCalculationRow = z.infer<typeof fightCalculationRowSchema>;

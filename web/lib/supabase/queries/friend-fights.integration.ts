@@ -364,6 +364,102 @@ test("a friend with no Steps on the last date completes once a later date is sto
         "no Steps on the last date: the next stored date shows it ended");
 });
 
+/** A 30-date round that ended `endedDaysAgo` days ago, from the pair's live round. */
+async function endedMonthRound(first: string, second: string, endedDaysAgo: number) {
+    await befriend(first, second);
+    const [round] = await pairRounds(first, second);
+    const day = (offset: number) => civilDayStamp(new Date(Date.now() - offset * 86_400_000), FRIEND_FIGHT_TIME_ZONE);
+    const dates = Array.from({ length: 30 }, (_, index) => day(endedDaysAgo + 29 - index));
+    await database`
+        update public.fights set starts_at = ${civilDayBounds(dates[0], FRIEND_FIGHT_TIME_ZONE).startsAt.toISOString()},
+            ends_at = ${civilDayBounds(dates[29], FRIEND_FIGHT_TIME_ZONE).endsAt.toISOString()}
+        where id = ${round.id}
+    `;
+    // A first Apple Health import sends today and the 6 days before, then the history oldest first.
+    const recent = Array.from({ length: 7 }, (_, index) => day(6 - index));
+    const standings = async () => {
+        const [fight] = await database<{ state: string }[]>`
+            select state::text from public.fights where id = ${round.id}
+        `;
+        const members = await database<{ user_id: string; value: number; rank: number }[]>`
+            select user_id, current_value::float8 as value, rank from public.fight_members
+            where fight_id = ${round.id} order by rank
+        `;
+        return { state: fight.state, members: members.map((member) => [member.user_id, member.value, member.rank]) };
+    };
+    return { round, dates, recent, standings };
+}
+
+function everyDay(days: string[], value: number) {
+    return Object.fromEntries(days.map((day) => [day, value]));
+}
+
+test("a friend's late first sync waits for their older days before the round closes", async (t) => {
+    const users = await createUsers(2);
+    const [sam, alex] = users;
+    t.after(() => removeUsers(users));
+    const { round, dates, recent, standings } = await endedMonthRound(sam, alex, 2);
+    await uploadSteps(sam, everyDay([...new Set([...dates, ...recent])], 8_000), FRIEND_FIGHT_TIME_ZONE);
+
+    await uploadSteps(alex, everyDay(recent, 10_000), FRIEND_FIGHT_TIME_ZONE);
+    assert.deepEqual(await memberScore(round.id, alex), { value: 50_000, complete: true }, "5 of 30 dates so far");
+    await closeDueFightsForUser(sam, admin, new Date(), database);
+    assert.deepEqual(await standings(), {
+        state: "awaiting_final_sync",
+        members: [[sam, 240_000, 1], [alex, 50_000, 2]],
+    }, "the rest of Alex's month is still on its way");
+    const tick = await closeDueFightsForUser(alex, admin, new Date(), database);
+    assert.ok(!tick.fightIds.includes(round.id), "a round held for missing dates is not recalculated every tick");
+
+    await uploadSteps(alex, everyDay(dates.filter((day) => !recent.includes(day)), 10_000), FRIEND_FIGHT_TIME_ZONE);
+    await closeDueFightsForUser(sam, admin, new Date(), database);
+    assert.deepEqual(await standings(), {
+        state: "final",
+        members: [[alex, 300_000, 1], [sam, 240_000, 2]],
+    }, "the whole month decides the winner");
+});
+
+test("a friend's date with no Steps holds the round for six hours, no longer", async (t) => {
+    const users = await createUsers(2);
+    const [sam, alex] = users;
+    t.after(() => removeUsers(users));
+    const { dates, recent, standings } = await endedMonthRound(sam, alex, 2);
+    const synced = [...new Set([...dates, ...recent])];
+    await uploadSteps(sam, everyDay(synced, 8_000), FRIEND_FIGHT_TIME_ZONE);
+    // Alex left the phone at home one day: Apple Health has nothing to send for it.
+    await uploadSteps(alex, everyDay(synced.filter((day) => day !== dates[10]), 7_000), FRIEND_FIGHT_TIME_ZONE);
+
+    await closeDueFightsForUser(sam, admin, new Date(), database);
+    assert.equal((await standings()).state, "awaiting_final_sync");
+    await closeDueFightsForUser(sam, admin, new Date(Date.now() + 5 * 3_600_000), database);
+    assert.equal((await standings()).state, "awaiting_final_sync");
+    await closeDueFightsForUser(sam, admin, new Date(Date.now() + 7 * 3_600_000), database);
+    assert.deepEqual(await standings(), {
+        state: "final",
+        members: [[sam, 240_000, 1], [alex, 203_000, 2]],
+    });
+});
+
+test("a history page that splits a round ended over a week ago still counts the rest of the round", async (t) => {
+    const users = await createUsers(2);
+    const [sam, alex] = users;
+    t.after(() => removeUsers(users));
+    const { dates, recent, standings } = await endedMonthRound(sam, alex, 10);
+    await uploadSteps(sam, everyDay([...dates, ...recent], 8_000), FRIEND_FIGHT_TIME_ZONE);
+    await closeDueFightsForUser(sam, admin, new Date(), database);
+    assert.equal((await standings()).state, "awaiting_final_sync", "the round has waited for Alex since it ended");
+
+    // Alex's first import: the recent page, then two history pages that meet inside the round.
+    await uploadSteps(alex, everyDay(recent, 10_000), FRIEND_FIGHT_TIME_ZONE);
+    await uploadSteps(alex, everyDay(dates.slice(0, 15), 10_000), FRIEND_FIGHT_TIME_ZONE);
+    await uploadSteps(alex, everyDay([...dates.slice(15), ...recent], 10_000), FRIEND_FIGHT_TIME_ZONE);
+    await closeDueFightsForUser(sam, admin, new Date(), database);
+    assert.deepEqual(await standings(), {
+        state: "final",
+        members: [[alex, 300_000, 1], [sam, 240_000, 2]],
+    });
+});
+
 test("each friend is scored by their own local days and completes once their last day is", async (t) => {
     const users = await createUsers(2);
     const [east, west] = users;

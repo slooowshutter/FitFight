@@ -14,7 +14,7 @@ import {
 } from "./mint-recurring-fight-supabase-query";
 import { processNotificationOutbox } from "./process-notification-outbox-supabase-query";
 import { enqueueScheduledNotifications } from "./scheduled-notifications-supabase-query";
-import { recalculateFight } from "./recalculate-fight-supabase-query";
+import { GAP_SETTLE_HOURS, recalculateFight } from "./recalculate-fight-supabase-query";
 
 const BATCH = 25;
 
@@ -22,6 +22,8 @@ const BATCH = 25;
  * When an awaiting Fight can finalize: now if no missing final sync can change a rank (Steps only go
  * up, so only a lone missing leader may still be missing), else at its deadline, else never.
  * recalculateFight decides; this keeps Fights still waiting for someone out of every tick.
+ * A member scored from daily Steps with round dates missing holds it until GAP_SETTLE_HOURS after their
+ * latest snapshot, picked as recalculateFight picks it. A held lone leader waits too: a harmless delay.
  */
 function awaitingDueAt(database: Sql) {
     return database`case
@@ -35,7 +37,28 @@ function awaitingDueAt(database: Sql) {
             )
             from public.fight_members as racer
             where racer.fight_id = fight.id and racer.state = 'accepted'
-        ) then fight.ends_at
+        ) then least(
+            greatest(fight.ends_at, (
+                select max(snapshot.created_at) + make_interval(hours => ${GAP_SETTLE_HOURS})
+                from public.fight_members as racer
+                cross join lateral (
+                    select latest.cutoff_at, latest.created_at, latest.step_checkpoints
+                    from private.fight_score_snapshots as latest
+                    where latest.fight_id = fight.id and latest.user_id = racer.user_id
+                        and latest.source_id = racer.selected_source_id and latest.cutoff_at <= fight.ends_at
+                    order by latest.cutoff_at desc, latest.created_at desc, latest.id desc
+                    limit 1
+                ) as snapshot
+                where racer.fight_id = fight.id and racer.state = 'accepted'
+                    and (fight.friends or racer.user_id = fight.host_id)
+                    and snapshot.cutoff_at = fight.ends_at
+                    and jsonb_array_length(snapshot.step_checkpoints)
+                        < (fight.ends_at at time zone fight.time_zone)::date
+                            - (fight.starts_at at time zone fight.time_zone)::date
+            )),
+            case when fight.closes_after_grace
+                then fight.ends_at + fight.final_sync_grace_seconds * interval '1 second' end
+        )
         when fight.closes_after_grace then fight.ends_at + fight.final_sync_grace_seconds * interval '1 second'
     end`;
 }

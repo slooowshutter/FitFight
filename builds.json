@@ -348,5 +348,10 @@
     "channel": "staging",
     "version": "1.4.0",
     "build": 239
+  },
+  {
+    "channel": "prod",
+    "version": "1.4.0",
+    "build": 240
   }
 ]

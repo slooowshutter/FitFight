@@ -1,3 +1,5 @@
+import { after } from "next/server";
+import { queueFightImages } from "@/lib/domain/fight-images/advance";
 import {
     apiRoute,
     corsPreflight,
@@ -29,6 +31,7 @@ export const POST = apiRoute<{ fightID: string }>(
             parsed.data.start,
             new Date(),
         );
+        after(() => queueFightImages({ fightIds: [fight.id] }));
         return json(fight);
     },
 );

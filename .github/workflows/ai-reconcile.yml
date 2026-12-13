@@ -1,12 +1,13 @@
-# Advances paid characters and Blend runs on staging, where Vercel Cron never runs.
-# Production also has a per-minute Vercel Cron; this is its backup. GitHub runs schedules
-# only from the default branch, at best every 5 minutes, and may start them late.
+# Hourly safety net for Vercel Workflow runs: it starts a run for any fight image, AI request or custom character
+# left without one (a missed change, an old app writing straight to the database, a failed run). Normal work never
+# waits for it. Production also has the same hourly Vercel Cron. GitHub runs schedules only from the default branch
+# and delays the top of the hour most, so this runs at minute 17.
 # Every environment shares one CRON_SECRET, stored once as a repository secret.
 name: AI reconcile
 
 on:
     schedule:
-        - cron: "*/5 * * * *"
+        - cron: "17 * * * *"
 
 concurrency:
     group: ai-reconcile

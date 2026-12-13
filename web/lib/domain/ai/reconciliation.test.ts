@@ -3,13 +3,14 @@ import { readFileSync } from "node:fs";
 import { after, test } from "node:test";
 import { ApiError } from "@/lib/http";
 import { requireAiOperator } from "./operators";
-import { reconcileAiRuns } from "./reconciliation";
+import { settleAiRequest, sweepAiWork } from "./reconciliation";
+import { aiRequestWorkflow, characterWorkflow } from "@/lib/workflows/ai";
 import {
     aiAllowanceSchema,
     aiCreditAdjustmentSchema,
     aiRecoverySchema,
 } from "@/lib/types/ai/credits";
-import { aiRequestRecordSchema } from "@/lib/types/ai/request";
+import { aiRequestRecordSchema, type AiRequestRecord } from "@/lib/types/ai/request";
 import { setAiHttpLogWriter } from "@/lib/observability/ai-request-log";
 import { setServerErrorLogWriter } from "@/lib/observability/server-error-log";
 
@@ -116,126 +117,143 @@ test("allowance fixture and operator boundaries do not permit client-selected pr
     );
 });
 
-test("reconciliation observes abandoned results with the server caller path and stops on provider cooldown", async () => {
-    let count = 0;
-    const result = await reconcileAiRuns({
-        due: async () => [
-            pendingRequest(),
-            pendingRequest(userId),
-            pendingRequest(),
-        ],
-        read: async (owner, id, _deps, source) => {
-            assert.equal(owner, userId);
-            assert.equal(source, "reconciler");
-            if (++count === 2) throw new ApiError(503, "ai_busy", "Cooldown");
-            return {
-                request_id: id,
-                workflow: "avatar",
-        description: "Fox",
-                status: "completed",
-                data: { image_url: "https://cdn.tryblend.ai/avatar.png" },
-            };
+function seconds(wake: Date | null) {
+    assert.ok(wake);
+    return Math.round((wake.getTime() - Date.now()) / 1000);
+}
+
+function settleDeps(request: AiRequestRecord | null, overrides: Partial<Parameters<typeof settleAiRequest>[1]> = {}) {
+    return {
+        load: async () => request,
+        read: async () => assert.fail("Nothing is due"),
+        advance: async () => assert.fail("Nothing settled"),
+        startCharacter: async () => assert.fail("Nothing to retry"),
+        ...overrides,
+    };
+}
+
+test("a background check reads only once the app's own poll is due, at most every 20 s, 15 s for suggestions", async () => {
+    const soon = new Date(Date.now() + 5_000);
+    const later = new Date(Date.now() + 60_000);
+    assert.equal(seconds(await settleAiRequest(requestId, settleDeps({ ...pendingRequest(), next_poll_at: soon }))), 20);
+    assert.equal(seconds(await settleAiRequest(requestId, settleDeps({
+        ...pendingRequest(), workflow: "companion_lines", next_poll_at: soon,
+    }))), 15);
+    assert.equal(seconds(await settleAiRequest(requestId, settleDeps({ ...pendingRequest(), next_poll_at: later }))), 60);
+    assert.equal(seconds(await settleAiRequest(requestId, settleDeps({ ...pendingRequest(), lease_expires_at: later }))), 60);
+    // A start still in flight is checked when its lease ends; the load then marks an abandoned one start_unconfirmed.
+    const starting = { ...pendingRequest(), status: "starting" as const, run_handle: null };
+    assert.equal(seconds(await settleAiRequest(requestId, settleDeps({
+        ...starting, lease_expires_at: new Date(Date.now() + 25_000),
+    }))), 25);
+    assert.equal(seconds(await settleAiRequest(requestId, settleDeps({ ...starting, lease_expires_at: new Date() }))), 20);
+    const reads: unknown[][] = [];
+    const wake = await settleAiRequest(requestId, settleDeps({ ...pendingRequest(), status: "running" }, {
+        read: async (...args) => {
+            reads.push(args);
+            return { request_id: requestId, workflow: "avatar", status: "running", poll_after_seconds: 3 };
         },
-    });
-    assert.equal(count, 2);
-    assert.deepEqual(result, { checked: 1, settled: 1 });
+    }));
+    assert.deepEqual(reads, [[userId, requestId, undefined, "reconciler"]]);
+    assert.equal(seconds(wake), 20);
+    assert.equal(await settleAiRequest(requestId, settleDeps(null)), null);
 });
 
-test("transient status failure is not settlement and does not block the next known run", async () => {
-    let count = 0;
-    const result = await reconcileAiRuns({
-        due: async () => [pendingRequest(), pendingRequest(userId)],
-        read: async (_owner, id) => {
-            if (++count === 1)
-                throw new ApiError(503, "ai_status_unavailable", "Uncertain");
-            return {
-                request_id: id,
-                workflow: "avatar",
-        description: "Fox",
-                status: "failed",
-                code: "ai_invalid_result",
-                error: "Invalid output",
-            };
+test("a busy or unreachable Blend is checked again later; other rejections end the workflow", async () => {
+    for (const [error, expected] of [
+        [new ApiError(503, "ai_busy", "Busy", undefined, { retry_after_seconds: 45 }), 45],
+        [new ApiError(503, "ai_busy", "Busy"), 30],
+        [new ApiError(503, "ai_unavailable", "Unavailable"), 30],
+        [new ApiError(503, "ai_status_unavailable", "Uncertain", undefined, { retry_after_seconds: 5 }), 20],
+        [new ApiError(404, "not_found", "Gone"), null],
+        [new ApiError(502, "ai_invalid_result", "Invalid"), null],
+    ] as const) {
+        const wake = await settleAiRequest(requestId, settleDeps(pendingRequest(), {
+            read: async () => {
+                throw error;
+            },
+        }));
+        assert.equal(wake === null ? null : seconds(wake), expected, error.code);
+    }
+    await assert.rejects(settleAiRequest(requestId, settleDeps(pendingRequest(), {
+        read: async () => {
+            throw new TypeError("Unexpected");
         },
-    });
-    assert.deepEqual(result, { checked: 1, settled: 1 });
+    })), TypeError);
 });
 
-test("a paid portrait that settles advances its character in the same run", async () => {
-    const purchaseId = "33333333-3333-4333-8333-333333333333";
-    const advanced: string[] = [];
-    const result = await reconcileAiRuns({
-        due: async () => [{ ...pendingRequest(), resource_id: purchaseId }, pendingRequest(userId)],
-        read: async (_owner, id) => ({
-            request_id: id,
-            workflow: "avatar",
-            status: "completed",
-            data: { image_url: "https://cdn.tryblend.ai/avatar.png" },
-        }),
-        paidDue: async () => [],
-        paidAdvance: async (_owner, id) => {
-            advanced.push(id);
-            if (advanced.length === 1) throw new ApiError(409, "ai_in_progress", "Busy");
-            throw new Error("Unexpected second advance");
-        },
-    });
-    assert.deepEqual(advanced, [purchaseId]);
-    assert.deepEqual(result, { checked: 2, settled: 2 });
-});
-
-test("a settled suggestion batch advances no character, and a lines failure is logged without deferring the character", async (t) => {
+test("a settled portrait or pose run advances its character at once, and a deferred one gets the character's workflow", async () => {
     const purchaseId = "33333333-3333-4333-8333-333333333333";
     const calls: string[] = [];
-    const errors = t.mock.method(console, "error", () => {});
-    const outcomes = [
-        new ApiError(409, "ai_request_conflict", "Conflict"),
-        new ApiError(503, "ai_busy", "Busy"),
-        new ApiError(503, "ai_status_unavailable", "Unavailable"),
-    ];
-    for (const outcome of outcomes) {
-        const result = await reconcileAiRuns({
-            due: async () => [{ ...pendingRequest(), workflow: "companion_lines", resource_id: purchaseId }],
-            read: async (_owner, id) => ({
-                request_id: id,
-                workflow: "companion_lines",
-                status: "completed",
-                data: { options: [1, 2, 3, 4].map((index) => ({ name: `Max ${index}`, line: "Walks like rent is due." })) },
-            }),
-            paidDue: async () => [],
-            paidAdvance: async (_owner, id) => {
-                calls.push(`advance:${id}`);
-                return assert.fail("A suggestion batch does not advance its character");
+    const completed = {
+        request_id: requestId,
+        workflow: "avatar" as const,
+        status: "completed" as const,
+        data: { image_url: "https://cdn.tryblend.ai/avatar.png" },
+    };
+    for (const retry of [null, new Date(Date.now() + 60_000)]) {
+        const wake = await settleAiRequest(requestId, settleDeps({ ...pendingRequest(), resource_id: purchaseId }, {
+            read: async () => completed,
+            advance: async (id, attempt) => {
+                calls.push(`advance:${id}:${attempt}`);
+                return retry;
             },
-            paidDefer: async (id) => {
-                calls.push(`defer:${id}`);
+            startCharacter: async (id) => {
+                calls.push(`start:${id}`);
             },
-            linesDue: async () => [{ id: purchaseId, userId }],
-            linesAdvance: async (_owner, id, attemptId) => {
-                assert.equal(attemptId, null);
-                calls.push(`lines:${id}`);
-                throw outcome;
-            },
-        });
-        assert.deepEqual(result, { checked: 1, settled: 1 });
+        }));
+        assert.equal(wake, null);
     }
-    // The character's own queue order is untouched: no defer for a lines failure.
-    assert.deepEqual(calls, [`lines:${purchaseId}`, `lines:${purchaseId}`, `lines:${purchaseId}`]);
-    // ai_busy is a deferred start code and stays quiet; the others log their code and purchase only.
-    assert.deepEqual(errors.mock.calls.map((call) => call.arguments), [
-        ["fitfight_companion_lines_failed", JSON.stringify({ error_code: "ai_request_conflict", purchase_id: purchaseId })],
-        ["fitfight_companion_lines_failed", JSON.stringify({ error_code: "ai_status_unavailable", purchase_id: purchaseId })],
+    assert.deepEqual(calls, [`advance:${purchaseId}:0`, `advance:${purchaseId}:0`, `start:${purchaseId}`]);
+    // A run the app already settled advances the same way, without another read.
+    calls.length = 0;
+    await settleAiRequest(requestId, settleDeps({ ...pendingRequest(), status: "failed", resource_id: purchaseId }, {
+        advance: async (id) => {
+            calls.push(`advance:${id}`);
+            return null;
+        },
+    }));
+    assert.deepEqual(calls, [`advance:${purchaseId}`]);
+    // Suggestion batches, unconfirmed starts and requests outside a purchase have no character to advance.
+    for (const request of [
+        { ...pendingRequest(), status: "completed" as const, workflow: "companion_lines" as const, resource_id: purchaseId },
+        { ...pendingRequest(), status: "start_unconfirmed" as const, resource_id: purchaseId },
+        { ...pendingRequest(), status: "completed" as const },
+    ])
+        assert.equal(await settleAiRequest(requestId, settleDeps(request)), null);
+});
+
+test("the sweep starts one workflow per open request and due character, twenty at a time, counts a failed start, then the backfill", async () => {
+    const purchaseId = "33333333-3333-4333-8333-333333333333";
+    const requests = Array.from({ length: 45 }, (_, index) => `request-${index}`);
+    const started: [unknown, string][] = [];
+    let running = 0;
+    let most = 0;
+    const lines: unknown[][] = [];
+    const result = await sweepAiWork({
+        requests: async () => requests,
+        characters: async () => [{ id: purchaseId, userId }],
+        lines: async () => [{ id: purchaseId, userId }, { id: requestId, userId }],
+        start: async (workflow, id) => {
+            most = Math.max(most, ++running);
+            await new Promise((resolve) => setImmediate(resolve));
+            running--;
+            if (id === "request-7") throw new Error("Queue unavailable");
+            started.push([workflow, id]);
+        },
+        advanceLines: async (...args) => {
+            lines.push(args);
+            if (args[1] === requestId) throw new ApiError(503, "ai_busy", "Busy");
+            return true;
+        },
+    });
+    assert.equal(most, 20);
+    assert.deepEqual(started, [
+        ...requests.filter((id) => id !== "request-7").map((id) => [aiRequestWorkflow, id]),
+        [characterWorkflow, purchaseId],
     ]);
-    await assert.rejects(
-        reconcileAiRuns({
-            due: async () => [],
-            read: async () => assert.fail("Nothing to read"),
-            linesDue: async () => [{ id: purchaseId, userId }],
-            linesAdvance: async () => {
-                throw new TypeError("Unexpected");
-            },
-        }),
-        TypeError,
-    );
+    assert.deepEqual(lines, [[userId, purchaseId, null], [userId, requestId, null]]);
+    assert.deepEqual(result, { ai_requests: 45, characters: 1, failed: 1, suggestion_batches: 1 });
 });
 
 test("allowance and operator routes require authentication; cron cannot be called with a user token", async () => {

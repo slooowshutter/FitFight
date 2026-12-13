@@ -71,6 +71,25 @@ struct SeriesRow: Decodable {
 }
 
 struct FightRow: Decodable {
+    /// Who is on the fight's group image and when the next one comes. Dates and ids stay Strings so a
+    /// malformed value never fails the whole snapshot.
+    struct GroupImage: Decodable {
+        let drawnAt: String
+        /// User ids drawn on the image.
+        let runnerIds: [String]
+        /// When the next image is due. nil when none is planned.
+        let nextAt: String?
+        /// A new image is being drawn now.
+        let drawing: Bool
+
+        enum CodingKeys: String, CodingKey {
+            case drawnAt = "drawn_at"
+            case runnerIds = "runner_ids"
+            case nextAt = "next_at"
+            case drawing
+        }
+    }
+
     let id: UUID
     let ownerId: UUID
     let name: String
@@ -86,6 +105,8 @@ struct FightRow: Decodable {
     /// The fight's newest group image. A String so a malformed link never fails the whole snapshot;
     /// nil until one is ready and from servers before 16 Oct 2026.
     let groupImageUrl: String?
+    /// nil when there is no group image and from servers before 20 Oct 2026.
+    let groupImage: GroupImage?
 
     enum CodingKeys: String, CodingKey {
         case id
@@ -100,6 +121,7 @@ struct FightRow: Decodable {
         case timeZone = "time_zone"
         case friends
         case groupImageUrl = "group_image_url"
+        case groupImage = "group_image"
     }
 
     var startsAtDate: Date { parseServerDate(startsAt) ?? Date() }

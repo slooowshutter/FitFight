@@ -1,3 +1,5 @@
+import { after } from "next/server";
+import { queueFightImages } from "@/lib/domain/fight-images/advance";
 import { apiRoute, corsPreflight, json, readJson } from "@/lib/http";
 import { acceptInvite } from "@/lib/supabase/queries/accept-invite-supabase-query";
 import { verifyUser } from "@/lib/supabase/queries/auth-supabase-query";
@@ -20,6 +22,7 @@ export const POST = apiRoute<{ token: string }>(async (request, { params }) => {
         parsed.data.personalTarget,
         parsed.data.start,
     );
+    after(() => queueFightImages({ fightIds: [fight.id] }));
     return json(fight);
 });
 

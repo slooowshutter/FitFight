@@ -17,6 +17,12 @@ build. Staging showed 1.1.1 (201) for friends and 1.3.0 (237) for review and int
 testing. Both endpoints returned `enforced: false`. Both health checks reported a ready
 schema. These checks cover the live services before this release.
 
+On `develop` at `265cc0ef`, the [iOS simulator build](https://github.com/slooowshutter/FitFight/actions/runs/49123917660)
+passed the native API, localization and profile tests. The [web checks](https://github.com/slooowshutter/FitFight/actions/runs/49123917705)
+passed. The [disposable database](https://github.com/slooowshutter/FitFight/actions/runs/49123917647)
+passed the build 113 compatibility, pgTAP and transaction tests. These runs cover
+the features before the version change. They do not verify a hosted migration.
+
 The version change leaves the API and database unchanged. For the fight photo sheet,
 apply `20261213120000_fight_group_image_status.sql` before the backend, then ship the app.
 The new `group_image` field is optional. Older clients still receive `group_image_url`.

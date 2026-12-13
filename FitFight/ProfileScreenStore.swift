@@ -19,6 +19,28 @@ final class ProfileScreenStore: ObservableObject {
         error = nil
     }
 
+    /// The wall needs lifetime totals, even when the profile's first page has no podiums.
+    static func medalHistory(userID: UUID, session: SessionStore) async throws -> (played: Int, podiums: [ProfileHistoryRow]) {
+        let api = FitFightAPI()
+        let token = try await session.freshAccessToken()
+        var cursor: UUID?
+        var played = 0
+        var podiums: [ProfileHistoryRow] = []
+        repeat {
+            try Task.checkCancellation()
+            guard session.authSession?.user.id == userID else { throw CancellationError() }
+            let page = try await api.profileHistory(userID: userID, shared: false, cursor: cursor, accessToken: token)
+            try Task.checkCancellation()
+            guard session.authSession?.user.id == userID else { throw CancellationError() }
+            for row in page.results where row.counted {
+                played += 1
+                if row.medalPlace != nil { podiums.append(row) }
+            }
+            cursor = page.nextCursor
+        } while cursor != nil
+        return (played, podiums)
+    }
+
     /// You shows only the record and statistics, so it skips the history request.
     func load(userID: UUID, session: SessionStore, preview: String? = nil, includeHistory: Bool = true) async {
         clear()

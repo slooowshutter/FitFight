@@ -1,10 +1,22 @@
 # FitFight status: what works, what’s fake, what’s next
 
-Read this before building. Last updated **20 Oct 2026**. Production release: **1.1.2 (210)** (live release endpoint, 28 Sep).
+Read this before building. Last updated **13 Dec 2026**. Production release: **1.1.2 (210)** (live release endpoint, 28 Sep).
 
 Do **not** restore removed surfaces. Do **not** build Strava, Active Minutes, Workout Count, payments beyond the approved Specials and custom-character purchases, or a broader marketing site unless the [Notion Product Backlog](https://app.notion.com/p/3d38907c7ecf816facdff36cb59f463e) says so. The WHOOP connection (raw data pull) was approved on 18 Oct 2026; WHOOP-based Fights and other WHOOP UI still wait for the backlog. Fight posts, the Feedback tab, challenge-reminder pushes, and feed social notifications are in this build. On the web, the home page, the privacy and support pages, the invite and referral pages, and the signed-in web app at `/app` exist.
 
 ---
+
+## Wall of Honor, prepared 13 Dec 2026
+
+The medal on Profile shows outright wins. Tap it to see the companion, filter medals
+and revisit finishes by month. Silver requires at least three entrants and bronze four.
+Draws earn no medal. The app reads every page of the signed-in user's existing
+`/api/v1/profiles/{id}/history`. It matches scores and actions by final round ID in
+the regular and Friends snapshots. A private result keeps its medal without exposing
+the players, scores or action. No API, schema or supported build contract changes.
+Profile fixture checks covered pagination, interrupted requests and account changes.
+Fight tests covered English and French details, ties and missing rounds. The cloud
+iOS build and Simulator comparison are pending. Nothing was deployed.
 
 ## FitFight runs its own AI workflows, prepared 20 Oct 2026
 

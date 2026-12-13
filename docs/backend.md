@@ -551,9 +551,12 @@ three rewrites. The owner buys with their own words or a rewrite.
 - **Free, no character needed.** `creditPrice` is 0 and `resource_id` is null.
   The row stays in `private.ai_requests`, like every AI request.
 - **Own limits.** Checks count separately from drawing: 3 a minute, 30 a day and
-  2 running at once per person, and their own 20 running at once overall, so
-  checking ideas never uses up drawings or their concurrency. Like name
-  suggestions, a check neither waits for nor blocks the owner's other runs.
+  2 running at once per person, their own 20 running at once overall, and their
+  own 150 a day for everyone together (`limits.globalDailyChecks`, 13 Dec 2026).
+  So checking ideas never uses up drawings, their 500 daily starts or their
+  concurrency. Past 150, a check gets 503 `ai_busy` until midnight UTC, and the
+  app lets the owner buy with their own words. Like name suggestions, a check
+  neither waits for nor blocks the owner's other runs.
 - **Fast since 20 Oct 2026.** A run takes about 3 to 5 seconds (on Blend it took
   45 s to 3 minutes). Reads wait 3 s. The app never blocks on it: "Your idea"
   opens at once with the owner's words, and the rewrites appear when the run ends.

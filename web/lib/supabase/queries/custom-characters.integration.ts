@@ -29,7 +29,7 @@ process.env.APPLE_IAP_ENVIRONMENT = "Sandbox";
 const database = postgres(env.DATABASE_URL, { max: 5 });
 after(() => database.end());
 const version = { workflowId: "paid-character-test", versionId: "published-test" };
-const limits = { globalDailyStarts: 100, globalConcurrentRuns: 10, providerRequestsPerMinute: 100 };
+const limits = { globalDailyStarts: 100, globalDailyChecks: 100, globalConcurrentRuns: 10, providerRequestsPerMinute: 100 };
 
 test("each verified consumable funds exactly one recoverable portrait and five-image set", async (context) => {
     const owner = randomUUID();
@@ -324,6 +324,93 @@ test("a description saved at claim draws three portraits; the owner picks one an
     const poses = await reserveAiRequest(owner, { ...fitnessInput, sourceRequestIds: [runs[1].id] }, limits, database);
     if (!poses.shouldStart) assert.fail("Expected the poses to start");
     assert.deepEqual(poses.portraits, ["https://cdn.tryblend.ai/candidate-1.png"]);
+});
+
+test("a character past the retry limit asks for support instead of Try again", async (context) => {
+    const owner = randomUUID();
+    await database`insert into auth.users (id) values (${owner})`;
+    await database`update private.ai_provider_budget set requests = 0, starts = 0, remaining = null,
+        reset_at = null, blocked_until = null, window_started_at = clock_timestamp(),
+        starts_day = (clock_timestamp() at time zone 'UTC')::date where provider = 'blend'`;
+    const account = (await readSpecialStore(owner, database)).app_account_token;
+    context.after(async () => {
+        await database`delete from private.ai_library_images where user_id = ${owner}`;
+        await database`delete from private.ai_requests where user_id = ${owner}`;
+        await database`delete from private.custom_character_portraits where purchase_id in (
+            select id from private.custom_character_purchases where account_id = ${account})`;
+        await database`delete from private.custom_character_purchases where account_id = ${account}`;
+        await database`delete from private.special_accounts where id = ${account}`;
+        await database`delete from auth.users where id = ${owner}`;
+    });
+    const claim = async (description: string) => {
+        const transactionId = BigInt(`0x${randomUUID().replaceAll("-", "")}`).toString();
+        return (await recordCustomCharacterTransaction(appleCustomCharacterTransactionSchema.parse({
+            transactionId, originalTransactionId: transactionId, bundleId: "com.fitfight.mvp",
+            productId: customCharacterProductId, environment: "Sandbox", type: "Consumable",
+            inAppOwnershipType: "PURCHASED", quantity: 1, appAccountToken: account,
+            purchaseDate: Date.now(), signedDate: Date.now() + 1_000,
+        }), database, description)).purchase_id;
+    };
+    // Starts every key, then finishes the slots listed in `completed` and fails the others.
+    const draw = async (purchaseId: string, workflow: "avatar" | "fitness", keys: string[], description: string,
+        sourceRequestIds: string[] = [], completed: number[] = []) => {
+        const ids: string[] = [];
+        for (const [index, key] of keys.entries()) {
+            const run = await reserveAiRequest(owner, {
+                workflow, resourceId: purchaseId, idempotencyKey: key, requestHash: randomUUID().replaceAll("-", "").repeat(2),
+                version, creditPrice: 0, sourceRequestIds, description,
+            }, limits, database);
+            assert.ok(run.request.lease_token);
+            await finishAiRequestAttempt(owner, run.request.id, run.request.lease_token, completed.includes(index)
+                ? { status: "completed", runHandle: { ...version, runId: randomUUID() },
+                    result: { image_url: `https://cdn.tryblend.ai/limit-${index}.png` }, errorCode: null }
+                : { status: "failed", runHandle: null, result: null, errorCode: "ai_failed" }, {}, database);
+            ids.push(run.request.id);
+        }
+        return ids;
+    };
+    const character = async (purchaseId: string) =>
+        (await readCustomCharacterStore(owner, database)).characters.find((item) => item.id === purchaseId);
+
+    // Three refused portraits, Try again, and three more refused: the sixth failure is the limit.
+    const refused = await claim("A raccoon the drawing model refuses");
+    const first = await prepareCustomCharacterStage(owner, refused, {}, database);
+    if (first.kind !== "portraits") assert.fail("Expected three portraits");
+    await draw(refused, "avatar", first.starts, first.description);
+    let entry = await character(refused);
+    assert.equal(entry?.status, "retryable");
+    assert.equal(entry?.phase, "retryable");
+    const retry = await prepareCustomCharacterStage(owner, refused, { retry: true }, database);
+    if (retry.kind !== "portraits") assert.fail("Expected three new portraits");
+    assert.equal(retry.starts.length, 3);
+    await draw(refused, "avatar", retry.starts, retry.description);
+    entry = await character(refused);
+    assert.equal(entry?.status, "needs_support");
+    assert.equal(entry?.phase, "needs_support");
+    assert.deepEqual(entry?.candidates.map((item) => item.status), ["needs_support", "needs_support", "needs_support"]);
+    for (const input of [{ retry: true }, { description: "A friendlier raccoon" }])
+        await assert.rejects(prepareCustomCharacterStage(owner, refused, input, database), { code: "character_retry_limit" });
+
+    // Two failed portraits and four failed pose runs reach the same limit on the poses step.
+    const posed = await claim("A heron in running shoes");
+    const portraits = await prepareCustomCharacterStage(owner, posed, {}, database);
+    if (portraits.kind !== "portraits") assert.fail("Expected three portraits");
+    const [portrait] = await draw(posed, "avatar", portraits.starts, portraits.description, [], [0]);
+    entry = await character(posed);
+    assert.ok(entry);
+    assert.equal(entry.phase, "choosing");
+    assert.deepEqual(entry.candidates.map((item) => item.status), ["completed", "failed", "failed"]);
+    await chooseCustomCharacterPortrait(owner, posed, entry.candidates[0].id, database);
+    for (let index = 0; index < 4; index++) {
+        assert.equal((await character(posed))?.phase, index === 0 ? "poses" : "retryable");
+        const poses = await prepareCustomCharacterStage(owner, posed, index === 0 ? {} : { retry: true }, database);
+        if (poses.kind !== "fitness") assert.fail("Expected the poses stage");
+        await draw(posed, "fitness", [poses.key], poses.description, [portrait]);
+    }
+    entry = await character(posed);
+    assert.equal(entry?.status, "needs_support");
+    assert.equal(entry?.phase, "needs_support");
+    await assert.rejects(prepareCustomCharacterStage(owner, posed, { retry: true }, database), { code: "character_retry_limit" });
 });
 
 test("new accounts get no free character, gifts add some, and a free claim draws three portraits", async (context) => {

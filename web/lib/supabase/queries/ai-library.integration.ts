@@ -68,6 +68,7 @@ test("completion saves Blend URLs atomically without media copies, preserves own
     );
     const limits = {
         globalDailyStarts: 100,
+        globalDailyChecks: 100,
         globalConcurrentRuns: 10,
         providerRequestsPerMinute: 100,
     };

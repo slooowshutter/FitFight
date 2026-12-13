@@ -348,7 +348,8 @@ every environment. Changing one is a code change that ships with a deploy.
 
 | Setting | Value |
 | --- | --- |
-| `limits.globalDailyStarts` | 500 shared starts per UTC day |
+| `limits.globalDailyStarts` | 500 shared starts per UTC day; description checks do not count |
+| `limits.globalDailyChecks` | 150 free description checks per UTC day for everyone together |
 | `limits.globalConcurrentRuns` | 20 unresolved runs |
 | `limits.providerRequestsPerMinute` | 600 shared start/read calls (60 while every run was on Blend) |
 | `workflows.avatar` | ID below, latest published version, price 1 |

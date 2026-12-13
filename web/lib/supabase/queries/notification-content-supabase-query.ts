@@ -1,4 +1,5 @@
 import type { Sql } from "postgres";
+import { versionAtLeast } from "@/lib/alerts/in-app-alerts";
 import { friendsResultsNotificationAlert, notificationAlert } from "@/lib/notifications/notification-copy";
 import {
     friendsResultsCountsSchema,
@@ -9,6 +10,16 @@ import {
 import { defaultNotificationPreferences } from "@/lib/types/notifications/notification-preferences";
 import type { NotificationLocale } from "@/lib/types/notifications/device-installation";
 import { signMediaUrl } from "./media-supabase-query";
+
+/**
+ * App Store 1.1.3 (build 226) and older list no friend rounds, so opening one says "That fight isn't on
+ * your list". Local Xcode builds report build 1 with the current version, so the version has to be old too.
+ * This is the app the person last synced Apple Health from.
+ */
+export function hidesFriendRounds(row: NotificationDeliveryRow): boolean {
+    return /^\d+$/.test(row.app_build ?? "") && Number(row.app_build) <= 226
+        && !versionAtLeast(row.app_version ?? "", "1.2.0");
+}
 
 /** Recheck content access at delivery so a delayed summary cannot reveal removed posts. */
 export async function readNotificationContent(
@@ -187,5 +198,7 @@ export async function readNotificationContent(
             break;
         }
     }
-    return { ...alert, route: row.route, threadId: `fight:${row.fight_id}`, imageUrl: null };
+    // Old apps ignore a route without a fight, so their sync push only opens the app, which syncs.
+    const route = row.kind === "friends_sync" && hidesFriendRounds(row) ? "/fights" : row.route;
+    return { ...alert, route, threadId: `fight:${row.fight_id}`, imageUrl: null };
 }

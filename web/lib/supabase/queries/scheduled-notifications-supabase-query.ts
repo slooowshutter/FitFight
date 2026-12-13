@@ -3,6 +3,7 @@ import {
     digestCandidateSchema,
     digestEventSchema,
 } from "@/lib/types/notifications/scheduled-notifications";
+import { daytimeSend } from "./notification-intents-supabase-query";
 
 /** The same clock runs from the hosted scheduler and foreground maintenance. */
 export async function enqueueScheduledNotifications(database: Sql, now: Date): Promise<void> {
@@ -76,7 +77,7 @@ export async function enqueueScheduledNotifications(database: Sql, now: Date): P
         select distinct on (member.user_id, month.key)
             member.user_id || ':friends_results:' || month.key,
             member.user_id, fight.id, 'friends_results', 'final',
-            ${at}::timestamptz, ${at}::timestamptz + interval '24 hours',
+            send.not_before, send.not_before + interval '24 hours',
             '/fights/' || fight.id || '?friends=1', 'friends_results'
         from public.fights fight
         cross join lateral (
@@ -85,6 +86,7 @@ export async function enqueueScheduledNotifications(database: Sql, now: Date): P
                     at time zone fight.time_zone as ends_at
         ) month
         join public.fight_members member on member.fight_id = fight.id and member.state = 'accepted'
+        ${daytimeSend(database, at)}
         where fight.friends and fight.state = 'final'
             and month.ends_at <= ${at}::timestamptz
             and month.ends_at > ${at}::timestamptz - interval '9 days'

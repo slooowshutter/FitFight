@@ -4,7 +4,7 @@ import { isApnsConfigured, readApnsEnvironment } from "@/lib/apns/apns-config";
 import { notificationDeliveryRowSchema } from "@/lib/types/notifications/notification-delivery";
 import type { NotificationKind } from "@/lib/types/notifications/notification-intent";
 import { defaultNotificationPreferences, type NotificationPreferences } from "@/lib/types/notifications/notification-preferences";
-import { readNotificationContent } from "./notification-content-supabase-query";
+import { hidesFriendRounds, readNotificationContent } from "./notification-content-supabase-query";
 import {
     decryptInstallationToken,
     readActiveDeviceInstallations,
@@ -130,7 +130,8 @@ export async function processNotificationOutbox(
                 then fight.ends_at + fight.final_sync_grace_seconds * interval '1 second' end as sync_deadline,
             -- The fight's Details screen shows its end in this zone; profiles rarely store one.
             coalesce(fight.time_zone, 'UTC') as time_zone,
-            to_jsonb(prefs) as preferences
+            to_jsonb(prefs) as preferences,
+            diag.app_version, diag.app_build
         from claimed
         left join public.fights as fight on fight.id = claimed.fight_id
         left join public.fight_members as member
@@ -140,6 +141,8 @@ export async function processNotificationOutbox(
         left join public.profiles owner on owner.id = fight.owner_id and owner.deleted_at is null
         left join private.notification_preferences as prefs
             on prefs.user_id = claimed.user_id
+        left join private.healthkit_sync_diagnostics as diag
+            on diag.user_id = claimed.user_id and diag.connection_route = 'healthkit'
     `);
 
     result.checked = rows.length;
@@ -166,6 +169,14 @@ export async function processNotificationOutbox(
             (row.fight_friends &&
                 ["fight_ended", "final_sync", "ending_24h", "ending_week", "fight_finalized", "daily_status"].includes(intent.kind))
         ) {
+            await markIntent(database, intent.id, "skipped", "superseded");
+            result.skipped += 1;
+            continue;
+        }
+
+        // An app that cannot open friend rounds gets no results push. Its sync push still goes out,
+        // because opening the app sends the steps the round waits for.
+        if (intent.kind === "friends_results" && hidesFriendRounds(row)) {
             await markIntent(database, intent.id, "skipped", "superseded");
             result.skipped += 1;
             continue;

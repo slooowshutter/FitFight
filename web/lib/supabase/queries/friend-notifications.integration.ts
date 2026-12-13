@@ -38,6 +38,15 @@ test("friend rounds batch their round-end pushes while a normal fight keeps its 
             values (${sources[user]}, ${user}, 'apple_health', 'Apple Health', 'healthkit')
         `;
     }
+    // I saved no zone. Carol saved one Postgres does not know; her phone last synced in India.
+    for (const [user, zone] of [[alice, "Asia/Tokyo"], [bob, "America/New_York"], [carol, "Not/AZone"]]) {
+        await database`update public.profiles set time_zone = ${zone} where id = ${user}`;
+    }
+    await database`
+        insert into public.metric_days (
+            user_id, source_id, metric, day, time_zone, value, unit, input_hash, normalization_version, calculation_version
+        ) values (${carol}, ${sources[carol]}, 'steps', '2026-10-31', 'Asia/Kolkata', 1000, 'steps', repeat('a', 64), 1, 1)
+    `;
     for (const [fightId, opponent, friends] of [
         [withAlice, alice, true],
         [withBob, bob, true],
@@ -143,6 +152,21 @@ test("friend rounds batch their round-end pushes while a normal fight keeps its 
         [me, alice, bob, carol].map((user) => ["friends_results", user, `${user}:friends_results:2026-10`]).sort(),
         "exactly one results push per person, even when the last rounds finalize together",
     );
+    const sendTimes = await database<{ user_id: string; not_before: Date; expires_at: Date }[]>`
+        select user_id, not_before, expires_at from private.notification_intents
+        where kind = 'friends_results' and user_id in ${database(users)}
+    `;
+    assert.deepEqual(
+        new Map(sendTimes.map((row) => [row.user_id, [row.not_before.toISOString(), row.expires_at.toISOString()]])),
+        new Map([
+            [me, ["2026-11-01T08:00:00.000Z", "2026-11-02T08:00:00.000Z"]],
+            [alice, ["2026-11-01T02:00:00.000Z", "2026-11-02T02:00:00.000Z"]],
+            [bob, ["2026-11-01T14:00:00.000Z", "2026-11-02T14:00:00.000Z"]],
+            [carol, ["2026-11-01T03:30:00.000Z", "2026-11-02T03:30:00.000Z"]],
+        ]),
+        "03:00 in Paris waits for 09:00 there, 11:00 in Tokyo goes now, 22:00 in New York waits for 09:00 "
+            + "after the clocks change, and an unknown saved zone uses the phone's last zone",
+    );
     assert.deepEqual(
         (await intents([normal])).filter((row) => row.kind === "fight_finalized").map((row) => row.user_id).sort(),
         [me, alice].sort(),
@@ -236,6 +260,9 @@ test("a friend round stuck on someone who stopped syncing does not hold back the
             values (${sources[user]}, ${user}, 'apple_health', 'Apple Health', 'healthkit')
         `;
     }
+    for (const [user, zone] of [[me, "Europe/Paris"], [alice, "Asia/Tokyo"]]) {
+        await database`update public.profiles set time_zone = ${zone} where id = ${user}`;
+    }
     for (const [fightId, opponent] of [[withAlice, alice], [withSam, sam]] as const) {
         await database`
             insert into public.fights (
@@ -257,16 +284,22 @@ test("a friend round stuck on someone who stopped syncing does not hold back the
             ) values (${fightId}, ${user}, ${sources[user]}, ${endsAt}, ${value}, repeat('a', 64), 1)
         `;
     }
-    const results = async () => (await database<{ user_id: string }[]>`
-        select user_id from private.notification_intents
+    const sendTimes = async () => database<{ user_id: string; not_before: Date }[]>`
+        select user_id, not_before from private.notification_intents
         where kind = 'friends_results' and user_id in ${database(users)} order by user_id
-    `).map((row) => row.user_id);
+    `;
+    const results = async () => (await sendTimes()).map((row) => row.user_id);
     for (const fightId of [withAlice, withSam]) await recalculateFight(fightId, new Date("2026-11-01T01:00:00Z"), database);
     assert.deepEqual(await results(), [alice], "my results wait for my last round");
     await enqueueScheduledNotifications(database, new Date("2026-11-01T23:00:00Z"));
     assert.deepEqual(await results(), [alice], "not before a day has passed");
     for (const _ of [1, 2]) await enqueueScheduledNotifications(database, new Date("2026-11-02T01:00:00Z"));
     assert.deepEqual(await results(), [me, alice].sort(), "a day after the month, once each, never for the round still open");
+    assert.deepEqual(
+        new Map((await sendTimes()).map((row) => [row.user_id, row.not_before.toISOString()])),
+        new Map([[alice, "2026-11-01T01:00:00.000Z"], [me, "2026-11-02T08:00:00.000Z"]]),
+        "10:00 in Tokyo goes now; the catch-up at 02:00 in Paris waits for 09:00 there",
+    );
 });
 
 
@@ -338,4 +371,74 @@ test("weekly friend rounds get a sync reminder each, and the results push waits 
     await enqueueScheduledNotifications(database, new Date("2026-11-06T01:00:00Z"));
     assert.deepEqual(await keys("friends_results"), [alice, me].sort().map((user) => `${user}:friends_results:2026-10`),
         "then October's results, even with that round stuck and its other rounds over a week old");
+});
+
+test("apps that cannot open friend rounds get no results push, and a sync push that opens no fight", async (t) => {
+    delete process.env.APNS_KEY_ID;
+    delete process.env.APNS_PRIVATE_KEY;
+    delete process.env.APNS_TOKEN_ENCRYPTION_KEY;
+    // App Store 1.1.3, a local Xcode build of 1.3.0, App Store 1.2.1, and someone who never synced Apple Health.
+    const apps = [["226", "1.1.3"], ["1", "1.3.0"], ["234", "1.2.1"], null] as const;
+    const users = apps.map(() => randomUUID());
+    const [oldApp, localBuild, current, never] = users;
+    const round = randomUUID();
+    t.after(async () => {
+        await database`delete from public.fights where id = ${round}`;
+        await database`delete from auth.users where id in ${database(users)}`;
+    });
+    for (const user of users) await database`insert into auth.users (id) values (${user})`;
+    await database`
+        insert into public.fights (id, owner_id, name, state, starts_at, ends_at, time_zone, outcome_rule, goal_policy, friends)
+        values (${round}, ${oldApp}, 'Friends', 'final', ${startsAt}, ${endsAt}, 'UTC', 'highest_total', 'shared', true)
+    `;
+    for (const [index, user] of users.entries()) {
+        const app = apps[index];
+        await database`insert into public.fight_members (fight_id, user_id, state) values (${round}, ${user}, 'accepted')`;
+        if (app) {
+            await database`
+                insert into private.healthkit_sync_diagnostics (
+                    user_id, background_refresh_status, delivery_registration_status, app_build, app_version
+                ) values (${user}, 'available', 'enabled', ${app[0]}, ${app[1]})
+            `;
+        }
+        await database`
+            insert into private.notification_intents (idempotency_key, user_id, fight_id, kind, slot, not_before, expires_at, route, copy_key)
+            values (${user + ":friends_results:2026-10"}, ${user}, ${round}, 'friends_results', 'final',
+                '2026-11-01T09:00:00Z', '2026-11-02T09:00:00Z', ${`/fights/${round}?friends=1`}, 'friends_results')
+        `;
+    }
+
+    await processNotificationOutbox(new Date("2026-11-01T10:00:00Z"), database);
+    const statuses = await database<{ user_id: string; status: string; skip_reason: string | null }[]>`
+        select user_id, status, skip_reason from private.notification_intents where fight_id = ${round}
+    `;
+    assert.deepEqual(
+        new Map(statuses.map((row) => [row.user_id, [row.status, row.skip_reason]])),
+        new Map([
+            [oldApp, ["skipped", "superseded"]],
+            [localBuild, ["pending", null]],
+            [current, ["pending", null]],
+            [never, ["pending", null]],
+        ]),
+        "only the app without friend rounds loses its results push",
+    );
+
+    const routes = new Map<string, string | undefined>();
+    for (const [index, user] of users.entries()) {
+        const content = await readNotificationContent(notificationDeliveryRowSchema.parse({
+            id: randomUUID(), user_id: user, fight_id: round, kind: "friends_sync", slot: "t0",
+            route: `/fights/${round}?friends=1`, copy_key: "friends_sync", alert_body: null,
+            expires_at: "2026-11-02T00:00:00Z", fight_state: "awaiting_final_sync", fight_host_id: null,
+            fight_friends: true, fight_name: "Friends", owner_handle: null, ends_at: endsAt, sync_deadline: null,
+            time_zone: "UTC", member_state: "accepted", final_steps_complete: false, preferences: null,
+            app_build: apps[index]?.[0] ?? null, app_version: apps[index]?.[1] ?? null,
+        }), "en", database);
+        routes.set(user, content?.route);
+    }
+    assert.deepEqual(routes, new Map([
+        [oldApp, "/fights"],
+        [localBuild, `/fights/${round}?friends=1`],
+        [current, `/fights/${round}?friends=1`],
+        [never, `/fights/${round}?friends=1`],
+    ]), "the sync push still reaches the old app, which ignores a route without a fight");
 });

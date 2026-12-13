@@ -6,7 +6,31 @@ Do **not** restore removed surfaces. Do **not** build Strava, Active Minutes, Wo
 
 ---
 
-## App Store 1.4.0, prepared 13 Dec 2026
+## App Store 1.4.0 submitted for review, 13 Dec 2026
+
+[Apple confirmed submission](https://github.com/slooowshutter/FitFight/actions/runs/49136343072)
+of production build **240** with `WAITING_FOR_REVIEW` and `AFTER_APPROVAL`.
+The release tools now run the read-only audit again.
+
+- [The 1.4.0 update](https://github.com/slooowshutter/FitFight/pull/458) and
+  [photo privacy fix](https://github.com/slooowshutter/FitFight/pull/460) reached
+  `develop` at `33c18188`. The [TestFlight merge](https://github.com/slooowshutter/FitFight/pull/459)
+  reached `preview` at `2cbfc659`. Apple processed [staging build 239](https://github.com/slooowshutter/FitFight/actions/runs/49132174987).
+- The [production merge](https://github.com/slooowshutter/FitFight/pull/461) reached
+  `main` at `a46d87e5`. It has the same source tree. The [App Store workflow](https://github.com/slooowshutter/FitFight/actions/runs/49134755921)
+  registered 240 as a production upload. The simulator, web and database checks passed.
+- Supabase applied `20261213120000_fight_group_image_status.sql` on staging and then on
+  production after the merge. Verified the migration, both column grants, roster check and
+  image policy separately on each hosted database. Both Vercel deployments matched the
+  release commits and both health endpoints reported a ready schema.
+- The [database tests](https://github.com/slooowshutter/FitFight/actions/runs/49130430376)
+  cover build 113 compatibility and the invitation limit. Snapshot and refresh preserve
+  `group_image_url`. Only roster members receive the optional `group_image` details.
+- Production `/api/app-release` showed 1.3.0 (238) for the public and 1.4.0 (240)
+  for review. Staging showed 1.1.1 (201) for friends and 1.4.0 (239) for internal
+  testing and review. Both returned `enforced: false`. Public availability awaits Apple.
+
+
 
 [The release workflow](https://github.com/slooowshutter/FitFight/actions/runs/49130166836)
 created the 1.4.0 draft. App Store Connect confirmed `PREPARE_FOR_SUBMISSION` and

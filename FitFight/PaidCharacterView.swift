@@ -458,9 +458,24 @@ struct PaidCharacterView: View {
                 }
             }
         case .review:
-            buyButton
-            Text(String(appLocalized: "Three portraits in about a minute. You pick your favourite."))
-                .ffType(.caption).foregroundStyle(theme.textSecondary)
+            // Only when they are about to pay: no free character and no paid one waiting.
+            if let code = session.profile?.referralCode, purchases.freeCharacters == 0,
+               !(purchases.snapshot?.characters.contains { $0.status == .ready } ?? false) {
+                ShareLink(item: APIConfig.publicOrigin.appending(path: "r/\(code.uuidString.lowercased())")) {
+                    Text(String(appLocalized: "Refer a friend, you each get one for free"))
+                        .ffType(.buttonSmall)
+                        .foregroundStyle(theme.textSecondary)
+                        .padding(.horizontal, 15)
+                        .padding(.vertical, 8)
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(FFPressStyle())
+                buyButton
+            } else {
+                buyButton
+                Text(String(appLocalized: "Three portraits in about a minute. You pick your favourite."))
+                    .ffType(.caption).foregroundStyle(theme.textSecondary)
+            }
         case .portraits, .poses:
             FFButton(title: push.permissionStatus == .denied ? String(appLocalized: "Close") : String(appLocalized: "Notify me when it’s ready"),
                      kind: .secondary, size: .large, fullWidth: true) {

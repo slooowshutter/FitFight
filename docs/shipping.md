@@ -28,7 +28,7 @@ Dependency versions are pinned in git: Swift packages in `FitFight.xcodeproj/pro
 
 The Simulator and Screenshots jobs cache `build/` (Xcode DerivedData without the built `.app`), keyed by Xcode build and `Package.resolved`. Checkout gives every app file a new timestamp, so the app always recompiles; the cache only skips recompiling the Swift packages. Only pushes save the cache, so PRs reuse the `develop`, `preview`, or `main` copy. TestFlight and App Store builds cache only package downloads and gems, so release archives always compile from scratch.
 
-Build number is not committed; CI sets `CURRENT_PROJECT_VERSION` at archive time from TestFlight (`latest + 1`). The TestFlight marketing version is **1.3.0**: Apple released 1.2.1 (234) on 19 Oct 2026 and closed its train. See `status.md` for uploaded builds. Do not upload 1.2.1 or earlier.
+Build number is not committed; CI sets `CURRENT_PROJECT_VERSION` at archive time from TestFlight (`latest + 1`). The TestFlight marketing version is **1.4.0**. Production runs 1.3.0 (238). See `status.md` for uploaded builds. Do not upload 1.3.0 or earlier.
 
 ## Selective Cursor Bugbot reviews
 
@@ -90,23 +90,23 @@ Current activation evidence is recorded in [status](status.md#selective-bugbot-r
 
 ## Versions vs builds (why friends wait)
 
-External TestFlight builds must be submitted for beta review and distributed to their tester groups. Apple fully reviews the first submitted build; later builds of the same marketing version may receive a shorter review, but approval is not guaranteed or immediate. Stay on **1.3.0** for follow-up builds. See [Apple's external testing rules](https://developer.apple.com/help/app-store-connect/test-a-beta-version/invite-external-testers).
+External TestFlight builds must be submitted for beta review and distributed to their tester groups. Apple fully reviews the first submitted build; later builds of the same marketing version may receive a shorter review, but approval is not guaranteed or immediate. Stay on **1.4.0** for follow-up builds. See [Apple's external testing rules](https://developer.apple.com/help/app-store-connect/test-a-beta-version/invite-external-testers).
 
-We used to bump 0.4.1, 0.4.2, 0.5.0 on every feature, so friends waited every time. Stay on **1.3.0** until Marc asks or Apple closes that train. A new App Store version raises the second number and resets the third (1.3.0 → 1.4.0), as Marc asked on 15 Oct 2026.
+We used to bump 0.4.1, 0.4.2, 0.5.0 on every feature, so friends waited every time. Stay on **1.4.0** until Marc asks or Apple closes that train. A new App Store version raises the second number and resets the third (1.4.0 → 1.5.0), as Marc asked on 15 Oct 2026.
 
 | What                        | Who sets it                              | When it changes                                               |
 | --------------------------- | ---------------------------------------- | ------------------------------------------------------------- |
-| Marketing version (`1.3.0`) | `MARKETING_VERSION` in `project.pbxproj` | App Store ship, Apple closed the train, or Marc asked         |
+| Marketing version (`1.4.0`) | `MARKETING_VERSION` in `project.pbxproj` | App Store ship, Apple closed the train, or Marc asked         |
 | Build number (`105`)        | CI / Fastlane at archive time            | Every distribution upload                                     |
 | Versions list               | `FitFight/Changelog.swift`               | Every user-facing change; reuse the current marketing version |
 
-The next version label is `1.3.0 · build N · staging`. Testers tap Update after upload and availability; ordinary follow-up builds keep `1.3.0` and only increment the build number.
+The next version label is `1.4.0 · build N · staging`. Testers tap Update after upload and availability; ordinary follow-up builds keep `1.4.0` and only increment the build number.
 
 ### Everyone: Internal, External, Friends Beta
 
 The beta lane waits for build processing, then assigns **every** TestFlight group: Internal testers (automatic after processing; Apple rejects assigning them by hand), every External group, and **Friends Beta** (`https://testflight.apple.com/join/wcZKdwVZ`). Missing Internal testers, missing Friends Beta, or missing all External groups fails CI. Uploaded builds are registered separately from the latest _installable_ (external) release. The advertised public release advances only after a build is `IN_BETA_TESTING` on every external group. TestFlight update prompts are optional in the prepared 1.1.1 app, so Friends can keep using their installed build.
 
-Marc must be on **Internal Testing** in App Store Connect (Users and Access) to see new preview uploads. External testers and Friends wait for Apple beta review on the first 1.3.0 build, then later 1.3.0 builds of the same version.
+Marc must be on **Internal Testing** in App Store Connect (Users and Access) to see new preview uploads. External testers and Friends wait for Apple beta review on the first 1.4.0 build, then later 1.4.0 builds of the same version.
 
 Apple allows only one build per version in beta review at a time and up to six beta review submissions in 24 hours. Upload limits are separate: the 5 Sep runs failed with `Upload limit reached` after build **153** uploaded successfully. Creating more builds does not release one already waiting for external review.
 
@@ -225,7 +225,7 @@ An app change merged to `main` starts `.github/workflows/ios-app-store.yml`. It 
 
 The workflow injects the production Supabase project, its iOS publishable key, and `https://fitfight.app` into `BuildEnv.swift`. Before upload it verifies the production Supabase URL/key, confirms its Apple provider is enabled, and requires the API health check to prove the production database, latest deletion migration, server key, and Apple server credentials are ready. It then checks the signed IPA for HealthKit background delivery, a valid privacy manifest, and the production configuration, and rejects any generated staging configuration. The public defaults match the values already compiled in the app; optional repository variables `SUPABASE_PRODUCTION_URL` and `SUPABASE_PRODUCTION_PUBLISHABLE_KEY` can rotate them, but the URL must remain the documented production project and the key must validate against it.
 
-Fastlane increments only the build number. The workflow requires the project marketing version to equal `FITFIGHT_RELEASE_VERSION` (`1.3.0`) and requires a matching `1.3.0` release note. The reviewed App Store release PR into `develop` carries that version and launch note. Marc then merges `develop` → `preview` when he wants a TestFlight, and `preview` → `main` when he approves the production ship. The workflow does not change `MARKETING_VERSION`, upload metadata or screenshots, submit the build for review, or release it. After it succeeds, the candidate waits in App Store Connect for the separate metadata, review-information, build-selection, and submission steps.
+Fastlane increments only the build number. The workflow requires the project marketing version to equal `FITFIGHT_RELEASE_VERSION` (`1.4.0`) and requires a matching `1.4.0` release note. The reviewed App Store release PR into `develop` carries that version and launch note. Marc then merges `develop` → `preview` when he wants a TestFlight, and `preview` → `main` when he approves the production ship. The workflow does not change `MARKETING_VERSION`, upload metadata or screenshots, submit the build for review, or release it. After it succeeds, the candidate waits in App Store Connect for the separate metadata, review-information, build-selection, and submission steps.
 
 **Automatic publication is the standing default**, requested by Marc on 17 Sep
 2026. For every App Store version, select **Automatically release this version**
@@ -329,7 +329,7 @@ actual affected contract; follow [AGENTS.md](../AGENTS.md#mobile-api-and-databas
 
 ## Optional updates and database rollout
 
-**Updates are optional on every channel.** TestFlight became optional on 15 Sep 2026; Marc asked on 27 Sep 2026 that App Store installs never be forced to update either. Both backends always serve `enforced: false` and never return `426` for version/build mismatches, even if the publisher still records enforcement in its raw manifest. Authentication and account checks still apply. The next prepared TestFlight marketing version is `1.1.1`; build numbers distinguish follow-up releases. No channel has a minimum supported build.
+**Updates are optional on every channel.** TestFlight became optional on 15 Sep 2026; Marc asked on 27 Sep 2026 that App Store installs never be forced to update either. Both backends always serve `enforced: false` and never return `426` for version/build mismatches, even if the publisher still records enforcement in its raw manifest. Authentication and account checks still apply. Build numbers distinguish follow-up releases of the same version. No channel has a minimum supported build.
 
 `fastlane refresh_app_releases` reads Apple availability. A staging build must be valid, unexpired, in `IN_BETA_TESTING`, and assigned to every external group to become `latest` (Friends Beta / public join). The newest registered VALID staging build that is newer than that public latest is `internal` and is also copied into `review` so existing binaries stop prompting Internal testers who already installed it. Production uses only `READY_FOR_DISTRIBUTION` App Store versions and their exact build; `PROCESSING_FOR_DISTRIBUTION` is not installable yet. A registered staging build waiting for or in beta review is separately admitted. For production, the registered build selected in App Store Connect is admitted for review; uploading or submitting it never replaces the public release. The public registry contains only channel/version/build numbers, no Apple credentials.
 

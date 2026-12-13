@@ -1,7 +1,10 @@
+// Next's server installs AsyncLocalStorage before any route module loads.
+import "next/dist/server/node-environment-baseline";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { createClient } from "@supabase/supabase-js";
+import { workAsyncStorage } from "next/dist/server/app-render/work-async-storage.external";
 import { ApiError } from "@/lib/http";
 import {
     profileSchema,
@@ -423,13 +426,17 @@ test("profile HTTP routes use the verified owner, validate patches, and reject d
         ...profile,
         display_name: "New Name",
     });
-    const companion = await PATCH(
-        new Request("https://fitfight.app/api/v1/me", {
-            method: "PATCH",
-            headers,
-            body: JSON.stringify({ companion_id: "fox" }),
-        }),
-        context,
+    const deferred: Array<() => Promise<unknown>> = [];
+    const requestScope = { afterContext: { after: (task: () => Promise<unknown>) => deferred.push(task) } } as never;
+    const companion = await workAsyncStorage.run(requestScope, () =>
+        PATCH(
+            new Request("https://fitfight.app/api/v1/me", {
+                method: "PATCH",
+                headers,
+                body: JSON.stringify({ companion_id: "fox" }),
+            }),
+            context,
+        ),
     );
     assert.equal(companion.status, 200);
     assert.deepEqual(await companion.json(), {
@@ -437,17 +444,20 @@ test("profile HTTP routes use the verified owner, validate patches, and reject d
         display_name: "New Name",
         companion_id: "fox",
     });
-    const custom = await PATCH(
-        new Request("https://fitfight.app/api/v1/me", {
-            method: "PATCH",
-            headers,
-            body: JSON.stringify({
-                companion_id: "custom",
-                companion_prompt: "a cream frenchie with gold sunglasses",
+    const custom = await workAsyncStorage.run(requestScope, () =>
+        PATCH(
+            new Request("https://fitfight.app/api/v1/me", {
+                method: "PATCH",
+                headers,
+                body: JSON.stringify({
+                    companion_id: "custom",
+                    companion_prompt: "a cream frenchie with gold sunglasses",
+                }),
             }),
-        }),
-        context,
+            context,
+        ),
     );
+    assert.equal(deferred.length, 2, "each companion change queues group images after the response");
     assert.equal(custom.status, 200);
     assert.deepEqual(await custom.json(), {
         ...profile,

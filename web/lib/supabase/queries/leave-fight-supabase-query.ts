@@ -8,5 +8,5 @@ export async function leaveFight(userId: string, fightId: string, newOwnerId?: s
     const result = await departFightMemberships(userId, fightId, userId, database, newOwnerId);
     for (const changedId of result.changed) await recalculateFight(changedId, new Date(), database);
     const [updated] = await database`select state::text from public.fights where id = ${fightId}`;
-    return { id: fightId, state: joiningFightRowSchema.shape.state.parse(updated.state) };
+    return { fight: { id: fightId, state: joiningFightRowSchema.shape.state.parse(updated.state) }, changed: result.changed };
 }

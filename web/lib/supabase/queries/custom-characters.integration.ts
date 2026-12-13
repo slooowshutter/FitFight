@@ -18,6 +18,7 @@ import {
     dueCompanionLines,
     prepareCompanionLines,
     readCompanionLabel,
+    readCustomCharacterOwner,
     saveCustomCharacterLabel,
 } from "./custom-characters-supabase-query";
 import { readSharedProfile, updateProfileSettings } from "./shared-profiles-supabase-query";
@@ -431,6 +432,8 @@ test("a chosen portrait gets one free suggestion batch, three more at most, and 
         signedDate: Date.now() + 1_000,
     }), database);
     const purchaseId = claim.purchase_id;
+    assert.equal(await readCustomCharacterOwner(purchaseId, database), owner);
+    assert.equal(await readCustomCharacterOwner(randomUUID(), database), null);
     const portraitStage = await prepareCustomCharacterStage(owner, purchaseId, { description: "A grumpy pigeon" }, database);
     if (portraitStage.kind !== "avatar") assert.fail("Expected the portrait stage");
     // No portrait yet: nothing to start, and "Four more" has nothing to describe.
@@ -446,9 +449,9 @@ test("a chosen portrait gets one free suggestion batch, three more at most, and 
         status: "completed", runHandle: { ...version, runId: randomUUID() },
         result: { image_url: "https://cdn.tryblend.ai/pigeon.png" }, errorCode: null,
     }, {}, database);
-    // The backfill takes the oldest character per run, so make this one older than any other test's.
+    // The backfill takes the oldest characters first, so make this one older than any other test's.
     await database`update private.custom_character_purchases set created_at = '2000-01-01' where id = ${purchaseId}`;
-    assert.deepEqual(await dueCompanionLines(database), [{ id: purchaseId, userId: owner }]);
+    assert.deepEqual((await dueCompanionLines(database))[0], { id: purchaseId, userId: owner });
 
     // The app and the reconciler prepare the same first batch.
     const first = await prepareCompanionLines(owner, purchaseId, null, database);

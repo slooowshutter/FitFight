@@ -46,7 +46,8 @@ chat guidance and the group photo's unused count check.
 4. The drawing step records the charge and returns its image bytes. The SDK saves those bytes before the separate upload step starts.
    The upload step writes the public `ai-images` object at `<run>/<drawing-step>.png`. Upload retries reuse the same bytes and path.
    A storage failure cannot repeat the paid model call. The logged output URL names the destination, which becomes available after upload succeeds.
-5. The app's polls and the reconcile cron read the run with `readAiWorkflowRun`. A completed
+5. The app's polls and the request's own background workflow (`aiRequestWorkflow` in
+   `web/lib/workflows/ai.ts`) read the run with `readAiWorkflowRun`. A completed
    run's return value is the result itself, checked against the workflow's result schema,
    then settled as before. Fight images read `{ image_url, check }`.
 
@@ -54,7 +55,7 @@ Status checks wait 3 s (5 s for names and lines). Live runs of all seven on 20 a
 2026, from tap to answer: prompt check 4.3 s (Blend: 44 s median), names and lines 17 s
 (Blend: 54 s), portrait 42 s (Blend: 130 s), fitness set 42 s (Blend: 134 s), group photo 47 s,
 trail image 53 s (its check passed), race start 61 s (its check found two of 12 featured
-runners missing, so the cron would draw again, as with Blend).
+runners missing, so the image workflow would draw again, as with Blend).
 
 Blend's Animal Avatars draft has an unpublished 13 Oct change to the description cleaner: it
 turns a theme ("70s hippie") into 2 or 3 accessories. FitFight copies the published version;

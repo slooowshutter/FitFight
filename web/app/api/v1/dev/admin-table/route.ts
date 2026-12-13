@@ -14,6 +14,8 @@ export const GET = apiRoute(async (request) => {
         {
             headers: {
                 authorization: request.headers.get("authorization") ?? "",
+                "x-fitfight-auth-project":
+                    request.headers.get("x-fitfight-auth-project") ?? "",
             },
         },
     );

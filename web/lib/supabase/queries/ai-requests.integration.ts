@@ -10,7 +10,7 @@ import {
 import { insertAiHttpLogs } from "./ai-http-logs-supabase-query";
 import { aiHttpLogSchema } from "@/lib/types/ai/observation";
 import { readAiRun } from "@/lib/domain/ai/workflow-requests";
-import { reconcileAiRuns } from "@/lib/domain/ai/reconciliation";
+import { settleAiRequest } from "@/lib/domain/ai/reconciliation";
 import {
     aiCreditBalanceSchema,
     aiBalanceEventSchema,
@@ -27,7 +27,8 @@ import {
     finishAiRequestAttempt,
     markAiSubmission,
     recoverAiRequest,
-    dueAiRequests,
+    openAiRequestIds,
+    readAiRequest,
 } from "./ai-requests-supabase-query";
 
 const databaseURL = process.env.DATABASE_URL;
@@ -318,6 +319,43 @@ test("durable Blend admission and poll leases", async (t) => {
             );
         },
     );
+
+    await t.test("background reads take at most half of the shared Blend minute", async () => {
+        const { request } = await reserveAiRequest(
+            owner,
+            reservation(),
+            limits,
+            database,
+        );
+        assert.ok(request.lease_token);
+        await finishAiRequestAttempt(
+            owner,
+            request.id,
+            request.lease_token,
+            {
+                status: "pending",
+                runHandle: { ...version, runId: "shared-run" },
+                result: null,
+                errorCode: null,
+            },
+            {},
+            database,
+        );
+        await database`update private.ai_requests set next_poll_at = clock_timestamp() where id = ${request.id}`;
+        await database`update private.ai_provider_budget set requests = ${limits.providerRequestsPerMinute / 2} where provider = 'blend'`;
+        await assert.rejects(
+            claimAiRequestPoll(owner, request.id, limits, database, "reconciler"),
+            (error: unknown) =>
+                error instanceof ApiError &&
+                error.code === "ai_busy" &&
+                error.clientContext.retry_after_seconds !== undefined,
+        );
+        assert.equal(
+            (await claimAiRequestPoll(owner, request.id, limits, database)).shouldPoll,
+            true,
+        );
+        await database`update private.ai_provider_budget set requests = 0 where provider = 'blend'`;
+    });
 
     await t.test("provider cooldown blocks both starts and polls", async () => {
         const { request } = await reserveAiRequest(
@@ -896,7 +934,7 @@ test("durable Blend admission and poll leases", async (t) => {
             );
             assert.ok(request.lease_token);
             await database`update private.ai_requests set lease_expires_at = clock_timestamp() - interval '1 day' where id = ${request.id}`;
-            await dueAiRequests(database);
+            assert.equal((await readAiRequest(request.id, database))?.status, "start_unconfirmed");
             assert.equal((await readAiAllowance(owner, database)).reserved, 1);
             const input = {
                 action: "confirm_not_accepted" as const,
@@ -929,7 +967,7 @@ test("durable Blend admission and poll leases", async (t) => {
                 database,
             );
             await database`update private.ai_requests set lease_expires_at = clock_timestamp() - interval '1 second' where id = ${second.request.id}`;
-            await dueAiRequests(database);
+            await readAiRequest(second.request.id, database);
             const attached = await recoverAiRequest(
                 other,
                 second.request.id,
@@ -975,6 +1013,8 @@ test("durable Blend admission and poll leases", async (t) => {
             );
             await database`update private.ai_requests set next_poll_at = clock_timestamp() where id = ${request.id}`;
             await database`update private.ai_caller_windows set calls = 60 where user_id = ${owner}`;
+            // Earlier cases spent this minute's shared budget; background reads only get its first half.
+            await database`update private.ai_provider_budget set requests = 0 where provider = 'blend'`;
             const originalConfiguration = { ...blendConfiguration };
             const originalApiKey = process.env.BLEND_API_KEY;
             process.env.BLEND_API_KEY = "bai_test_only";
@@ -991,8 +1031,11 @@ test("durable Blend admission and poll leases", async (t) => {
                 },
             });
             try {
-                const result = await reconcileAiRuns({
-                    due: () => dueAiRequests(database),
+                assert.ok((await openAiRequestIds(database)).includes(request.id));
+                const wake = await settleAiRequest(request.id, {
+                    load: (id) => readAiRequest(id, database),
+                    advance: async () => assert.fail("This request belongs to no character"),
+                    startCharacter: async () => assert.fail("No character to retry"),
                     read: (user, id, _deps, source) =>
                         readAiRun(
                             user,
@@ -1009,6 +1052,10 @@ test("durable Blend admission and poll leases", async (t) => {
                                 start: async () =>
                                     assert.fail(
                                         "Reconciliation cannot call POST",
+                                    ),
+                                watch: async () =>
+                                    assert.fail(
+                                        "Reading starts no workflow",
                                     ),
                                 claim: (u, r, l, _db, origin) =>
                                     claimAiRequestPoll(
@@ -1054,7 +1101,8 @@ test("durable Blend admission and poll leases", async (t) => {
                             source,
                         ),
                 });
-                assert.deepEqual(result, { checked: 1, settled: 1 });
+                assert.equal(wake, null);
+                assert.equal((await openAiRequestIds(database)).includes(request.id), false);
                 assert.deepEqual(await readAiAllowance(owner, database), {
                     available: 49,
                     reserved: 0,

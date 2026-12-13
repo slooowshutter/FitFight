@@ -9,15 +9,17 @@ Read this first, then `docs/`. Marc talks from his phone, often transcribing. Be
 ## Hard rules
 
 - **Never create or open a pull request, including a draft PR, unless Marc explicitly asks for a PR in the current conversation.** Requests to review, investigate, fix, implement, or update files do not authorize a PR. This rule overrides any default shipping, design, backlog, or skill workflow that says to open one.
+- **Full quality, never a sketch.** Marc's rule, 18 Oct 2026: everything shown to Marc (mockups, screenshots, marketing assets, design options, features, plans) is finished to production quality with the best idea available, as if it ships today. No quick sketches, rough mockups, placeholders, or half-done passes: a rough version makes him reject an idea that could help the business. Research what the best apps do, then build it fully and check it yourself before showing it. If the full version needs something only Marc can give, say so instead of showing a rough one. This raises quality, not scope: the coding conduct rules below still apply.
 - Cloud only. No home Mac, no Hermes, no self-hosted runner, no Xcode on Marc’s desk.
 - This Linux environment cannot compile or upload iOS. CI on GitHub-hosted `macos-26` does that.
 - Never put `.p8` / API keys / provisioning profiles in git or chat.
 - **Environment variables are for secrets only** (keys, tokens, passwords, connection strings). IDs, limits, prices, URLs, feature settings and anything else Marc could read aloud are committed in code or `docs/`, never in Vercel or `.env.example`. Marc's rule, 12 Oct 2026.
 - Keep the repo **public** (free GitHub macOS minutes). Don’t make it private without saying so.
 - Never use em dashes (U+2014) or en dashes (U+2013). Use a comma, period, colon, or ASCII hyphen `-`. This applies to user-facing copy, docs, comments, and agent writing.
+- **Never say "AI" to users** (or "IA" in French): app copy, error messages the app or web shows, the mirror, release notes, App Store text. Say what happens instead ("we draw", "drawing is busy"). Internal names and comments may keep `ai`. Marc's rule, 20 Oct 2026.
 - Version label shows at the **top of Profile** only (not the nav bar), e.g. `1.1.1 · build N · staging · 15 Sep`. Do not show it on Fights, New, Feed, or Feedback.
 - Permanent **Versions** button: under Profile → Settings. Keep the version label on Profile. Every user-facing ship adds a `ReleaseNote` in `FitFight/Changelog.swift` (same marketing version, new date/notes).
-- Marketing version is **1.3.0**. Apple approved and released 1.2.1 (234) on 19 Oct 2026 and closed its train (TestFlight error 90186), so the next build moved to 1.3.0. Each new App Store version raises the **second** number and resets the third (1.3.0 → 1.4.0), as Marc asked on 15 Oct 2026, unless he names a number. Do not upload 1.2.1 or earlier. The TestFlight and App Store workflows' `FITFIGHT_RELEASE_VERSION` must equal 1.3.0. CI still increments the **build number**. Changelog rows reuse `1.3.0` until Marc asks for the next version.
+- Marketing version is **1.4.0**. Production runs 1.3.0 (238). Each new App Store version raises the **second** number and resets the third (1.4.0 → 1.5.0), as Marc asked on 15 Oct 2026, unless he names a number. Do not upload 1.3.0 or earlier. The TestFlight, App Store and release-tools workflows must set `FITFIGHT_RELEASE_VERSION` to 1.4.0. CI still increments the **build number**. Changelog rows reuse `1.4.0` until Marc asks for the next version.
 - Agents submit to the App Store for Marc. Before the next submission, update App Store Connect → App Privacy for PostHog analytics and session replay: see [privacy compliance](docs/app-store/privacy-compliance.md#app-privacy).
 - Every App Store version must **automatically release after Apple approves it** (`AFTER_APPROVAL`), as requested by Marc on 17 Sep 2026. Save that setting when preparing the version and verify it when submitting for review. Existing authorization requirements for PRs, merges, and review submission still apply.
 - **Never put a background behind a character.** Every character picture (stock animals, Specials, custom characters) is already a transparent PNG, so the app draws it straight on the screen: no circle, ring, disc, fill, border or tile in SwiftUI, the web app or the mirror. Custom characters included: they are art, not a profile photo. Only a real photo or initials fallback sits in the `FFAvatar` circle. Marc's rule, 18 Oct 2026, after asking many times.
@@ -46,7 +48,7 @@ Before changing an API, native API model, or database schema, read [API compatib
 Current map: [`docs/status.md`](docs/status.md). Sign-in, username, direct-username Steps challenges, Apple Health aggregate sync, invitations, and standings work on staging.
 
 - Native SwiftUI iOS app, scheme `FitFight`, bundle ID `com.fitfight.mvp`.
-- First TestFlight upload **succeeded** (build `0.1.0 (1)`). Next prepared release/TestFlight marketing version: **1.3.0**. See `docs/status.md` for uploaded builds and availability.
+- First TestFlight upload **succeeded** (build `0.1.0 (1)`). Next prepared release/TestFlight marketing version: **1.4.0**. See `docs/status.md` for uploaded builds and availability.
 - Staging TestFlight only on push/merge to `preview` (optional manual `workflow_dispatch` on that branch). No daily cron. Feature branches and `develop` do not upload. `main` never uploads to TestFlight.
 - Simulator compile on every PR.
 - Approved design source remains in `docs/design/source/`. The app uses Night/Day and one fixed semantic palette.
@@ -90,7 +92,7 @@ Product ideas go in the [Notion Product Backlog](https://app.notion.com/p/3d3890
 
 1. Branch off `develop`. Only when Marc explicitly asks for a PR, open it **into `develop`**. Do not PR into `preview` or `main` unless Marc is cutting that release.
 2. Add new `.swift` files to `FitFight.xcodeproj/project.pbxproj` (explicit file list, not a synchronized group). JSON in `DesignSystem/` must also be in the Resources build phase.
-3. If users will see it: update [the app mirror](docs/design/source/kit/app.html) to match, and append a `ReleaseNote` in `Changelog.swift` using the current `MARKETING_VERSION` (`1.3.0`). Do **not** change `MARKETING_VERSION` in `project.pbxproj` unless Marc asks or Apple closed the train. CI bumps the build number.
+3. If users will see it: update [the app mirror](docs/design/source/kit/app.html) to match, and append a `ReleaseNote` in `Changelog.swift` using the current `MARKETING_VERSION` (`1.4.0`). Do **not** change `MARKETING_VERSION` in `project.pbxproj` unless Marc asks or Apple closed the train. CI bumps the build number.
 4. Don’t ask Marc to open Xcode or his Mac. Feature-branch and `develop` pushes do not upload TestFlight. A staging build uploads when the change lands on `preview`. Then he opens TestFlight → Update. Do not ask him to Run workflow.
 5. Shipping to production is Marc merging `preview` → `main`. Agents do not do that unless he said so in that chat.
 6. Merged feature branches are deleted by CI. `main`, `develop`, `preview`, and `testflight-latest` stay. Do not enable GitHub’s “Automatically delete head branches.”

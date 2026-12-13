@@ -48,7 +48,8 @@ struct TenKStreakPill: View {
     }
 }
 
-/// Your 10K streak next to the Fights title. It starts from the profile You saved, then reads a fresh one.
+/// Your 10K streak next to the Fights title. It starts from the saved own profile while that still holds today,
+/// then reads a fresh one and saves it for the next launch.
 struct TenKStreakBadge: View {
     @EnvironmentObject private var model: AppModel
     @EnvironmentObject private var session: SessionStore
@@ -65,9 +66,9 @@ struct TenKStreakBadge: View {
                 TenKStreakPill(days: TenKStreakDrawer.current(streak, today: todaySteps)) { showing = true }
             }
         }
-        .task(id: session.authSession?.user.id) { await load(fromCache: true) }
+        .task(id: session.authSession?.user.id) { await load() }
         .onChange(of: scenePhase) { _, phase in
-            if phase == .active { Task { await load(fromCache: false) } }
+            if phase == .active { Task { await load() } }
         }
         .sheet(isPresented: $showing) {
             if let streak {
@@ -85,21 +86,23 @@ struct TenKStreakBadge: View {
         if case .steps(let count) = steps.status { count } else { nil }
     }
 
-    private func load(fromCache: Bool) async {
+    private func load() async {
         guard !staticRender, let userID = session.authSession?.user.id else {
             streak = nil
             return
         }
-        if fromCache {
-            streak = UserDefaults.standard.data(forKey: YouView.profileCachePrefix + userID.uuidString)
-                .flatMap { try? JSONDecoder().decode(SharedProfile.self, from: $0) }?.tenKStreak
-        }
+        let cacheKey = YouView.profileCachePrefix + userID.uuidString
+        streak = UserDefaults.standard.data(forKey: cacheKey)
+            .flatMap { try? JSONDecoder().decode(SharedProfile.self, from: $0) }?.savedTenKStreak()
         // Steps upload at launch and on return; reading after it keeps yesterday's final day in the count.
         await model.waitForRefresh()
         guard !Task.isCancelled, let token = try? await session.freshAccessToken(),
               let profile = try? await FitFightAPI().sharedProfile(userID: userID, accessToken: token),
               session.authSession?.user.id == userID else { return }
         streak = profile.tenKStreak
+        if let data = try? JSONEncoder().encode(profile) {
+            UserDefaults.standard.set(data, forKey: cacheKey)
+        }
     }
 }
 

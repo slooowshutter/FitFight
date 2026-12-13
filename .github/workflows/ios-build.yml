@@ -17,6 +17,7 @@ on:
             - "scripts/test_onboarding_state.py"
             - "scripts/test_profile_navigation.py"
             - "scripts/test_profile_refresh.py"
+            - "scripts/test_ten_k_streak.py"
             - "scripts/test_native_state.py"
             - "scripts/test_account_preferences.py"
             - "scripts/test_google_sign_in.py"
@@ -57,6 +58,7 @@ on:
             - "scripts/test_onboarding_state.py"
             - "scripts/test_profile_navigation.py"
             - "scripts/test_profile_refresh.py"
+            - "scripts/test_ten_k_streak.py"
             - "scripts/test_native_state.py"
             - "scripts/test_account_preferences.py"
             - "scripts/test_google_sign_in.py"
@@ -228,6 +230,9 @@ jobs:
 
             - name: Verify Profile refresh after HealthKit upload
               run: python3 scripts/test_profile_refresh.py
+
+            - name: Verify the 10K streak flame at launch
+              run: python3 scripts/test_ten_k_streak.py
 
             - name: Read Xcode version
               id: xcode

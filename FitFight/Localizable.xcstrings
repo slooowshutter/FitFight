@@ -1,6 +1,26 @@
 {
     "sourceLanguage": "en",
     "strings": {
+        "Block is back on Player cards: tap someone's name, then Block. You stop seeing their profile, posts and comments.": {
+            "localizations": {
+                "fr": {
+                    "stringUnit": {
+                        "state": "translated",
+                        "value": "Bloquer revient sur les cartes de joueur : touchez le nom de quelqu’un, puis Bloquer. Vous ne voyez plus son profil, ses publications ni ses commentaires."
+                    }
+                }
+            }
+        },
+        "You won't see their profile, posts or comments, and they can't see your profile or add you. The friendship ends. Fights together and your record stay. You can't undo this in the app.": {
+            "localizations": {
+                "fr": {
+                    "stringUnit": {
+                        "state": "translated",
+                        "value": "Vous ne verrez plus son profil, ses publications ni ses commentaires, et cette personne ne pourra plus voir votre profil ni vous ajouter. L’amitié prend fin. Vos Fights en commun et votre bilan restent. Impossible d’annuler depuis l’app."
+                    }
+                }
+            }
+        },
         "Tap the picture at the top of a fight to see who is on it, when the next one comes and why it takes a while.": {
             "localizations": {
                 "fr": {

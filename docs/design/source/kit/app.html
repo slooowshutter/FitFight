@@ -328,7 +328,7 @@
         <script>
             "use strict";
             // Which app this page matches. Update both lines whenever a Swift change is mirrored here.
-            const MIRROR = { matches: "Fight photo sheet · Wall of Honor · Refer a friend on New companion · 1.4.0", updated: "13 Dec 2026" };
+            const MIRROR = { matches: "Block on player profiles · Fight photo sheet · Wall of Honor · 1.4.0", updated: "13 Dec 2026" };
             const STORE_KEY = "fitfight-app-mirror";
             // Bump when the fake data shape changes, so saved data from an older page is replaced.
             const DATA_VERSION = 5;
@@ -7076,9 +7076,10 @@
         return { played, wins: r.wins, draws: r.draws, losses: r.losses + GROUP_PODIUMS.length, winRate: r.wins / played, categories: {}, excluded: 0 };
     };
     // SharedProfile for anyone: yourself, a preview of yourself for an audience, or another person.
+    // Someone you blocked is "Profile unavailable", as the server answers 404.
     function profileOf(id, preview) {
         const who = person(id);
-        if (!who) return null;
+        if (!who || PD().blocked?.includes(id)) return null;
         const settings = PD().settings;
         const identity = { id, name: who.name, handle: who.handle.replace(/^@/, ""), who };
         if (id === D().you && !preview) {
@@ -8014,7 +8015,7 @@
         }
         if (!preview) {
             html += historySection(profile, ui);
-            if (profile.friendship !== "self") html += left(`<button type="button" class="pf-report" data-on="present:profileReport?id=${profile.identity.id}">Report profile</button>`);
+            if (profile.friendship !== "self") html += `<div class="hstack"><button type="button" class="pf-report" data-on="present:profileReport?id=${profile.identity.id}">Report profile</button><span class="grow"></span><button type="button" class="pf-report pf-block" data-on="present:profileBlock?id=${profile.identity.id}">Block</button></div>`;
         }
         return html;
     }
@@ -8029,7 +8030,8 @@
             if (ui.all == null && p.all === "1") ui.all = true;
             const profile = profileOf(p.id, preview);
             let body;
-            if (p.state === "loading" || ui.busy) body = progress();
+            if (ui.blocking) body = "";
+            else if (p.state === "loading" || ui.busy) body = progress();
             else if (p.state === "error" || !profile) body = FF.notice(profile ? "The Internet connection appears to be offline." : "Profile unavailable", { tone: "ember", icon: "exclamationmark.triangle" }) + left(FF.button("Retry", { kind: "secondary", on: "pfProfileRetry" }));
             else body = profileContent(profile, ui, preview);
             return FF.screen(body, {
@@ -8055,6 +8057,26 @@
         ui.busy = true;
         render();
         later(650, () => { ui.busy = false; });
+    });
+    screen("profileBlock", {
+        kind: "actions",
+        alert: (p) => ({ title: "Block this person?", message: "You won't see their profile, posts or comments, and they can't see your profile or add you. The friendship ends. Fights together and your record stay. You can't undo this in the app.", buttons: [{ title: "Block", role: "destructive", on: `close ; pfBlock:${p.id}` }, { title: "Cancel", role: "cancel" }] }),
+    });
+    // act("block"): POST profiles/:id/block ends the friendship or request, hides their posts and makes their
+    // profile unavailable. The card goes blank (store.clear()), then closes once the server answers.
+    action("pfBlock", (id) => {
+        const d = D();
+        changeFriendship("remove", id);
+        PD().requests.incoming = PD().requests.incoming.filter((x) => x !== id);
+        if (d.friendsGroup) d.friendsGroup.requests = d.friendsGroup.requests.filter((x) => x !== id);
+        PD().blocked = [...(PD().blocked || []), id];
+        d.feedHidden = [...(d.feedHidden || []), id];
+        const entry = modalEntry("profileSheet");
+        if (!entry) return render();
+        const ui = uiOf(keyOf(entry));
+        ui.blocking = true;
+        render();
+        later(650, () => { ui.blocking = false; S.modals = S.modals.filter((m) => m !== entry); });
     });
     screen("profileRemoveFriend", {
         kind: "actions",
@@ -8691,6 +8713,7 @@
         .pf-dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
         .pf-more { display: block; width: 100%; min-height: 48px; border-top: 1px solid var(--hairline); font-size: 13px; font-weight: 800; color: var(--mossText); text-align: center; }
         .pf-report { min-height: 44px; font-size: 13px; font-weight: 800; color: var(--textSecondary); }
+        .pf-report.pf-block { color: var(--emberText); }
         .pf-bar { height: 4px; border-radius: 999px; background: var(--track); overflow: hidden; }
         .pf-bar i { display: block; height: 100%; border-radius: 999px; background: var(--gold); }
 
@@ -8772,6 +8795,7 @@
         ["Remove friend?", "#you/~profileSheet?id=leo/~profileRemoveFriend?id=leo"],
         ["Cancel your friend request?", "#you/~profileSheet?id=jules/~profileCancelRequest?id=jules"],
         ["Report profile", "#you/~profileSheet?id=leo/~profileReport?id=leo"],
+        ["Block this person?", "#you/~profileSheet?id=leo/~profileBlock?id=leo"],
     ]);
     links("Profile sheets", [
         ["Edit profile", "#you/~editProfile"],

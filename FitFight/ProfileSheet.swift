@@ -45,6 +45,7 @@ struct ProfileSheet: View {
     @State private var eventID = UUID()
     @State private var busy = false
     @State private var actionError: String?
+    @State private var confirmingBlock = false
     @State private var confirmingRemoval = false
     @State private var confirmingCancel = false
     @State private var comparing = false
@@ -94,6 +95,11 @@ struct ProfileSheet: View {
         }
         .onChange(of: session.authSession?.user.id) { _, _ in store.clear(); dismiss() }
         .onDisappear { store.clear() }
+        .confirmationDialog(String(appLocalized: "Block this person?"), isPresented: $confirmingBlock, titleVisibility: .visible) {
+            Button(String(appLocalized: "Block"), role: .destructive) { Task { await act("block") } }
+        } message: {
+            Text(String(appLocalized: "You won't see their profile, posts or comments, and they can't see your profile or add you. The friendship ends. Fights together and your record stay. You can't undo this in the app."))
+        }
         .confirmationDialog(String(appLocalized: "Remove friend?"), isPresented: $confirmingRemoval, titleVisibility: .visible) {
             Button(String(appLocalized: "Remove friend"), role: .destructive) { Task { await act("remove") } }
         } message: {
@@ -189,9 +195,14 @@ struct ProfileSheet: View {
                 }
             }
             if !isSelf {
-                Button(String(appLocalized: "Report profile")) { reporting = true }
-                    .ffType(.label).foregroundStyle(theme.textSecondary)
-                    .frame(minHeight: 44).disabled(busy)
+                HStack {
+                    Button(String(appLocalized: "Report profile")) { reporting = true }
+                        .foregroundStyle(theme.textSecondary)
+                    Spacer()
+                    Button(String(appLocalized: "Block"), role: .destructive) { confirmingBlock = true }
+                        .foregroundStyle(theme.emberText)
+                }
+                .ffType(.label).frame(minHeight: 44).disabled(busy)
             }
         }
     }
@@ -684,7 +695,10 @@ struct ProfileSheet: View {
         defer { busy = false }
         do {
             let token = try await session.freshAccessToken()
-            if action == "report" {
+            if action == "block" {
+                try await FitFightAPI().blockProfile(userID: userID, accessToken: token)
+                dismiss()
+            } else if action == "report" {
                 try await FitFightAPI().reportProfile(userID: userID, reason: reportReason, accessToken: token)
                 await store.load(userID: userID, session: session)
             } else {

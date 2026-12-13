@@ -40,12 +40,26 @@ struct Fight {
     static var joins: [CheckedContinuation<Void, Error>] = []
     static var offers: [FitFightJoinableFight] = []
     static var offerLoads = 0
+    static var blocked: [UUID] = []
+    static var blockFailure: Error?
+    static var reported: [UUID] = []
+    static var friendshipActions: [String] = []
     func joinFight(fightID: UUID, accessToken: String) async throws {
         try await withCheckedThrowingContinuation { Self.joins.append($0) }
     }
     func listSuggestedFights(accessToken: String) async throws -> [FitFightJoinableFight] {
         Self.offerLoads += 1
         return Self.offers
+    }
+    func blockProfile(userID: UUID, accessToken: String) async throws {
+        if let failure = Self.blockFailure { throw failure }
+        Self.blocked.append(userID)
+    }
+    func reportProfile(userID: UUID, reason: String, accessToken: String) async throws {
+        Self.reported.append(userID)
+    }
+    func changeFriendship(userID: UUID, action: String, accessToken: String) async throws {
+        Self.friendshipActions.append(action)
     }
 }
 
@@ -105,6 +119,26 @@ struct Fight {
     }
     var displayed: Fight { fight }
     // DETAIL_FIGHT
+}
+
+@MainActor final class ProfileStoreProbe {
+    var loads = 0
+    func clear() {}
+    func load(userID: UUID, session: SessionStore) async { loads += 1 }
+}
+
+@MainActor final class ProfileActionProbe {
+    let userID = UUID()
+    let session: SessionStore
+    let store = ProfileStoreProbe()
+    var busy = false
+    var actionError: String?
+    var reportReason = "Spam"
+    var dismissals = 0
+    init(session: SessionStore) { self.session = session }
+    func dismiss() { dismissals += 1 }
+    func actForTest(_ action: String) async { await act(action) }
+    // PROFILE_ACT
 }
 
 @main struct ProfileInteractionTests {
@@ -218,7 +252,22 @@ struct Fight {
             await until { model.openFightID != nil }
             check(model.openFightID == current.id, "Feed links still resolve to the current round")
         }
+
+        let card = ProfileActionProbe(session: session)
+        FitFightAPI.blockFailure = TestFailure.offline
+        await card.actForTest("block")
+        check(FitFightAPI.blocked.isEmpty && card.dismissals == 0 && card.actionError != nil && !card.busy,
+              "A failed block keeps the Player card open and shows the error")
+        FitFightAPI.blockFailure = nil
+        await card.actForTest("block")
+        check(FitFightAPI.blocked == [card.userID] && FitFightAPI.friendshipActions.isEmpty,
+              "Block on a Player card blocks that person through the block route, not a friendship change")
+        check(card.dismissals == 1 && card.actionError == nil && !card.busy, "A confirmed block closes the Player card")
+        let reportedCard = ProfileActionProbe(session: session)
+        await reportedCard.actForTest("report")
+        check(FitFightAPI.reported == [reportedCard.userID] && reportedCard.dismissals == 0 && reportedCard.store.loads == 1,
+              "Report profile still reports and reloads the card without closing it")
         if failures > 0 { exit(1) }
-        print("Profile interactions: onboarding sync, duplicate taps, failure, account switch, and exact round navigation passed")
+        print("Profile interactions: onboarding sync, duplicate taps, failure, account switch, exact round navigation, and Player card block passed")
     }
 }

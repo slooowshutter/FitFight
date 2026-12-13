@@ -281,7 +281,8 @@ final class CustomCharacterPurchases: ObservableObject {
 
     func buy(description: String, session: SessionStore) async {
         let prompt = description.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !isBusy, !pendingPurchase, processing.isEmpty, !prompt.isEmpty, prompt.count <= 1000,
+        // The server counts UTF-16 units, so an emoji uses two of the 1000.
+        guard !isBusy, !pendingPurchase, processing.isEmpty, !prompt.isEmpty, prompt.utf16.count <= 1000,
               let userID = ownerID, userID == session.profile?.userId,
               let snapshot, snapshot.purchasesEnabled, let product else { return }
         isBusy = true
@@ -292,7 +293,18 @@ final class CustomCharacterPurchases: ObservableObject {
         UserDefaults.standard.set(Date(), forKey: pendingSinceKey(userID))
         pendingPurchase = true
         do {
-            let result = try await product.purchase(options: [.appAccountToken(snapshot.appAccountToken)])
+            let result: Product.PurchaseResult
+            do {
+                result = try await product.purchase(options: [.appAccountToken(snapshot.appAccountToken)])
+            } catch is CancellationError {
+                throw CancellationError()
+            } catch {
+                // Apple charged nothing, for example a lost connection, so buying stays open. The description stays
+                // saved, so a charge that still lands later draws it.
+                UserDefaults.standard.removeObject(forKey: pendingKey(userID))
+                pendingPurchase = false
+                throw error
+            }
             switch result {
             case .success(let verified):
                 _ = try await deliver(verified, session: session)
@@ -323,7 +335,7 @@ final class CustomCharacterPurchases: ObservableObject {
     func claimFree(description: String, session: SessionStore) async throws {
         let prompt = description.trimmingCharacters(in: .whitespacesAndNewlines)
         // Callers move on only after a claim, so every early exit throws.
-        guard !isBusy, !prompt.isEmpty, prompt.count <= 1000,
+        guard !isBusy, !prompt.isEmpty, prompt.utf16.count <= 1000,
               let userID = ownerID, userID == session.profile?.userId else { throw CancellationError() }
         isBusy = true
         defer { isBusy = false }

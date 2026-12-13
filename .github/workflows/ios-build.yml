@@ -24,6 +24,7 @@ on:
             - "scripts/test_fight_localization.py"
             - "scripts/test_companion_state.py"
             - "scripts/test_special_purchases.py"
+            - "scripts/test_custom_character_purchases.py"
             - "scripts/apple-specials-notifications.rb"
             - "scripts/test_ai_companion_state.py"
             - "scripts/test_fight_live_updates.py"
@@ -62,6 +63,7 @@ on:
             - "scripts/test_fight_localization.py"
             - "scripts/test_companion_state.py"
             - "scripts/test_special_purchases.py"
+            - "scripts/test_custom_character_purchases.py"
             - "scripts/apple-specials-notifications.rb"
             - "scripts/test_ai_companion_state.py"
             - "scripts/test_fight_live_updates.py"
@@ -163,6 +165,9 @@ jobs:
 
             - name: Verify Special purchase recovery
               run: python3 scripts/test_special_purchases.py
+
+            - name: Verify custom character purchase recovery
+              run: python3 scripts/test_custom_character_purchases.py
 
             - name: Verify remote photo loading
               run: python3 scripts/check_remote_photo_loading.py

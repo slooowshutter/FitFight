@@ -1338,7 +1338,7 @@ paths:
                             additionalProperties: false
                             required: [description]
                             properties:
-                                description: { type: string, minLength: 1, maxLength: 1000 }
+                                description: { type: string, minLength: 1, description: "Trimmed. Text over 1000 UTF-16 units is cut at a whole character, not refused." }
             responses:
                 "200":
                     description: The free character. A repeated key returns the same one.

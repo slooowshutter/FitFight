@@ -49,7 +49,7 @@ final class Transaction {
 }
 
 enum AppStore { static func sync() async throws {} }
-enum StoreKitError: Error { case userCancelled }
+enum StoreKitError: Error { case userCancelled, networkError(URLError), notAvailableInStorefront, unknown }
 enum StockCompanion: String, CaseIterable {
     case blackPanther = "limited-black-panther", loneWolf = "limited-lone-wolf", tiger = "limited-tiger"
 }
@@ -163,6 +163,17 @@ struct SpecialPurchaseTests {
         Product.failure = StoreKitError.userCancelled
         _ = await purchases.buy(.loneWolf, session: session)
         precondition(purchases.canBuy(.loneWolf) && purchases.message.isEmpty, "A dismissed sign-in is quiet")
+
+        // Any other failure of Apple's sheet charges nothing either: buying stays open, and no saved marker blocks a relaunch.
+        for failure: Error in [StoreKitError.networkError(URLError(.notConnectedToInternet)),
+                               StoreKitError.notAvailableInStorefront, StoreKitError.unknown] {
+            Product.failure = failure
+            let failed = await purchases.buy(.loneWolf, session: session)
+            precondition(!failed && !purchases.message.isEmpty)
+            precondition(purchases.canBuy(.loneWolf) && !purchases.pendingPurchase, "A failed payment never blocks buying")
+            precondition(UserDefaults.standard.object(forKey: "ff.special.pending.since.\(userId.uuidString)") == nil)
+            precondition(UserDefaults.standard.string(forKey: draftKey) == "limited-lone-wolf", "A late charge still unlocks the choice")
+        }
         Product.failure = nil
 
         // Ask to Buy: the chosen Special waits with the charge and unlocks when Apple approves.
@@ -238,6 +249,18 @@ struct SpecialPurchaseTests {
         precondition(Product.presented == shown, "A free unlock never opens Apple's sheet")
         _ = await recovering.claimFree(.loneWolf, session: session)
         precondition(FitFightAPI.freeKeys[2] != FitFightAPI.freeKeys[1], "A new free claim gets a new key")
-        print("Special purchase decoding, many-per-account ownership, pending, interrupted, orphaned, failed-claim, account binding, legacy and free-character checks passed")
+
+        // Apple's sheet failed, then the charge landed anyway: the saved choice unlocks it.
+        FitFightAPI.owned = []
+        try await recovering.refresh(session: session)
+        Product.failure = StoreKitError.networkError(URLError(.networkConnectionLost))
+        _ = await recovering.buy(.blackPanther, session: session)
+        Product.failure = nil
+        precondition(recovering.canBuy(.blackPanther))
+        let late = Transaction(account: FitFightAPI.account, id: 8)
+        Transaction.continuation?.yield(.verified(late))
+        for _ in 0..<100 where !late.finished { try await Task.sleep(for: .milliseconds(10)) }
+        precondition(late.finished && FitFightAPI.claims.last == "limited-black-panther")
+        print("Special purchase decoding, many-per-account ownership, pending, failed-payment, interrupted, orphaned, failed-claim, account binding, legacy, free-character and late-charge checks passed")
     }
 }

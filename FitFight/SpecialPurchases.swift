@@ -152,7 +152,17 @@ final class SpecialPurchases: ObservableObject {
             // Saved before Apple's sheet, so a charge interrupted by a crash still unlocks this Special later.
             UserDefaults.standard.set(animal.rawValue, forKey: draftKey(userId))
             setPending(true, userId: userId)
-            let result = try await product.purchase(options: [.appAccountToken(snapshot.appAccountToken)])
+            let result: Product.PurchaseResult
+            do {
+                result = try await product.purchase(options: [.appAccountToken(snapshot.appAccountToken)])
+            } catch is CancellationError {
+                throw CancellationError()
+            } catch {
+                // Apple charged nothing, for example a lost connection, so buying stays open. The choice stays
+                // saved, so a charge that still lands later unlocks it.
+                setPending(false, userId: userId)
+                throw error
+            }
             switch result {
             case .success(let verification):
                 let claim = try await deliver(verification, session: session)

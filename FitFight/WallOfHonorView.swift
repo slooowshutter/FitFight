@@ -195,7 +195,6 @@ struct WallOfHonorView: View {
                 }
                 Spacer(minLength: 0)
                 ZStack {
-                    RadialGradient(colors: [theme.mossWash, .clear], center: .center, startRadius: 0, endRadius: 67)
                     HonorWreath().fill(theme.mossEdge)
                     CompanionAvatar(
                         personID: userID.uuidString, companionID: session.profile?.companionId, isYou: true,

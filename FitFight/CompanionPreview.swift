@@ -110,12 +110,15 @@ extension CompanionPreview {
         group.recurring = true
         group.seriesId = "A0000000-0000-4000-8000-000000000001"
         group.inviter = people[0]
-        var duel = fight(2, name: french ? "Prends ça" : "Eat it", code: "H8P4",
+        var duel = fight(2, name: french ? "Duel de colocs" : "Roommate Rumble", code: "H8P4",
                          totals: [18_420, 19_680], cast: [people[0], people[4]], length: 7, hoursLeft: 124)
         duel.actionText = french ? "Prend les escaliers toute la semaine" : "Takes the stairs all next week"
         var weekend = fight(3, name: french ? "La guerre des pas" : "Walk Wars", code: "R3V6",
                             totals: [12_680, 11_820, 11_240, 10_740], cast: [people[0], people[2], people[1], people[3]], length: 3, hoursLeft: 32)
         weekend.actionText = french ? "Organise la prochaine balade du dimanche" : "Plans our next Sunday walk"
+        var showdown = fight(11, name: french ? "Le match du bureau" : "Office Showdown", code: "D6N3",
+                           totals: [84_960, 85_390, 79_120], cast: [people[0], people[3], people[4]], length: 14, hoursLeft: 100)
+        showdown.actionText = french ? "Apporte les donuts vendredi" : "Brings donuts on Friday"
         var invite = fight(4, name: french ? "Le club du petit-déjeuner" : "The breakfast club", code: "B4K9",
                            totals: [0, 0], cast: [people[0], people[3]], length: 3, hoursLeft: 60)
         invite.status = .invited
@@ -149,7 +152,7 @@ extension CompanionPreview {
 
         switch state {
         case .populated, .offline:
-            model.fights = [group, duel, weekend, invite, finished] + history
+            model.fights = [group, duel, weekend, showdown, invite, finished] + history
         case .empty, .loading:
             model.fights = []
         case .tied:
@@ -282,15 +285,17 @@ extension CompanionPreview {
 
     /// The 18 duels are supplemented by the four group finishes below.
     private static let sampleDuels: [ProfileHistoryRow] = {
-        let names = ["Coffee run", "Weekend walkers", "Lunch laps", "No lift, no mercy", "The long way home", "The croissant run", "Park loops", "August challenge", "Sunrise club", "Heatwave", "Stair wars", "Bakery dash", "Commute clash", "Office stairs", "Beach week", "Rooftop run", "Hill repeats", "First blood"]
+        let names = ["Coffee is on you", "Weekend walkers", "Lunch laps", "No lift, no mercy", "The long way home", "The croissant run", "Park loops", "August challenge", "Sunrise club", "Heatwave", "Stair wars", "Bakery dash", "Commute clash", "Office stairs", "Beach week", "Rooftop run", "Hill repeats", "First blood"]
         let results = ["win", "loss", "draw", "loss", "win", "win", "win", "win", "loss", "win", "win", "win", "loss", "win", "loss", "win", "win", "win"]
-        let lengths = [7, 3, 7, 14, 3, 30, 7, 3]
-        let calendar = Calendar(identifier: .gregorian)
+        // Keep the first square linked to the finished fight in Dashboard.
+        let calendar = Calendar.current
+        let today = calendar.startOfDay(for: Date())
         return names.indices.map { i in
-            let end = calendar.date(from: DateComponents(year: 2026, month: 9, day: 18 - i, hour: 20))!
-            let start = calendar.date(byAdding: .day, value: -lengths[i % lengths.count], to: end)!
+            let end = i == 0 ? Date().addingTimeInterval(-96 * 3_600) : calendar.date(byAdding: .day, value: -(1 + 4 * i), to: today)!
+            let start = calendar.date(byAdding: .day, value: -3, to: end)!
             return ProfileHistoryRow(
-                id: UUID(), fightId: nil, name: names[i], startsAt: start.ISO8601Format(), endsAt: end.ISO8601Format(),
+                id: UUID(), fightId: i == 0 ? UUID(uuidString: "F0000000-0000-4000-8000-000000000005") : nil,
+                name: names[i], startsAt: start.ISO8601Format(), endsAt: end.ISO8601Format(),
                 category: "private", result: results[i], placement: results[i] == "loss" ? 2 : 1,
                 fieldSize: 2, counted: true, complete: true, viewerPlacement: nil, headToHead: nil
             )
@@ -299,7 +304,7 @@ extension CompanionPreview {
 
     // Keep the medal, score and action fixtures in sync with honorRows() in the mirror.
     static let honorFinishes: [HonorFinish] = {
-        let actions = ["Buys the croissants", "Takes the stairs all next week", nil, "Plans our next Sunday walk",
+        let actions = ["Buy the croissants", "Takes the stairs all next week", nil, "Plans our next Sunday walk",
                        "Coffee for the office", nil, "Carries the bags at the market"]
         var finishes: [HonorFinish] = []
         let calendar = Calendar(identifier: .gregorian)
@@ -307,8 +312,8 @@ extension CompanionPreview {
             let start = parseServerDate(row.startsAt)!
             let end = parseServerDate(row.endsAt)!
             let days = calendar.dateComponents([.day], from: start, to: end).day!
-            let mine = Double(days * (9_400 + (i * 937) % 2_600))
-            let theirs = (mine * (0.82 + Double((i * 13) % 15) / 100)).rounded()
+            let mine = i == 0 ? 24_100 : Double(days * (9_400 + (i * 937) % 2_600))
+            let theirs = i == 0 ? 21_900 : (mine * (0.82 + Double((i * 13) % 15) / 100)).rounded()
             let rival = people[[4, 1, 2, 3][i % 4]]
             finishes.append(HonorFinish(
                 id: row.id, name: row.name!, start: start, end: end,

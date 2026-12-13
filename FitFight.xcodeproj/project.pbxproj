@@ -43,6 +43,7 @@
         A10000000000000000000427 /* FightComposer.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000426 /* FightComposer.swift */; };
         A1000000000000000000000F /* YouView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000001F /* YouView.swift */; };
         89321A512AC745019D3F501E /* WallOfHonorView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 182E27ED63DA4598AF627F8C /* WallOfHonorView.swift */; };
+        A10000000000000000C0A001 /* ConnectorsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000C0A002 /* ConnectorsView.swift */; };
         A10000000000000000000341 /* RequestsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000340 /* RequestsView.swift */; };
         A10000000000000000000021 /* ScreenshotExport.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000022 /* ScreenshotExport.swift */; };
         A100000000000000000000B2 /* Nunito-Medium.ttf in Resources */ = {isa = PBXBuildFile; fileRef = A100000000000000000000A2 /* Nunito-Medium.ttf */; };
@@ -172,6 +173,7 @@
         A10000000000000000000426 /* FightComposer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FightComposer.swift; sourceTree = "<group>"; };
         A1000000000000000000001F /* YouView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = YouView.swift; sourceTree = "<group>"; };
         182E27ED63DA4598AF627F8C /* WallOfHonorView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WallOfHonorView.swift; sourceTree = "<group>"; };
+        A10000000000000000C0A002 /* ConnectorsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConnectorsView.swift; sourceTree = "<group>"; };
         A10000000000000000000340 /* RequestsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RequestsView.swift; sourceTree = "<group>"; };
         A10000000000000000000022 /* ScreenshotExport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScreenshotExport.swift; sourceTree = "<group>"; };
         A100000000000000000000A2 /* Nunito-Medium.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = Nunito-Medium.ttf; sourceTree = "<group>"; };
@@ -285,6 +287,7 @@
                 A10000000000000000000426 /* FightComposer.swift */,
                 A1000000000000000000001F /* YouView.swift */,
                 182E27ED63DA4598AF627F8C /* WallOfHonorView.swift */,
+                A10000000000000000C0A002 /* ConnectorsView.swift */,
                 A10000000000000000000340 /* RequestsView.swift */,
                 A10000000000000000000301 /* SupabaseConfig.swift */,
                 A10000000000000000000305 /* BuildEnv.swift */,
@@ -539,6 +542,7 @@
                 A10000000000000000000427 /* FightComposer.swift in Sources */,
                 A1000000000000000000000F /* YouView.swift in Sources */,
                 89321A512AC745019D3F501E /* WallOfHonorView.swift in Sources */,
+                A10000000000000000C0A001 /* ConnectorsView.swift in Sources */,
                 A10000000000000000000341 /* RequestsView.swift in Sources */,
                 A10000000000000000000021 /* ScreenshotExport.swift in Sources */,
                 A10000000000000000000311 /* SupabaseConfig.swift in Sources */,
@@ -759,7 +763,7 @@
                     "$(inherited)",
                     "@executable_path/Frameworks",
                 );
-                MARKETING_VERSION = 1.2.0;
+                MARKETING_VERSION = 1.3.0;
                 PRODUCT_BUNDLE_IDENTIFIER = com.fitfight.mvp;
                 PRODUCT_NAME = "$(TARGET_NAME)";
                 SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
@@ -799,7 +803,7 @@
                     "$(inherited)",
                     "@executable_path/Frameworks",
                 );
-                MARKETING_VERSION = 1.2.0;
+                MARKETING_VERSION = 1.3.0;
                 PRODUCT_BUNDLE_IDENTIFIER = com.fitfight.mvp;
                 PRODUCT_NAME = "$(TARGET_NAME)";
                 SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
@@ -819,7 +823,7 @@
             INFOPLIST_FILE = FitFightNotificationService/Info.plist;
             IPHONEOS_DEPLOYMENT_TARGET = 18.0;
             LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/Frameworks", "@executable_path/../../Frameworks", );
-            MARKETING_VERSION = 1.2.0;
+            MARKETING_VERSION = 1.3.0;
             PRODUCT_BUNDLE_IDENTIFIER = com.fitfight.mvp.notifications;
             PRODUCT_NAME = "$(TARGET_NAME)";
             SKIP_INSTALL = YES;
@@ -836,7 +840,7 @@
             INFOPLIST_FILE = FitFightNotificationService/Info.plist;
             IPHONEOS_DEPLOYMENT_TARGET = 18.0;
             LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/Frameworks", "@executable_path/../../Frameworks", );
-            MARKETING_VERSION = 1.2.0;
+            MARKETING_VERSION = 1.3.0;
             PRODUCT_BUNDLE_IDENTIFIER = com.fitfight.mvp.notifications;
             PRODUCT_NAME = "$(TARGET_NAME)";
             SKIP_INSTALL = YES;

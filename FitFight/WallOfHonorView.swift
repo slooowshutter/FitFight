@@ -125,9 +125,13 @@ struct WallOfHonorView: View {
         failure = nil
         #if DEBUG && targetEnvironment(simulator)
         if CompanionPreview.isEnabled {
-            if model.isRefreshingFights { return }
-            finishes = model.fights.isEmpty ? [] : CompanionPreview.honorFinishes
-            played = model.fights.isEmpty ? 0 : CompanionPreview.sampleHistory.count
+            if CompanionPreview.displayState == .loading { return }
+            if CompanionPreview.displayState == .offline && refreshID == 0 {
+                failure = URLError(.notConnectedToInternet).localizedDescription
+                return
+            }
+            played = CompanionPreview.sampleHistory.count
+            finishes = played == 0 ? [] : CompanionPreview.honorFinishes
             return
         }
         #endif

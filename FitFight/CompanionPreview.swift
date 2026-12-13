@@ -346,7 +346,13 @@ extension CompanionPreview {
         return finishes.sorted { $0.end > $1.end }
     }()
 
-    static let sampleHistory: [ProfileHistoryRow] = {
+    @MainActor static var displayState: DisplayState = .populated
+
+    @MainActor static var sampleHistory: [ProfileHistoryRow] {
+        displayState == .empty || displayState == .loading ? [] : populatedHistory
+    }
+
+    private static let populatedHistory: [ProfileHistoryRow] = {
         let groups = honorFinishes.filter { $0.fieldSize > 2 }.map { finish in
             ProfileHistoryRow(
                 id: finish.id, fightId: nil, name: finish.name, startsAt: finish.start.ISO8601Format(),
@@ -358,7 +364,7 @@ extension CompanionPreview {
     }()
 
     /// A shared profile for any fixture person: statistics for everyone, a one-on-one record for friends.
-    static func profile(userID: UUID) -> SharedProfile? {
+    @MainActor static func profile(userID: UUID) -> SharedProfile? {
         guard let index = people.firstIndex(where: { $0.id.lowercased() == userID.uuidString.lowercased() }) else { return nil }
         let person = people[index]
         let isYou = index == 0
@@ -367,13 +373,14 @@ extension CompanionPreview {
         let history = isYou ? sampleHistory : sampleDuels
         let won = history.filter { $0.result == "win" }.count
         let drawn = history.filter { $0.result == "draw" }.count
+        let winRate = history.isEmpty ? "null" : String(Double(won) / Double(history.count))
         let steps = isYou ? sampleSteps : sampleSteps.map { $0 * (0.8 + Double(index) * 0.07) }
         let average = steps.reduce(0, +) / Double(steps.count)
         let json = """
         {
             "identity": {"user_id": "\(userID.uuidString)", "handle": "\(person.handle.dropFirst())", "display_name": "\(person.name)", "companion_id": "\(animals[person.id.lowercased()]?.rawValue ?? "goat")", "avatar_url": null},
             "access": "\(isYou ? "owner" : "friend")", "competitive": true, "friendship": "\(isYou ? "self" : "friends")",
-            "record": {"played": \(history.count), "wins": \(won), "draws": \(drawn), "losses": \(history.count - won - drawn), "win_rate": \(Double(won) / Double(history.count)), "categories": {}, "excluded": 0},
+            "record": {"played": \(history.count), "wins": \(won), "draws": \(drawn), "losses": \(history.count - won - drawn), "win_rate": \(winRate), "categories": {}, "excluded": 0},
             "rivalry": \(isYou ? "null" : "{\"wins\": \(wins), \"losses\": \(losses), \"draws\": \(draws), \"rematch\": null}"),
             "activity": null,
             "step_statistics": {"scope_days": null, "from": null, "through": "2026-09-24", "time_zone": "Europe/Paris", "recorded_days": 31, "unknown_days": 0,

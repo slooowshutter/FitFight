@@ -202,7 +202,7 @@ struct YouView: View {
                         .ffType(.caption).foregroundStyle(theme.textSecondary)
                 }
                 Spacer(minLength: 4)
-                let wins = CompanionPreview.isEnabled && model.fights.isEmpty ? 0 : ownProfile?.record?.wins ?? 0
+                let wins = ownProfile?.record?.wins ?? 0
                 headerButton("medal", label: String(appLocalized: "Wall of Honor")) { showingWallOfHonor = true }
                     .overlay(alignment: .topTrailing) {
                         if wins > 0 {

@@ -223,7 +223,10 @@ export async function claimFightImage(
     });
 }
 
-/** Records the reference sheets and inputs of an image and the Blend run of its current attempt. */
+/**
+ * Records the reference sheets and inputs of an image and the Blend run of its current attempt. An image cancelled
+ * meanwhile, because a runner deleted their account, keeps none of it.
+ */
 export async function saveFightImageRun(
     id: string,
     run: {
@@ -239,7 +242,7 @@ export async function saveFightImageRun(
         update private.fight_group_images
         set layout = ${run.layout}, runners = ${database.json(run.runners)},
             workflow_id = ${run.workflowId}, inputs = ${database.json(run.inputs)}, run_id = ${run.runId}
-        where id = ${id}
+        where id = ${id} and status = 'running'
     `;
 }
 

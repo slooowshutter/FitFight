@@ -2,6 +2,7 @@ import type { Sql } from "postgres";
 import { revokeAppleRefreshToken } from "@/lib/apple/apple-sign-in";
 import { ApiError, ERROR_CODES } from "@/lib/http";
 import { createDatabaseClient } from "@/lib/supabase/postgres";
+import type { FightImageRunner } from "@/lib/types/fight-images/fight-image";
 import { readStoredAppleRefreshToken } from "./apple-sign-in-supabase-query";
 import { endFriendFight } from "./friend-fights-supabase-query";
 import { removeStoragePaths } from "./media-supabase-query";
@@ -64,8 +65,78 @@ export async function deleteAccount(
                 where state = 'reserved' and account_id = (select id from private.special_accounts where user_id = ${userId})
             `;
             await sql`update private.custom_character_purchases
-                set description = null, avatar_action_key = null, fitness_action_key = null
+                set description = null, avatar_action_key = null, fitness_action_key = null, name = null, line = null
                 where account_id = (select id from private.special_accounts where user_id = ${userId})`;
+            // Fight pictures that drew this account stop showing (the app shows only ready ones), and they and their
+            // model logs lose its id and character. This runs before its own fights go: they take their pictures,
+            // but not the logs. A picture claimed for one of its fights read the runners already, so it stops too.
+            // A waiting one is only locked, so it is claimed after this account is gone.
+            const pictures = await sql<
+                {
+                    id: string;
+                    status: string;
+                    runners: FightImageRunner[] | null;
+                    inputs: unknown;
+                    attempt_log: unknown;
+                    error: string | null;
+                }[]
+            >`
+                select id, status, runners, inputs, attempt_log, error from private.fight_group_images
+                where runners @> jsonb_build_array(jsonb_build_object('userId', ${userId}::text))
+                    or (status in ('waiting', 'running') and fight_id in (
+                        select fight_id from public.fight_members where user_id = ${userId} and state = 'accepted'
+                    ))
+                order by id
+                for update
+            `;
+            if (pictures.length > 0) {
+                const details = pictures
+                    .flatMap((picture) => picture.runners ?? [])
+                    .filter((runner) => runner.userId === userId && runner.kind === "custom")
+                    .flatMap((runner) => [runner.rosterName, runner.description, runner.artUrl ?? ""]);
+                const alternatives = [userId, ...new Set(details)]
+                    .filter((detail) => detail.length > 0)
+                    .sort((left, right) => right.length - left.length)
+                    .map((detail) => detail.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+                // Whole words only, in any case: the count check may write the name differently.
+                const pattern = new RegExp(`(?<![\\p{L}\\p{N}])(?:${alternatives.join("|")})(?![\\p{L}\\p{N}])`, "giu");
+                const blank = (value: unknown) =>
+                    value === null
+                        ? null
+                        : JSON.stringify(value, (_key, item) => (typeof item === "string" ? item.replace(pattern, "") : item));
+                const ids = sql.array(pictures.map((picture) => picture.id));
+                const steps = await sql<{ id: string; input: unknown; output: unknown; error: string | null }[]>`
+                    select id, input, output, error from private.ai_steps
+                    where request_id is null and run_id in (
+                        select run_id from private.fight_group_images where id = any(${ids}::uuid[])
+                        union
+                        select entry ->> 'run_id' from private.fight_group_images, jsonb_array_elements(attempt_log) as entry
+                        where id = any(${ids}::uuid[])
+                    )
+                    order by id
+                    for update
+                `;
+                for (const step of steps) {
+                    await sql`
+                        update private.ai_steps
+                        set input = ${blank(step.input)}::text::jsonb, output = ${blank(step.output)}::text::jsonb,
+                            error = ${step.error?.replace(pattern, "") ?? null}
+                        where id = ${step.id}
+                    `;
+                }
+                for (const picture of pictures) {
+                    await sql`
+                        update private.fight_group_images
+                        set status = case when status in ('ready', 'running') then 'cancelled' else status end,
+                            error = case when status in ('ready', 'running') then 'a runner deleted their account'
+                                else ${picture.error?.replace(pattern, "") ?? null} end,
+                            finished_at = case when status = 'running' then now() else finished_at end,
+                            runners = ${blank(picture.runners)}::text::jsonb, inputs = ${blank(picture.inputs)}::text::jsonb,
+                            attempt_log = ${blank(picture.attempt_log)}::text::jsonb
+                        where id = ${picture.id} and status <> 'waiting'
+                    `;
+                }
+            }
             await sql`delete from public.feedback_votes where user_id = ${userId}`;
             await sql`delete from public.feedback_comments where author_id = ${userId}`;
             await sql`delete from public.feedback_posts where author_id = ${userId}`;

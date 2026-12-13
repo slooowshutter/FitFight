@@ -3737,7 +3737,7 @@ components:
                             group_image_url:
                                 type: [string, "null"]
                                 format: uri
-                                description: The fight's newest group image, a transparent PNG of every runner's companion on supabase.tryblend.ai. Null until one is ready; absent from older responses.
+                                description: The newest ready image, excluding pictures of deleted accounts. Null when none qualify. Older responses can omit this field.
                             group_image:
                                 type: [object, "null"]
                                 description: The same newest ready group image with who is drawn on it and what comes next. Null until an image is ready; absent from older responses. group_image_url stays for older builds.

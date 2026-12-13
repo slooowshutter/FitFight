@@ -538,7 +538,7 @@ test(
 );
 
 test(
-    "switching to weekly ends the live round at its next 7-day mark and makes the next rounds 7 days; back to monthly runs to the month's end",
+    "switching to weekly ends the live round at its next 7-day mark and makes the next rounds 7 days; back to monthly runs to the end of the month the round started in",
     { skip: env.SUPABASE_CLIENT_ACCESS_CLOSED && "service-role fight updates fail with direct access closed" },
     async (t) => {
         const users = await createUsers(2);
@@ -570,7 +570,7 @@ test(
         const later = new Date(Date.parse(next.starts_at) + 3_600_000);
         await updateFight(owner, next.id, { friendRoundLength: "month" }, admin, later, database);
         const back = (await pairRounds(owner, friend)).find((item) => item.id === nextId);
-        assert.equal(back?.ends_at, round.ends_at, "the end of the month the pair started in");
+        assert.equal(back?.ends_at, round.ends_at, "the end of the month the round started in");
         assert.notEqual(await seriesSeconds(), 7 * 86_400, "the series is monthly again");
 
         const lastDay = new Date(Date.parse(round.ends_at) - 3_600_000);
@@ -582,6 +582,38 @@ test(
         const afterEnd = new Date(Date.parse(round.ends_at) + 60_000);
         await assert.rejects(updateFight(owner, next.id, { friendRoundLength: "month" }, admin, afterEnd, database),
             /This round has ended/);
+    },
+);
+
+test(
+    "back to monthly after a weekly round crossed into a new month keeps its end, and the next round fills that month",
+    { skip: env.SUPABASE_CLIENT_ACCESS_CLOSED && "service-role fight updates fail with direct access closed" },
+    async (t) => {
+        const users = await createUsers(2);
+        const [owner, friend] = users;
+        t.after(() => removeUsers(users));
+        await befriend(owner, friend);
+        const [round] = await pairRounds(owner, friend);
+        // The pair races weekly, and this round runs 28 Sep to 5 Oct.
+        await database`update public.fight_series set duration_seconds = ${7 * 86_400} where id = ${round.series_id}`;
+        await database`
+            update public.fights set starts_at = '2026-09-28T00:00:00Z', ends_at = '2026-10-05T00:00:00Z'
+            where id = ${round.id}
+        `;
+
+        await updateFight(friend, round.id, { friendRoundLength: "month" }, admin, new Date("2026-10-02T10:00:00Z"), database);
+        const [kept] = await pairRounds(owner, friend);
+        assert.equal(kept.ends_at, "2026-10-05T00:00:00.000Z",
+            "the September round keeps its 5 October end, so September's results don't wait for 1 November");
+        const [series] = await database<{ duration_seconds: number }[]>`
+            select duration_seconds from public.fight_series where id = ${round.series_id}
+        `;
+        assert.notEqual(series.duration_seconds, 7 * 86_400, "the series is monthly again");
+
+        const nextId = await mintNextRecurringFight(round.id, new Date("2026-10-05T00:00:01Z"), database);
+        const next = (await pairRounds(owner, friend)).find((item) => item.id === nextId);
+        assert.deepEqual([next?.starts_at, next?.ends_at], ["2026-10-05T00:00:00.000Z", "2026-11-01T00:00:00.000Z"],
+            "the next round runs to the end of October");
     },
 );
 

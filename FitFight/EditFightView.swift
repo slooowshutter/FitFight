@@ -222,7 +222,8 @@ struct EditFightView: View {
     }
 
     /// Switching moves this round's end, like the server: weekly to the next 7-day mark from its
-    /// start but never later, monthly to the end of this month.
+    /// start but never later, monthly to the end of the month it started in if still ahead, else
+    /// it keeps its end.
     private var friendLengthRow: some View {
         let weekly = friendRoundLength == "week"
         var note = weekly
@@ -233,9 +234,10 @@ struct EditFightView: View {
             let week: TimeInterval = 7 * 86_400
             var calendar = Calendar(identifier: .gregorian)
             calendar.timeZone = timeZone
+            let monthEnd = calendar.dateInterval(of: .month, for: fight.windowStart)?.end ?? fight.windowEnd
             let end = weekly
                 ? min(fight.windowStart.addingTimeInterval(((now.timeIntervalSince(fight.windowStart) / week).rounded(.down) + 1) * week), fight.windowEnd)
-                : calendar.dateInterval(of: .month, for: now)?.end ?? fight.windowEnd
+                : (monthEnd > now ? monthEnd : fight.windowEnd)
             let day = end.formatted(.dateTime.day().month(.wide).locale(AppLocalization.locale))
             note += " " + String(appLocalized: "friends.length-ends", defaultValue: "This round will end on \(day).")
         }

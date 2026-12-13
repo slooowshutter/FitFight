@@ -27,14 +27,18 @@ export function calendarMonthWindow(at: Date, timeZone: string): { startsAt: str
 /**
  * Where a live friend round ends once its pair switches length; its start never moves. Weekly: the
  * first 7-day mark from the start that is still ahead, never later than its current end. Monthly:
- * the end of the current month.
+ * the end of the month the round started in if still ahead, else its current 7-day end, so that
+ * month's results never wait for the next one.
  */
 export function switchedFriendRoundEnd(
     length: FriendRoundLength,
     round: { starts_at: string; ends_at: string; time_zone: string },
     now: Date,
 ): string {
-    if (length === "month") return calendarMonthWindow(now, round.time_zone).endsAt;
+    if (length === "month") {
+        const startMonthEnd = calendarMonthWindow(new Date(round.starts_at), round.time_zone).endsAt;
+        return Date.parse(startMonthEnd) > now.getTime() ? startMonthEnd : round.ends_at;
+    }
     const week = FRIEND_FIGHT_WEEK_SECONDS * 1000;
     const weeks = Math.floor((now.getTime() - Date.parse(round.starts_at)) / week) + 1;
     return new Date(Math.min(Date.parse(round.starts_at) + weeks * week, Date.parse(round.ends_at))).toISOString();

@@ -13,6 +13,7 @@ args = parser.parse_args()
 app = (root / "FitFight/AppModel.swift").read_text()
 charts = (root / "FitFight/FightDayCharts.swift").read_text()
 health = (root / "FitFight/HealthKitStepAggregates.swift").read_text()
+activity = (root / "FitFight/HealthKitActivityAggregates.swift").read_text()
 api = (root / "FitFight/FitFightAPI.swift").read_text()
 snapshot = (root / "FitFight/FightSnapshot.swift").read_text()
 checkpoint = snapshot[snapshot.index("struct FightStepCheckpoint:"):snapshot.index("struct FitFightSnapshot:")]
@@ -22,6 +23,13 @@ ordering = app[app.index("    private static func orderedStandings("):app.index(
 read = health[health.index("    static func read("):health.index("    private static func total(")]
 date_helpers = health[health.index("    static func dayStamp("):health.rindex("\n}")]
 api_models = api[api.index("struct FitFightHealthKitContext:"):api.index("struct FitFightHealthKitStepSyncResult:")]
+activity_day = api[api.index("    struct ActivityDay:"):api.index("    struct Workout:")]
+day_reads = (
+    activity[activity.index("    struct TotalKind {"):activity.index("    static var totalKinds:")]
+    + activity[activity.index("    static func mergedDays("):activity.index("    static var sampleKinds:")]
+    + activity[activity.index("    static func dailyTotals("):activity.index("    private static func standHours(")]
+    + activity[activity.index("    private static func quantityValue("):activity.rindex("\n}")]
+)
 
 sources = {
     "FightChartScoreTests": (root / "tests/FightChartScoreTests.swift").read_text()
@@ -32,6 +40,10 @@ sources = {
     "HealthKitStepCheckpointTests": (root / "tests/HealthKitStepCheckpointTests.swift").read_text()
         .replace("// API_MODELS", checkpoint + api_models)
         .replace("    // PRODUCTION_METHODS", read + date_helpers),
+    "HealthKitDaySliceTests": (root / "tests/HealthKitDaySliceTests.swift").read_text()
+        .replace("// API_MODELS", activity_day)
+        .replace("    // DATE_HELPERS", date_helpers)
+        .replace("    // PRODUCTION_METHODS", day_reads),
 }
 if args.emit:
     args.emit.mkdir(parents=True, exist_ok=True)

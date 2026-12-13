@@ -29,6 +29,7 @@ on:
             - "scripts/test_ai_companion_state.py"
             - "scripts/test_fight_live_updates.py"
             - "scripts/test_fight_chart_scores.py"
+            - "scripts/test_healthkit_observer_wake.py"
             - "scripts/test_push_state.py"
             - "scripts/test_notification_preferences.py"
             - "scripts/test_feedback_compatibility.py"
@@ -68,6 +69,7 @@ on:
             - "scripts/test_ai_companion_state.py"
             - "scripts/test_fight_live_updates.py"
             - "scripts/test_fight_chart_scores.py"
+            - "scripts/test_healthkit_observer_wake.py"
             - "scripts/test_push_state.py"
             - "scripts/test_notification_preferences.py"
             - "scripts/test_feedback_compatibility.py"
@@ -153,6 +155,9 @@ jobs:
 
             - name: Verify Fight charts use confirmed scores
               run: python3 scripts/test_fight_chart_scores.py
+
+            - name: Verify Apple Health wakes upload unless an upload runs
+              run: python3 scripts/test_healthkit_observer_wake.py
 
             - name: Verify slide haptic ramps and fast swipes
               run: python3 scripts/test_slide_haptics.py

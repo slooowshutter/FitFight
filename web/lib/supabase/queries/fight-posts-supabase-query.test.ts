@@ -574,7 +574,9 @@ test("a post to friends and a fight keeps its fight and goes to friends too", as
                 sql.includes("from public.fight_members") &&
                 !sql.includes("fight_posts")
             ) {
-                return Promise.resolve([{ state: "accepted" }]);
+                return Promise.resolve([
+                    { state: "accepted", fight_id: fightId },
+                ]);
             }
             return Promise.resolve([]);
         },
@@ -599,6 +601,124 @@ test("a post to friends and a fight keeps its fight and goes to friends too", as
     ]);
 });
 
+// Builds before 1.3.0 keep last week's Everybody round under "Everyone" even when the author only got the invite.
+const endedRoundId = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
+function joinedOnlyFakeSql(written: { sql: string; values: unknown[] }[]) {
+    const query = Object.assign(
+        (first: TemplateStringsArray | string[], ...values: unknown[]) => {
+            // sql(list) builds an "in (...)" list; hand the ids back so the fake can read them.
+            if (!("raw" in first)) return first;
+            const sql = first.join("?").replace(/\s+/g, " ").trim();
+            written.push({ sql, values });
+            if (/^select \w+ from public\.fight_members where/.test(sql)) {
+                const asked = values.flat();
+                return Promise.resolve(
+                    asked.some(
+                        (value) => String(value).toLowerCase() === fightId,
+                    )
+                        ? [{ state: "accepted", fight_id: fightId }]
+                        : [],
+                );
+            }
+            if (sql.startsWith("insert into public.fight_posts")) {
+                return Promise.resolve([{ id: postId }]);
+            }
+            return Promise.resolve([]);
+        },
+        {
+            begin: async (_mode: string, run: (sql: Sql) => Promise<unknown>) =>
+                run(query),
+        },
+    ) as unknown as Sql;
+    return query;
+}
+
+test("an Everyone post skips rounds the author never joined", async () => {
+    const written: { sql: string; values: unknown[] }[] = [];
+    await writeFeedPosts(
+        userId,
+        createFeedPostsRequestSchema.parse({
+            body: "Finally hit 10K today!",
+            destinations: [
+                { type: "friends" },
+                { type: "fight", fight_id: endedRoundId },
+                { type: "fight", fight_id: fightId.toUpperCase() },
+            ],
+        }),
+        joinedOnlyFakeSql(written),
+    );
+    const post = written.find(({ sql }) =>
+        sql.startsWith("insert into public.fight_posts"),
+    );
+    assert.deepEqual(post?.values, [
+        fightId.toUpperCase(),
+        userId,
+        "Finally hit 10K today!",
+        "fight",
+        false,
+        false,
+        true,
+    ]);
+    assert.deepEqual(
+        written
+            .filter(({ sql }) =>
+                sql.startsWith("insert into public.fight_post_channels"),
+            )
+            .map(({ values }) => values[1]),
+        [fightId.toUpperCase()],
+    );
+});
+
+test("a post only to a round the author never joined is still refused", async () => {
+    const written: { sql: string; values: unknown[] }[] = [];
+    await assert.rejects(
+        writeFeedPosts(
+            userId,
+            createFeedPostsRequestSchema.parse({
+                body: "Hello.",
+                destinations: [{ type: "fight", fight_id: endedRoundId }],
+            }),
+            joinedOnlyFakeSql(written),
+        ),
+        (error: unknown) =>
+            error instanceof Error &&
+            error.message === "Join this fight to see its posts",
+    );
+    assert.equal(
+        written.some(({ sql }) => sql.startsWith("insert into")),
+        false,
+    );
+});
+
+test("@ suggestions skip rounds the author never joined", async () => {
+    const written: { sql: string; values: unknown[] }[] = [];
+    const query = joinedOnlyFakeSql(written);
+    assert.deepEqual(
+        await listFeedPeople(
+            userId,
+            { fight_ids: `${endedRoundId},${fightId}` },
+            query,
+        ),
+        { people: [] },
+    );
+    const people = written.find(({ sql }) => sql.startsWith("select distinct"));
+    assert.ok(people);
+    assert.ok(
+        people.values.some(
+            (value) => Array.isArray(value) && value.join() === fightId,
+        ),
+    );
+    written.length = 0;
+    assert.deepEqual(
+        await listFeedPeople(userId, { fight_ids: endedRoundId }, query),
+        { people: [] },
+    );
+    assert.equal(
+        written.some(({ sql }) => sql.startsWith("select distinct")),
+        false,
+    );
+});
+
 test("the Feed lists friends posts for friends, never inside a fight", async () => {
     const queries: string[] = [];
     const query = ((first: TemplateStringsArray) => {
@@ -612,9 +732,16 @@ test("the Feed lists friends posts for friends, never inside a fight", async () 
         /\? ?::uuid is null and post\.to_friends and \( post\.author_id = \? or \( exists \( select 1 from private\.profile_friendships/,
     );
     assert.match(listing, /friendship\.state = 'accepted'/);
+    // A Feed hide, a Bugs & requests hide or a block, by either person, stops friends posts.
+    const friendsBranch = listing.slice(
+        listing.lastIndexOf("post.to_friends and ("),
+    );
+    for (const table of ["feed_blocks", "feedback_blocks", "profile_blocks"]) {
+        assert.match(friendsBranch, new RegExp(`private\\.${table}`));
+    }
     assert.match(
-        listing,
-        /blocked\.blocker_id = post\.author_id and blocked\.blocked_id = \?/,
+        friendsBranch,
+        /blocked\.blocker_id = post\.author_id and blocked\.blocked_id = \?\) or \(blocked\.blocker_id = \? and blocked\.blocked_id = post\.author_id/,
     );
     assert.match(listing, /post\.audience = 'main' and not post\.to_friends/);
 });
@@ -652,6 +779,8 @@ test("a friends-only post opens for friends and nobody else", async () => {
             );
         }
         assert.match(queries[1] ?? "", /private\.profile_friendships/);
+        assert.match(queries[1] ?? "", /private\.feedback_blocks/);
+        assert.match(queries[1] ?? "", /private\.profile_blocks/);
         assert.equal(queries.length, 2);
     }
 });

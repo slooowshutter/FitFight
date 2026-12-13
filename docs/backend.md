@@ -422,14 +422,18 @@ is the older one Feed (Main and fight posts). `GET /api/v1/feed?scope=main`
 is Main-only. `POST /api/v1/feed/posts` creates one copy per selected destination
 (Main still accepted for old clients; current compose sends fights only) and applies tags only where that person can already see the copy.
 `{ "type": "friends" }` sets `fight_posts.to_friends`: the author's accepted friends see the post on `GET /api/v1/feed`
-(never in a fight's own list), next to any fight destinations. A friends-only post keeps the Main shape (no fight)
+(never in a fight's own list), next to any fight destinations. A friend hidden by either person, with a Feed hide,
+"Hide this person" in Bugs & requests, or a profile block, does not see or comment on friends posts. The server and
+`private.current_user_can_see_fight_post` check all three. A friends-only post keeps the Main shape (no fight)
 and skips the old shared-fight Main rule. Posts return `to_friends`.
 `GET /api/v1/feed/people` lists tag candidates. `GET/POST /api/v1/fights/{id}/posts`
 remain the single-fight list and the old one-fight compose. Comments, reactions,
 delete, and report for any post use `/api/v1/posts/{id}/...`.
 Listing a fight includes posts from other windows in the same recurring series.
 Roster members (`accepted` or `deferred`) can read and post. Invited-only
-members cannot. Delete own posts; report or hide another author.
+members cannot. `POST /api/v1/feed/posts` quietly skips fight destinations the author has not joined, because
+builds before 1.3.0 also send ended rounds the author was only invited to. It refuses with 403 only when no other
+destination is left. `GET /api/v1/feed/people` ignores those fights the same way. Delete own posts; report or hide another author.
 `GET/PATCH /api/v1/notifications/preferences` reads and partially updates a master
 switch and individual invitation, ending reminder, final-sync, result, daily,
 post, comment, reply, reaction, and mention switches. New-account feed posts,

@@ -79,7 +79,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { PersonAvatar } from "@/components/web-app/person-avatar";
 import { useMe } from "@/components/web-app/web-app-shell";
 import { fitfightApi, useFitFightApi } from "@/hooks/use-fitfight-api";
-import { webFights } from "@/lib/domain/fights/web-fight-view";
+import { postableWebFights } from "@/lib/domain/fights/web-fight-view";
 import { timeAgo } from "@/lib/format/time-ago";
 import {
     type FeedDestination,
@@ -1013,22 +1013,9 @@ function ComposeDialog({
     const [fightIds, setFightIds] = useState<string[]>([]);
     const [saving, setSaving] = useState(false);
     const [error, setError] = useState<string | null>(null);
-    const fights = (snapshot.data ? webFights(snapshot.data, me.user_id) : [])
-        .filter((fight) => fight.status !== "invited")
-        .toSorted(
-            (left, right) =>
-                Number(right.status === "live") -
-                    Number(left.status === "live") ||
-                left.fight.name.localeCompare(right.fight.name),
-        )
-        .filter(
-            (fight, index, all) =>
-                all.findIndex(
-                    (other) =>
-                        (other.fight.series_id ?? other.fight.id) ===
-                        (fight.fight.series_id ?? fight.fight.id),
-                ) === index,
-        );
+    const fights = snapshot.data
+        ? postableWebFights(snapshot.data, me.user_id)
+        : [];
     const everything =
         main &&
         fights.length > 0 &&

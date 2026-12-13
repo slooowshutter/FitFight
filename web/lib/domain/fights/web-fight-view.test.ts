@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { FightSnapshot } from "@/lib/types/fights/fight-snapshot";
-import { webFights } from "./web-fight-view";
+import { postableWebFights, webFights } from "./web-fight-view";
 
 const you = "00000000-0000-4000-8000-000000000001";
 const rival = "00000000-0000-4000-8000-000000000002";
@@ -100,4 +100,39 @@ test("webFights buckets like the app and ranks players before invitees", () => {
         webFights(snapshot("draft", "accepted"), you, before).length,
         0,
     );
+});
+
+test("New post offers live fights and recurring series between rounds, never ended rounds", () => {
+    const before = new Date("2026-10-05T00:00:00Z");
+    const after = new Date("2026-10-08T12:00:00Z");
+    const offered = (fights: FightSnapshot, now: Date) =>
+        postableWebFights(fights, you, now).map((fight) => fight.fight.id);
+    const id = "10000000-0000-4000-8000-000000000001";
+
+    assert.deepEqual(offered(snapshot("live", "accepted"), before), [id]);
+    // Last week's Everybody round: the user got the invite and never joined it.
+    assert.deepEqual(offered(snapshot("final", "invited"), before), []);
+    assert.deepEqual(offered(snapshot("final", "accepted"), before), []);
+    assert.deepEqual(offered(snapshot("live", "invited"), before), []);
+    assert.deepEqual(offered(snapshot("live", "accepted"), after), []);
+
+    const seriesId = "20000000-0000-4000-8000-000000000001";
+    const between = snapshot("live", "accepted");
+    const recurring = {
+        ...between,
+        fights: between.fights.map((fight) => ({
+            ...fight,
+            series_id: seriesId,
+        })),
+        series: [
+            {
+                id: seriesId,
+                join_code: null,
+                visibility: "invite_only" as const,
+                recurring: true,
+                suggested: false,
+            },
+        ],
+    };
+    assert.deepEqual(offered(recurring, after), [id]);
 });

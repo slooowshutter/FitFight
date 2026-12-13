@@ -1,5 +1,5 @@
 begin;
-select plan(13);
+select plan(15);
 
 select has_column(
     'public',
@@ -115,6 +115,25 @@ select ok(
 );
 delete from private.feed_blocks
 where blocker_id = '11111111-1111-4111-8111-111111111111';
+
+-- "Hide this person" in Bugs & requests keeps the friendship but hides friends posts too.
+insert into private.feedback_blocks (blocker_id, blocked_id) values
+    ('11111111-1111-4111-8111-111111111111', '22222222-2222-4222-8222-222222222222');
+select ok(
+    not private.current_user_can_see_fight_post('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'),
+    'a friend the author hid in Bugs & requests no longer sees friends posts'
+);
+delete from private.feedback_blocks
+where blocker_id = '11111111-1111-4111-8111-111111111111';
+
+insert into private.profile_blocks (blocker_id, blocked_id) values
+    ('22222222-2222-4222-8222-222222222222', '11111111-1111-4111-8111-111111111111');
+select ok(
+    not private.current_user_can_see_fight_post('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'),
+    'a friend who blocked the author no longer sees their friends posts'
+);
+delete from private.profile_blocks
+where blocker_id = '22222222-2222-4222-8222-222222222222';
 
 delete from public.fights where id = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
 select is(

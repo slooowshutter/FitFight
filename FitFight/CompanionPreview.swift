@@ -283,40 +283,104 @@ extension CompanionPreview {
         return try? JSONDecoder().decode(SharedProfileIdentity.self, from: Data(json.utf8))
     }
 
-    /// 18 finished fights, newest first: 12 won, 5 lost (one a group 2nd place) and 1 draw.
-    static let sampleHistory: [ProfileHistoryRow] = {
+    /// The 18 duels are supplemented by the four group finishes below.
+    private static let sampleDuels: [ProfileHistoryRow] = {
         let names = ["Coffee is on you", "Weekend walkers", "Lunch laps", "No lift, no mercy", "The long way home", "The croissant run", "Park loops", "August challenge", "Sunrise club", "Heatwave", "Stair wars", "Bakery dash", "Commute clash", "Office stairs", "Beach week", "Rooftop run", "Hill repeats", "First blood"]
         let results = ["win", "loss", "draw", "loss", "win", "win", "win", "win", "loss", "win", "win", "win", "loss", "win", "loss", "win", "win", "win"]
-        // Three-day fights with one free day between them, so the Dashboard has fight days. The newest is the
-        // finished Coffee is on you fight, so its place square opens that fight's summary.
-        let today = Calendar.current.startOfDay(for: Date())
-        let iso = ISO8601DateFormatter()
-        let rows = names.indices.map { i in
-            let ends = i == 0 ? Date().addingTimeInterval(-96 * 3_600) : Calendar.current.date(byAdding: .day, value: -(1 + 4 * i), to: today) ?? today
-            let starts = Calendar.current.date(byAdding: .day, value: -3, to: ends) ?? ends
-            return """
-            {"id": "\(UUID().uuidString)", "fight_id": \(i == 0 ? "\"F0000000-0000-4000-8000-000000000005\"" : "null"), "name": "\(names[i])", "starts_at": "\(iso.string(from: starts))",
-             "ends_at": "\(iso.string(from: ends))", "category": "private", "result": "\(results[i])",
-             "placement": \(results[i] == "win" ? "1" : results[i] == "draw" ? "1" : "2"), "field_size": 2, "counted": true, "complete": true}
-            """
+        // Keep the first square linked to the finished fight in Dashboard.
+        let calendar = Calendar.current
+        let today = calendar.startOfDay(for: Date())
+        return names.indices.map { i in
+            let end = i == 0 ? Date().addingTimeInterval(-96 * 3_600) : calendar.date(byAdding: .day, value: -(1 + 4 * i), to: today)!
+            let start = calendar.date(byAdding: .day, value: -3, to: end)!
+            return ProfileHistoryRow(
+                id: UUID(), fightId: i == 0 ? UUID(uuidString: "F0000000-0000-4000-8000-000000000005") : nil,
+                name: names[i], startsAt: start.ISO8601Format(), endsAt: end.ISO8601Format(),
+                category: "private", result: results[i], placement: results[i] == "loss" ? 2 : 1,
+                fieldSize: 2, counted: true, complete: true, viewerPlacement: nil, headToHead: nil
+            )
         }
-        return (try? JSONDecoder().decode([ProfileHistoryRow].self, from: Data("[\(rows.joined(separator: ","))]".utf8))) ?? []
+    }()
+
+    // Keep the medal, score and action fixtures in sync with honorRows() in the mirror.
+    static let honorFinishes: [HonorFinish] = {
+        let actions = ["Buy the croissants", "Takes the stairs all next week", nil, "Plans our next Sunday walk",
+                       "Coffee for the office", nil, "Carries the bags at the market"]
+        var finishes: [HonorFinish] = []
+        let calendar = Calendar(identifier: .gregorian)
+        for (i, row) in sampleDuels.enumerated() where row.medalPlace == 1 {
+            let start = parseServerDate(row.startsAt)!
+            let end = parseServerDate(row.endsAt)!
+            let days = calendar.dateComponents([.day], from: start, to: end).day!
+            let mine = i == 0 ? 24_100 : Double(days * (9_400 + (i * 937) % 2_600))
+            let theirs = i == 0 ? 21_900 : (mine * (0.82 + Double((i * 13) % 15) / 100)).rounded()
+            let rival = people[[4, 1, 2, 3][i % 4]]
+            finishes.append(HonorFinish(
+                id: row.id, name: row.name!, start: start, end: end,
+                place: 1, fieldSize: 2, standings: [
+                    Standing(person: people[0], score: mine, rank: 1),
+                    Standing(person: rival, score: theirs, rank: 2)
+                ], action: actions[i % actions.count]
+            ))
+        }
+        let jules = Person(id: "C0000000-0000-4000-8000-000000000006", name: "Jules", handle: "@jules",
+                           initials: "JU", companionId: "limited-alpaca")
+        let cast = people + [jules]
+        let groups: [(String, Int, Int, [Int], Int, String?)] = [
+            ("Office league", 9, 30, [2, 0, 1, 3, 4, 5], 6, "Brings cake on Friday"),
+            ("Everybody on the app", 16, 30, [4, 1, 0, 2, 3], 41, nil),
+            ("Cousins cup", 23, 7, [1, 0, 3, 2], 4, "Hosts the next dinner"),
+            ("Team Tuesday", 44, 3, [4, 0, 3], 3, "Buys the first round")
+        ]
+        for (name, ago, days, order, size, action) in groups {
+            let end = Date().addingTimeInterval(-Double(ago) * 86_400)
+            let standings = order.enumerated().map { i, index in
+                let score = days * (11_800 - i * 900) + ((i + 3) * 7_919) % 811
+                return Standing(person: cast[index], score: Double(score), rank: i + 1)
+            }
+            finishes.append(HonorFinish(
+                id: UUID(), name: name, start: calendar.date(byAdding: .day, value: -days, to: end)!, end: end,
+                place: order.firstIndex(of: 0)! + 1, fieldSize: size, standings: standings, action: action
+            ))
+        }
+        return finishes.sorted { $0.end > $1.end }
+    }()
+
+    @MainActor static var displayState: DisplayState = .populated
+
+    @MainActor static var sampleHistory: [ProfileHistoryRow] {
+        displayState == .empty || displayState == .loading ? [] : populatedHistory
+    }
+
+    private static let populatedHistory: [ProfileHistoryRow] = {
+        let groups = honorFinishes.filter { $0.fieldSize > 2 }.map { finish in
+            ProfileHistoryRow(
+                id: finish.id, fightId: nil, name: finish.name, startsAt: finish.start.ISO8601Format(),
+                endsAt: finish.end.ISO8601Format(), category: "private", result: "loss", placement: finish.place,
+                fieldSize: finish.fieldSize, counted: true, complete: true, viewerPlacement: nil, headToHead: nil
+            )
+        }
+        return (sampleDuels + groups).sorted { $0.endsAt > $1.endsAt }
     }()
 
     /// A shared profile for any fixture person: statistics for everyone, a one-on-one record for friends.
-    static func profile(userID: UUID) -> SharedProfile? {
+    @MainActor static func profile(userID: UUID) -> SharedProfile? {
         guard let index = people.firstIndex(where: { $0.id.lowercased() == userID.uuidString.lowercased() }) else { return nil }
         let person = people[index]
         let isYou = index == 0
         let records = [(5, 1, 1), (2, 3, 0), (1, 0, 0), (3, 2, 1)]
         let (wins, losses, draws) = records[(index + 3) % records.count]
+        let history = isYou ? sampleHistory : sampleDuels
+        let won = history.filter { $0.result == "win" }.count
+        let drawn = history.filter { $0.result == "draw" }.count
+        let winRate = history.isEmpty ? "null" : String(Double(won) / Double(history.count))
         let steps = isYou ? sampleSteps : sampleSteps.map { $0 * (0.8 + Double(index) * 0.07) }
         let average = steps.reduce(0, +) / Double(steps.count)
         let json = """
         {
             "identity": {"user_id": "\(userID.uuidString)", "handle": "\(person.handle.dropFirst())", "display_name": "\(person.name)", "companion_id": "\(animals[person.id.lowercased()]?.rawValue ?? "goat")", "avatar_url": null},
             "access": "\(isYou ? "owner" : "friend")", "competitive": true, "friendship": "\(isYou ? "self" : "friends")",
-            "record": {"played": 18, "wins": 12, "draws": 1, "losses": 5, "win_rate": 0.67, "categories": {}, "excluded": 0},
+            "record": {"played": \(history.count), "wins": \(won), "draws": \(drawn), "losses": \(history.count - won - drawn), "win_rate": \(winRate), "categories": {}, "excluded": 0},
             "rivalry": \(isYou ? "null" : "{\"wins\": \(wins), \"losses\": \(losses), \"draws\": \(draws), \"rematch\": null}"),
             "activity": null,
             "step_statistics": {"scope_days": null, "from": null, "through": "2026-09-24", "time_zone": "Europe/Paris", "recorded_days": 31, "unknown_days": 0,

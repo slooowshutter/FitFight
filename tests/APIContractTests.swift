@@ -211,6 +211,29 @@ struct APIContractTests {
                      && friendRounds.fights[0].name == "Friends")
         precondition(friendRounds.fights[0].groupImageUrl?.hasPrefix("https://supabase.tryblend.ai/") == true)
         precondition(snapshot.fights[0].groupImageUrl == nil, "Servers before group images remain decodable")
+        precondition(snapshot.fights[0].groupImage == nil, "Servers before the photo details remain decodable")
+        let photo = friendRounds.fights[0].groupImage
+        precondition(photo.flatMap { parseServerDate($0.drawnAt) } != nil && photo?.drawing == false)
+        precondition(photo?.nextAt.flatMap(parseServerDate) != nil
+                     && photo?.runnerIds.isEmpty == false
+                     && photo?.runnerIds.allSatisfy { UUID(uuidString: $0) != nil } == true)
+        guard var photographed = try JSONSerialization.jsonObject(with: friendsData) as? [String: Any] else {
+            preconditionFailure("Friends snapshot fixture must be a JSON object")
+        }
+        var photographedFights = photographed["fights"] as! [[String: Any]]
+        photographedFights[0]["group_image"] = [
+            "url": photographedFights[0]["group_image_url"]!,
+            "drawn_at": "2026-10-20T13:04:00Z", "runner_ids": [], "next_at": NSNull(), "drawing": true,
+        ]
+        photographed["fights"] = photographedFights
+        let drawing = try decoder.decode(FitFightSnapshot.self,
+            from: JSONSerialization.data(withJSONObject: photographed)).fights[0].groupImage
+        precondition(drawing?.drawing == true && drawing?.nextAt == nil, "A photo with nothing planned decodes")
+        photographedFights[0]["group_image"] = NSNull()
+        photographed["fights"] = photographedFights
+        let unphotographed = try decoder.decode(FitFightSnapshot.self,
+            from: JSONSerialization.data(withJSONObject: photographed))
+        precondition(unphotographed.fights[0].groupImage == nil, "A fight without a photo sends a null group_image")
         guard var unflagged = try JSONSerialization.jsonObject(with: friendsData) as? [String: Any] else {
             preconditionFailure("Friends snapshot fixture must be a JSON object")
         }

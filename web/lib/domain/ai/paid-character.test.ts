@@ -20,7 +20,7 @@ import {
 import { blendWorkflowConfiguration } from "@/lib/blend/workflows";
 import { blendConfiguration, type AiRunResponse, type CreateAiRunRequest } from "@/lib/types/ai/workflow";
 import { ApiError } from "@/lib/http";
-import { advanceCompanionLines, advanceCompanionLinesBestEffort } from "./paid-character";
+import { advanceCharacter, advanceCompanionLines, advanceCompanionLinesBestEffort } from "./paid-character";
 
 test("paid character routes require authentication and reject caller-owned purchase metadata", async () => {
     const purchaseID = "22222222-2222-4222-8222-222222222222";
@@ -175,6 +175,67 @@ test("the background suggestion step never breaks poses: rejections are kept qui
     await assert.rejects(advanceCompanionLinesBestEffort(ownerID, purchaseID, async () => {
         throw new TypeError("Unexpected");
     }), TypeError);
+});
+
+test("a background character pass is done once its starts, push and first suggestions went through", async () => {
+    const calls: unknown[][] = [];
+    const deps = {
+        owner: async (id: string) => {
+            calls.push(["owner", id]);
+            return ownerID;
+        },
+        advance: async (...args: unknown[]) => calls.push(["advance", ...args]),
+        lines: async (...args: unknown[]) => {
+            calls.push(["lines", ...args]);
+            return true;
+        },
+        defer: async () => assert.fail("Nothing failed"),
+    };
+    assert.equal(await advanceCharacter(purchaseID, 0, deps), null);
+    assert.deepEqual(calls, [["owner", purchaseID], ["advance", ownerID, purchaseID], ["lines", ownerID, purchaseID, null]]);
+    // A purchase whose Apple account has no user yet has nobody to draw for.
+    assert.equal(await advanceCharacter(purchaseID, 0, { ...deps, owner: async () => null }), null);
+    assert.equal(calls.length, 3);
+});
+
+test("a character that only its owner or support can unblock is deferred; anything else is retried with backoff", async () => {
+    for (const code of ["not_found", "character_refunded", "profile_missing", "validation", "character_retry_limit",
+        "ai_request_conflict"] as const) {
+        const deferred: string[] = [];
+        assert.equal(await advanceCharacter(purchaseID, 3, {
+            owner: async () => ownerID,
+            advance: async () => {
+                throw new ApiError(409, code, "Final");
+            },
+            lines: async () => assert.fail("The character failed first"),
+            defer: async (id) => {
+                deferred.push(id);
+            },
+        }), null);
+        assert.deepEqual(deferred, [purchaseID], code);
+    }
+    const retry = (error: Error, attempt: number, failLines = false) => advanceCharacter(purchaseID, attempt, {
+        owner: async () => ownerID,
+        advance: async () => {
+            if (!failLines) throw error;
+        },
+        lines: async () => {
+            throw error;
+        },
+        defer: async () => assert.fail("A retryable failure is not deferred"),
+    });
+    const minutes = (wake: Date | null) => {
+        assert.ok(wake);
+        return Math.round((wake.getTime() - Date.now()) / 60_000);
+    };
+    assert.equal(minutes(await retry(new ApiError(503, "ai_busy", "Busy", undefined, { retry_after_seconds: 180 }), 5)), 3);
+    for (const [attempt, expected] of [[0, 1], [1, 2], [2, 4], [5, 32], [6, 60], [20, 60]] as const)
+        assert.equal(minutes(await retry(new ApiError(409, "ai_in_progress", "Busy"), attempt)), expected);
+    for (const code of ["ai_status_unavailable", "ai_start_unconfirmed", "ai_unavailable"] as const)
+        assert.equal(minutes(await retry(new ApiError(503, code, "Retry"), 0)), 1, code);
+    // A first suggestion batch that could not start is retried too, unlike in the best-effort step.
+    assert.equal(minutes(await retry(new ApiError(503, "ai_busy", "Busy"), 1, true)), 2);
+    await assert.rejects(retry(new TypeError("Unexpected"), 0), TypeError);
 });
 
 test("stored suggestions are read as saved, even past today's limits", () => {

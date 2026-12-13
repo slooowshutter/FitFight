@@ -1,3 +1,5 @@
+import { after } from "next/server";
+import { start } from "workflow/api";
 import { apiRoute, ApiError, json, readJson } from "@/lib/http";
 import { verifySpecialNotification } from "@/lib/apple/special-purchase";
 import {
@@ -7,6 +9,7 @@ import {
 import { recordCustomCharacterTransaction } from "@/lib/supabase/queries/custom-characters-supabase-query";
 import { customCharacterProductId } from "@/lib/types/apple/custom-character-purchase";
 import { specialNotificationRequestSchema } from "@/lib/types/companions/specials";
+import { characterWorkflow } from "@/lib/workflows/ai";
 
 export const runtime = "nodejs";
 export const POST = apiRoute<{ environment: string }>(
@@ -26,9 +29,10 @@ export const POST = apiRoute<{ environment: string }>(
         );
         if (transaction?.type === "Non-Consumable")
             await recordSpecialTransaction(transaction);
-        else if (transaction?.productId === customCharacterProductId)
-            await recordCustomCharacterTransaction(transaction);
-        else if (transaction)
+        else if (transaction?.productId === customCharacterProductId) {
+            const claim = await recordCustomCharacterTransaction(transaction);
+            if (!claim.refunded) after(() => start(characterWorkflow, [claim.purchase_id]));
+        } else if (transaction)
             await recordSpecialPurchase(transaction, undefined);
         return json({ received: true });
     },

@@ -1,6 +1,662 @@
 {
     "sourceLanguage": "en",
     "strings": {
+        "Tap the picture at the top of a fight to see who is on it, when the next one comes and why it takes a while.": {
+            "localizations": {
+                "fr": {
+                    "stringUnit": {
+                        "state": "translated",
+                        "value": "Touche l’image en haut d’un défi pour voir qui est dessus, quand arrive la prochaine et pourquoi ça prend du temps."
+                    }
+                }
+            }
+        },
+        "Fight photo": {
+            "localizations": {
+                "fr": {
+                    "stringUnit": {
+                        "state": "translated",
+                        "value": "Photo du défi"
+                    }
+                }
+            }
+        },
+        "fight-photo.of-total": {
+            "extractionState": "manual",
+            "localizations": {
+                "en": {
+                    "stringUnit": {
+                        "state": "translated",
+                        "value": "of %lld"
+                    }
+                },
+                "fr": {
+                    "stringUnit": {
+                        "state": "translated",
+                        "value": "sur %lld"
+                    }
+                }
+            }
+        },
+        "on this photo": {
+            "localizations": {
+                "fr": {
+                    "stringUnit": {
+                        "state": "translated",
+                        "value": "présents sur la photo"
+                    }
+                }
+            }
+        },
+        "Why it takes a while.": {
+            "localizations": {
+                "fr": {
+                    "stringUnit": {
+                        "state": "translated",
+                        "value": "Pourquoi ça prend du temps."
+                    }
+                }
+            }
+        },
+        "Each new photo costs us money to draw. So we wait an hour after someone joins or changes companion, then draw one photo with all the changes. Each fight gets up to 2 new photos a day.": {
+            "localizations": {
+                "fr": {
+                    "stringUnit": {
+                        "state": "translated",
+                        "value": "Chaque nouvelle photo nous coûte de l’argent à dessiner. Alors on attend une heure après qu’une personne rejoint le défi ou change de compagnon, puis on dessine une seule photo avec tous les changements. Chaque défi reçoit au plus 2 nouvelles photos par jour."
+                    }
+                }
+            }
+        },
+        "Shows who is on this photo.": {
+            "localizations": {
+                "fr": {
+                    "stringUnit": {
+                        "state": "translated",
+                        "value": "Montre qui est sur cette photo."
+                    }
+                }
+            }
+        },
+        "fight-photo.drawn-today": {
+            "extractionState": "manual",
+            "localizations": {
+                "en": {
+                    "stringUnit": {
+                        "state": "translated",
+                        "value": "Drawn today at %@."
+                    }
+                },
+                "fr": {
+                    "stringUnit": {
+                        "state": "translated",
+                        "value": "Dessinée aujourd’hui à %@."
+                    }
+                }
+            }
+        },
+        "fight-photo.drawn-yesterday": {
+            "extractionState": "manual",
+            "localizations": {
+                "en": {
+                    "stringUnit": {
+                        "state": "translated",
+                        "value": "Drawn yesterday at %@."
+                    }
+                },
+                "fr": {
+                    "stringUnit": {
+                        "state": "translated",
+                        "value": "Dessinée hier à %@."
+                    }
+                }
+            }
+        },
+        "fight-photo.drawn-on": {
+            "extractionState": "manual",
+            "localizations": {
+                "en": {
+                    "stringUnit": {
+                        "state": "translated",
+                        "value": "Drawn on %1$@ at %2$@."
+                    }
+                },
+                "fr": {
+                    "stringUnit": {
+                        "state": "translated",
+                        "value": "Dessinée le %1$@ à %2$@."
+                    }
+                }
+            }
+        },
+        "fight-photo.drawing": {
+            "extractionState": "manual",
+            "localizations": {
+                "en": {
+                    "stringUnit": {
+                        "state": "translated",
+                        "value": "The new photo with %@ is being drawn. Ready in a few minutes."
+                    }
+                },
+                "fr": {
+                    "stringUnit": {
+                        "state": "translated",
+                        "value": "La nouvelle photo avec %@ est en train d’être dessinée. Prête dans quelques minutes."
+                    }
+                }
+            }
+        },
+        "fight-photo.joins-today.one": {
+            "extractionState": "manual",
+            "localizations": {
+                "en": {
+                    "stringUnit": {
+                        "state": "translated",
+                        "value": "%1$@ joins the photo around %2$@. In %3$@."
+                    }
+                },
+                "fr": {
+                    "stringUnit": {
+                        "state": "translated",
+                        "value": "%1$@ rejoint la photo vers %2$@. Dans %3$@."
+                    }
+                }
+            }
+        },
+        "fight-photo.joins-today.many": {
+            "extractionState": "manual",
+            "localizations": {
+                "en": {
+                    "stringUnit": {
+                        "state": "translated",
+                        "value": "%1$@ join the photo around %2$@. In %3$@."
+                    }
+                },
+                "fr": {
+                    "stringUnit": {
+                        "state": "translated",
+                        "value": "%1$@ rejoignent la photo vers %2$@. Dans %3$@."
+                    }
+                }
+            }
+        },
+        "fight-photo.joins-today.you": {
+            "extractionState": "manual",
+            "localizations": {
+                "en": {
+                    "stringUnit": {
+                        "state": "translated",
+                        "value": "%1$@ join the photo around %2$@. In %3$@."
+                    }
+                },
+                "fr": {
+                    "stringUnit": {
+                        "state": "translated",
+                        "value": "%1$@ rejoignez la photo vers %2$@. Dans %3$@."
+                    }
+                }
+            }
+        },
+        "fight-photo.joins-tomorrow.one": {
+            "extractionState": "manual",
+            "localizations": {
+                "en": {
+                    "stringUnit": {
+                        "state": "translated",
+                        "value": "%1$@ joins tomorrow’s photo around %2$@."
+                    }
+                },
+                "fr": {
+                    "stringUnit": {
+                        "state": "translated",
+                        "value": "%1$@ rejoint la photo de demain vers %2$@."
+                    }
+                }
+            }
+        },
+        "fight-photo.joins-tomorrow.many": {
+            "extractionState": "manual",
+            "localizations": {
+                "en": {
+                    "stringUnit": {
+                        "state": "translated",
+                        "value": "%1$@ join tomorrow’s photo around %2$@."
+                    }
+                },
+                "fr": {
+                    "stringUnit": {
+                        "state": "translated",
+                        "value": "%1$@ rejoignent la photo de demain vers %2$@."
+                    }
+                }
+            }
+        },
+        "fight-photo.joins-tomorrow.you": {
+            "extractionState": "manual",
+            "localizations": {
+                "en": {
+                    "stringUnit": {
+                        "state": "translated",
+                        "value": "%1$@ join tomorrow’s photo around %2$@."
+                    }
+                },
+                "fr": {
+                    "stringUnit": {
+                        "state": "translated",
+                        "value": "%1$@ rejoignez la photo de demain vers %2$@."
+                    }
+                }
+            }
+        },
+        "fight-photo.joins-next.one": {
+            "extractionState": "manual",
+            "localizations": {
+                "en": {
+                    "stringUnit": {
+                        "state": "translated",
+                        "value": "%@ joins the next photo."
+                    }
+                },
+                "fr": {
+                    "stringUnit": {
+                        "state": "translated",
+                        "value": "%@ rejoint la prochaine photo."
+                    }
+                }
+            }
+        },
+        "fight-photo.joins-next.many": {
+            "extractionState": "manual",
+            "localizations": {
+                "en": {
+                    "stringUnit": {
+                        "state": "translated",
+                        "value": "%@ join the next photo."
+                    }
+                },
+                "fr": {
+                    "stringUnit": {
+                        "state": "translated",
+                        "value": "%@ rejoignent la prochaine photo."
+                    }
+                }
+            }
+        },
+        "fight-photo.joins-next.you": {
+            "extractionState": "manual",
+            "localizations": {
+                "en": {
+                    "stringUnit": {
+                        "state": "translated",
+                        "value": "%@ join the next photo."
+                    }
+                },
+                "fr": {
+                    "stringUnit": {
+                        "state": "translated",
+                        "value": "%@ rejoignez la prochaine photo."
+                    }
+                }
+            }
+        },
+        "You have reached today's drawing limit. It resets at midnight UTC.": {
+            "localizations": {
+                "fr": {
+                    "stringUnit": {
+                        "state": "translated",
+                        "value": "Vous avez atteint la limite de dessins du jour. Elle est réinitialisée à minuit UTC."
+                    }
+                }
+            }
+        },
+        "Drawing is busy right now. Try again later.": {
+            "localizations": {
+                "fr": {
+                    "stringUnit": {
+                        "state": "translated",
+                        "value": "Les dessins sont très demandés en ce moment. Réessayez plus tard."
+                    }
+                }
+            }
+        },
+        "New companion: when you are about to pay, Refer a friend sends your link, and you each get one for free.": {
+            "localizations": {
+                "fr": {
+                    "stringUnit": {
+                        "state": "translated",
+                        "value": "Nouveau compagnon : au moment de payer, Parrainer un ami envoie ton lien, et vous en recevez chacun un gratuit."
+                    }
+                }
+            }
+        },
+        "Refer a friend, you each get one for free": {
+            "localizations": {
+                "fr": {
+                    "stringUnit": {
+                        "state": "translated",
+                        "value": "Parraine un ami, vous en recevez chacun un gratuit"
+                    }
+                }
+            }
+        },
+        "Final standings are unavailable for this fight.": {
+            "localizations": {
+                "fr": {
+                    "stringUnit": {
+                        "state": "translated",
+                        "value": "Le classement final de ce Fight est indisponible."
+                    }
+                }
+            }
+        },
+        "Wall of Honor": {
+            "localizations": {
+                "fr": {
+                    "stringUnit": {
+                        "state": "translated",
+                        "value": "Palmarès"
+                    }
+                }
+            }
+        },
+        "Your wall is empty": {
+            "localizations": {
+                "fr": {
+                    "stringUnit": {
+                        "state": "translated",
+                        "value": "Votre palmarès est vide"
+                    }
+                }
+            }
+        },
+        "Win a fight, finish second out of at least three people, or third out of at least four.": {
+            "localizations": {
+                "fr": {
+                    "stringUnit": {
+                        "state": "translated",
+                        "value": "Gagnez un Fight, terminez deuxième sur au moins trois participants ou troisième sur au moins quatre."
+                    }
+                }
+            }
+        },
+        "Start a fight": {
+            "localizations": {
+                "fr": {
+                    "stringUnit": {
+                        "state": "translated",
+                        "value": "Créer un Fight"
+                    }
+                }
+            }
+        },
+        "win": {
+            "localizations": {
+                "fr": {
+                    "stringUnit": {
+                        "state": "translated",
+                        "value": "victoire"
+                    }
+                }
+            }
+        },
+        "wins": {
+            "localizations": {
+                "fr": {
+                    "stringUnit": {
+                        "state": "translated",
+                        "value": "victoires"
+                    }
+                }
+            }
+        },
+        "gold": {
+            "localizations": {
+                "fr": {
+                    "stringUnit": {
+                        "state": "translated",
+                        "value": "or"
+                    }
+                }
+            }
+        },
+        "silver": {
+            "localizations": {
+                "fr": {
+                    "stringUnit": {
+                        "state": "translated",
+                        "value": "argent"
+                    }
+                }
+            }
+        },
+        "bronze": {
+            "localizations": {
+                "fr": {
+                    "stringUnit": {
+                        "state": "translated",
+                        "value": "bronze"
+                    }
+                }
+            }
+        },
+        "honor.wins": {
+            "extractionState": "manual",
+            "localizations": {
+                "en": {
+                    "variations": {
+                        "plural": {
+                            "one": {
+                                "stringUnit": {
+                                    "state": "translated",
+                                    "value": "%lld win"
+                                }
+                            },
+                            "other": {
+                                "stringUnit": {
+                                    "state": "translated",
+                                    "value": "%lld wins"
+                                }
+                            }
+                        }
+                    }
+                },
+                "fr": {
+                    "variations": {
+                        "plural": {
+                            "one": {
+                                "stringUnit": {
+                                    "state": "translated",
+                                    "value": "%lld victoire"
+                                }
+                            },
+                            "other": {
+                                "stringUnit": {
+                                    "state": "translated",
+                                    "value": "%lld victoires"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "honor.podiums": {
+            "extractionState": "manual",
+            "localizations": {
+                "en": {
+                    "variations": {
+                        "plural": {
+                            "one": {
+                                "stringUnit": {
+                                    "state": "translated",
+                                    "value": "%lld podium"
+                                }
+                            },
+                            "other": {
+                                "stringUnit": {
+                                    "state": "translated",
+                                    "value": "%lld podiums"
+                                }
+                            }
+                        }
+                    }
+                },
+                "fr": {
+                    "variations": {
+                        "plural": {
+                            "one": {
+                                "stringUnit": {
+                                    "state": "translated",
+                                    "value": "%lld podium"
+                                }
+                            },
+                            "other": {
+                                "stringUnit": {
+                                    "state": "translated",
+                                    "value": "%lld podiums"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "honor.record": {
+            "extractionState": "manual",
+            "localizations": {
+                "en": {
+                    "stringUnit": {
+                        "state": "translated",
+                        "value": "%1$@ in %2$@"
+                    }
+                },
+                "fr": {
+                    "stringUnit": {
+                        "state": "translated",
+                        "value": "%1$@ sur %2$@"
+                    }
+                }
+            }
+        },
+        "honor.filter": {
+            "extractionState": "manual",
+            "localizations": {
+                "en": {
+                    "stringUnit": {
+                        "state": "translated",
+                        "value": "Only %@ places"
+                    }
+                },
+                "fr": {
+                    "stringUnit": {
+                        "state": "translated",
+                        "value": "Classement : %@ uniquement"
+                    }
+                }
+            }
+        },
+        "honor.duel": {
+            "extractionState": "manual",
+            "localizations": {
+                "en": {
+                    "stringUnit": {
+                        "state": "translated",
+                        "value": "1v1 with %@"
+                    }
+                },
+                "fr": {
+                    "stringUnit": {
+                        "state": "translated",
+                        "value": "Duel avec %@"
+                    }
+                }
+            }
+        },
+        "honor.more": {
+            "extractionState": "manual",
+            "localizations": {
+                "en": {
+                    "variations": {
+                        "plural": {
+                            "one": {
+                                "stringUnit": {
+                                    "state": "translated",
+                                    "value": "%lld more person"
+                                }
+                            },
+                            "other": {
+                                "stringUnit": {
+                                    "state": "translated",
+                                    "value": "%lld more people"
+                                }
+                            }
+                        }
+                    }
+                },
+                "fr": {
+                    "variations": {
+                        "plural": {
+                            "one": {
+                                "stringUnit": {
+                                    "state": "translated",
+                                    "value": "%lld autre personne"
+                                }
+                            },
+                            "other": {
+                                "stringUnit": {
+                                    "state": "translated",
+                                    "value": "%lld autres personnes"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "honor.loser": {
+            "extractionState": "manual",
+            "localizations": {
+                "en": {
+                    "stringUnit": {
+                        "state": "translated",
+                        "value": "Loser's action · %1$@: %2$@"
+                    }
+                },
+                "fr": {
+                    "stringUnit": {
+                        "state": "translated",
+                        "value": "Gage · %1$@ : %2$@"
+                    }
+                }
+            }
+        },
+        "honor.action": {
+            "extractionState": "manual",
+            "localizations": {
+                "en": {
+                    "stringUnit": {
+                        "state": "translated",
+                        "value": "Loser's action · %@"
+                    }
+                },
+                "fr": {
+                    "stringUnit": {
+                        "state": "translated",
+                        "value": "Gage · %@"
+                    }
+                }
+            }
+        },
+        "Tap the medal on Profile to open your Wall of Honor. See your wins and podium finishes, filter by medal, and revisit each fight.": {
+            "localizations": {
+                "fr": {
+                    "stringUnit": {
+                        "state": "translated",
+                        "value": "Touchez la médaille sur votre profil pour ouvrir votre palmarès. Retrouvez vos victoires et vos podiums, filtrez par médaille et consultez le détail de chaque Fight."
+                    }
+                }
+            }
+        },
         "Profile now shows your companion in the same pose as Fights, from today's steps. New post: Choose starts with nothing ticked, and fights that are over leave the list. New companion: Create another works at every step, and “Pick the words we draw” is now “Pick from our suggestions”.": {
             "localizations": {
                 "fr": {
@@ -13373,16 +14029,6 @@
                 }
             }
         },
-        "You have reached today's AI limit. It resets at midnight UTC.": {
-            "localizations": {
-                "fr": {
-                    "stringUnit": {
-                        "state": "translated",
-                        "value": "Vous avez atteint la limite IA du jour. Elle est réinitialisée à minuit UTC."
-                    }
-                }
-            }
-        },
         "Your previous request is still unresolved. Check its status.": {
             "localizations": {
                 "fr": {
@@ -13399,16 +14045,6 @@
                     "stringUnit": {
                         "state": "translated",
                         "value": "Cette demande a déjà été utilisée avec des paramètres différents."
-                    }
-                }
-            }
-        },
-        "AI is busy. Try again later.": {
-            "localizations": {
-                "fr": {
-                    "stringUnit": {
-                        "state": "translated",
-                        "value": "L’IA est occupée. Réessayez plus tard."
                     }
                 }
             }

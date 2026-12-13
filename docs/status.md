@@ -6,6 +6,19 @@ Do **not** restore removed surfaces. Do **not** build Strava, Active Minutes, Wo
 
 ---
 
+## App Store 1.4.0, prepared 13 Dec 2026
+
+[The release workflow](https://github.com/slooowshutter/FitFight/actions/runs/49130166836)
+created the 1.4.0 draft. App Store Connect confirmed `PREPARE_FOR_SUBMISSION` and
+`AFTER_APPROVAL`. Both listings have six complete screenshots. The review notes
+contain 3,770 characters and the contact fields are complete.
+
+The [published App Privacy details](https://apps.apple.com/us/app/fitfight-step-challenges/id6804230516)
+already list Product Interaction and User ID under Analytics and Crash Data under
+App Functionality. All three are linked to the user. Apple shows no tracking.
+These match the 1.4.0 privacy manifest. The English and French privacy pages
+disclose the PostHog account link and masked session replay. No label change was needed.
+
 ## App Store 1.3.0 submitted for review, 2 Nov 2026
 
 Marc asked on 2 Nov 2026 to ship everything merged in the last two weeks to TestFlight and

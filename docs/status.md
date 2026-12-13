@@ -25,7 +25,9 @@ the features before the version change. They do not verify a hosted migration.
 
 The version change leaves the API and database unchanged. For the fight photo sheet,
 apply `20261213120000_fight_group_image_status.sql` before the backend, then ship the app.
-The new `group_image` field is optional. Older clients still receive `group_image_url`.
+The new `group_image` field is optional. Pending invitees receive a null value because
+they cannot see the roster. Older clients still receive `group_image_url`. The photo
+sheet scrolls for large rosters and shows the draw date when no new photo is planned.
 The production migration waits for the `preview` merge into `main`. Before submission,
 verify App Privacy for PostHog and confirm automatic release after approval.
 

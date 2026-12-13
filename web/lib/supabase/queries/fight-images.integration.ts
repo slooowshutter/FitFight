@@ -168,6 +168,14 @@ test("a fight image waits for two runners, folds changes, respects the daily all
     const running = await groupImage();
     assert.deepEqual([running?.url, running?.next_at, running?.drawing], [webp, null, true], "drawing is true while the next image runs");
     assert.equal((await outsiderSees()).length, 0, "an outsider does not see the running image");
+    await database`
+        insert into public.fight_members (fight_id, user_id, state)
+        values (${fight}, ${outsider}, 'invited')
+    `;
+    const invited = (await readFightSnapshot(outsider, "UTC", database)).fights.find((item) => item.id === fight);
+    assert.equal(invited?.group_image_url, webp, "invitees keep the photo URL used by older builds");
+    assert.equal(invited?.group_image, null, "pending invitations do not reveal runner IDs or drawing details");
+
     await database`update private.fight_group_images set run_id = 'run-2' where id = ${second.job.id}`;
     const failure = { imageUrl: null, check: null, problems: ["facing left: 1"], pass: false };
     await finishFightImageAttempt(second.job.id, { ...failure, runId: "run-older" }, database);

@@ -51,7 +51,7 @@ export const fightSnapshotSchema = z.object({
             group_image_url: z.string().url().nullable().optional(),
             /**
              * The same newest ready image with the runners drawn on it, when the waiting one is due and whether
-             * one is drawing now. Null until an image is ready, absent from older responses.
+             * one is drawing now. Null without roster access or a ready image, absent from older responses.
              */
             group_image: z
                 .object({

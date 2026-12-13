@@ -328,7 +328,7 @@
         <script>
             "use strict";
             // Which app this page matches. Update both lines whenever a Swift change is mirrored here.
-            const MIRROR = { matches: "Fight photo sheet · Wall of Honor · Refer a friend on New companion · 1.4.0", updated: "13 Dec 2026" };
+            const MIRROR = { matches: "Fight photo details by roster · Wall of Honor · Refer a friend on New companion · 1.4.0", updated: "13 Dec 2026" };
             const STORE_KEY = "fitfight-app-mirror";
             // Bump when the fake data shape changes, so saved data from an older page is replaced.
             const DATA_VERSION = 5;
@@ -4185,7 +4185,8 @@
             const racers = racing(f).map((s) => s.person);
             const on = racers.filter((id) => f.photo.on.includes(id));
             const missing = racers.filter((id) => !f.photo.on.includes(id));
-            const state = PHOTO_STATES.includes(p.state) ? p.state : missing.length ? "waiting" : "current";
+            const scheduled = missing.length && !hasPassedDeadline(f) && Date.parse(f.photo.nextAt) < Date.parse(f.windowEnd);
+            const state = PHOTO_STATES.includes(p.state) ? p.state : scheduled ? "waiting" : "current";
             const late = andList(missing.map(nameOf));
             const verb = missing.length === 1 && !isYou(missing[0]) ? "joins" : "join";
             const drawn = new Date(f.photo.drawnAt);
@@ -4195,11 +4196,10 @@
                 limit: `${late} ${verb} tomorrow’s photo around 09:12.`,
                 current: `Drawn ${drawn.toDateString() === new Date().toDateString() ? "today" : drawn.toDateString() === new Date(Date.now() - 86_400_000).toDateString() ? "yesterday" : `on ${drawn.toLocaleDateString("en-US", { month: "short", day: "numeric" })}`} at ${clock(drawn)}.`,
             }[state];
-            const shown = state === "current" ? on : [...on, ...missing];
             const person = (id, later) => `<span class="fp-person">${avatar(id, 48, { style: later ? "opacity:0.45" : "" })}<span class="t-micro ${later ? "fp-gold" : "c-2"}">${esc(nameOf(id))}</span></span>`;
-            return `<div class="fp">${FF.sheetHeader("Fight photo")}
-                <div class="vstack" style="gap:4px"><span class="hstack" style="gap:8px;align-items:baseline"><span class="fp-count">${on.length}<span class="c-3"> of ${shown.length}</span></span><span class="t-label c-2">on this photo</span></span><span class="t-caption ${state === "current" ? "c-2" : "fp-gold"}">${esc(line)}</span></div>
-                <div class="fp-people">${on.map((id) => person(id, false)).join("")}${state === "current" ? "" : missing.map((id) => person(id, true)).join("")}</div>
+            return `<div class="fp" data-scroll>${FF.sheetHeader("Fight photo")}
+                <div class="vstack" style="gap:4px"><span class="hstack" style="gap:8px;align-items:baseline"><span class="fp-count">${on.length}<span class="c-3"> of ${racers.length}</span></span><span class="t-label c-2">on this photo</span></span><span class="t-caption ${state === "current" ? "c-2" : "fp-gold"}">${esc(line)}</span></div>
+                <div class="fp-people">${on.map((id) => person(id, false)).join("")}${missing.map((id) => person(id, true)).join("")}</div>
                 <p class="t-caption c-2 fp-why"><b>Why it takes a while.</b> ${esc(PHOTO_WHY)}</p>
             </div>`;
         },
@@ -4218,7 +4218,7 @@
         .fdv-photo { position: relative; display: block; width: calc(100% + 16px); margin: 0 -8px; aspect-ratio: 3 / 2; padding: 0; border: 0; background: none; cursor: pointer; transition: transform 0.2s var(--ease); }
         .fdv-photo img { width: 100%; height: 100%; object-fit: contain; display: block; }
         .fdv-photo:active { transform: scale(0.985); }
-        .fp { --fpGold: var(--gold); display: flex; flex-direction: column; gap: 16px; padding: 12px 20px 24px; background: var(--overlay); color: var(--text); }
+        .fp { --fpGold: var(--gold); overflow-y: auto; display: flex; flex-direction: column; gap: 16px; padding: 12px 20px 24px; background: var(--overlay); color: var(--text); }
         [data-theme="day"] .fp { --fpGold: color-mix(in srgb, var(--gold) 58%, var(--text)); }
         .fp-gold { color: var(--fpGold); }
         .fp .ff-sheet-header { margin-bottom: -4px; }

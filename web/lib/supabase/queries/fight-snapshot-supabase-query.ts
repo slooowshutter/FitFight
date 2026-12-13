@@ -73,7 +73,7 @@ export async function readFightSnapshot(
                         then ends_at + final_sync_grace_seconds * interval '1 second' end as grace_ends_at,
                     ready.url as group_image_url,
                     -- A fight has at most one waiting or running image (fight_group_images_one_open).
-                    case when ready.url is not null then jsonb_build_object(
+                    case when ready.url is not null and private.current_user_is_roster_member(fight.id) then jsonb_build_object(
                         'url', ready.url,
                         'drawn_at', ready.finished_at,
                         'runner_ids', coalesce(jsonb_path_query_array(ready.runners, '$[*].userId'), '[]'::jsonb),

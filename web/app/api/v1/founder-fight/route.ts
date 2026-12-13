@@ -1,3 +1,5 @@
+import { after } from "next/server";
+import { queueFightImages } from "@/lib/domain/fight-images/advance";
 import { apiRoute, corsPreflight, json } from "@/lib/http";
 import { createDatabaseClient } from "@/lib/supabase/postgres";
 import { verifyUser } from "@/lib/supabase/queries/auth-supabase-query";
@@ -10,7 +12,9 @@ export const dynamic = "force-dynamic";
 export const POST = apiRoute(async (request) => {
     const { userId } = await verifyUser(request);
     const database = createDatabaseClient();
-    return json(await createFounderFight(userId, await readFounderId(database), database));
+    const fight = await createFounderFight(userId, await readFounderId(database), database);
+    after(() => queueFightImages({ fightIds: [fight.id] }));
+    return json(fight);
 });
 
 export const OPTIONS = corsPreflight;

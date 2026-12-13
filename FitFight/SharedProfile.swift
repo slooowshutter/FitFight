@@ -235,6 +235,16 @@ struct ProfileHistoryRow: Decodable, Equatable, Identifiable {
     /// Fights together only: your place, and your result against this person once the Fight counts.
     let viewerPlacement: Int?
     let headToHead: String?
+
+    /// A draw can have rank one. Only the server's outright wins earn gold.
+    var medalPlace: Int? {
+        guard counted, let placement, placement < fieldSize else { return nil }
+        switch (placement, result) {
+        case (1, "win"), (2, "loss"), (3, "loss"): return placement
+        default: return nil
+        }
+    }
+
     enum CodingKeys: String, CodingKey {
         case id, name, category, result, placement, counted, complete
         case fightId = "fight_id", startsAt = "starts_at", endsAt = "ends_at", fieldSize = "field_size"

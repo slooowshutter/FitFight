@@ -46,6 +46,8 @@ export type CloseDueResult = {
     checked: number;
     closed: number;
     fightIds: string[];
+    /** New rounds of repeating fights. */
+    minted: string[];
     notifications: Awaited<ReturnType<typeof processNotificationOutbox>>;
 };
 
@@ -109,13 +111,14 @@ export async function closeDueFights(
         fightIds.push(...await recalculateIds(rows.map((row) => row.id), now, database));
         if (rows.length < BATCH) break;
     }
-    await mintDueRecurringFights(admin, now);
+    const minted = await mintDueRecurringFights(admin, now);
     await enqueueScheduledNotifications(database, now);
     const notifications = await processNotificationOutbox(now, database);
     return {
         checked,
         closed: fightIds.length,
         fightIds,
+        minted,
         notifications,
     };
 }
@@ -170,12 +173,15 @@ export async function closeDueFightsForUser(
         now,
         database,
     );
+    const minted: string[] = [];
     for (const previousFightId of recurring.slice(0, BATCH)) {
-        await mintNextRecurringFight(previousFightId, now, database);
+        const nextId = await mintNextRecurringFight(previousFightId, now, database);
+        if (nextId && nextId !== previousFightId) minted.push(nextId);
     }
     return {
         checked: candidates.length,
         closed: fightIds.length,
         fightIds,
+        minted,
     };
 }

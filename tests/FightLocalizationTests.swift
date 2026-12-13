@@ -130,6 +130,26 @@ enum Stage { case session }
         precondition(model.fights[1].listSubtitle.hasPrefix("Pending"))
         precondition(model.fights[2].listSubtitle.hasPrefix("Leading by "))
         let original = model.fights
+        let finalID = UUID(uuidString: original[0].id)!
+        func win(_ id: UUID?) -> ProfileHistoryRow {
+            ProfileHistoryRow(
+                id: UUID(), fightId: id, name: id == nil ? nil : "Pending",
+                startsAt: "2026-09-15T12:00:00Z", endsAt: "2026-09-16T12:00:00Z",
+                category: "private", result: "win", placement: 1, fieldSize: 2,
+                counted: true, complete: true, viewerPlacement: nil, headToHead: nil
+            )
+        }
+        let medal = HonorFinish.results([win(finalID)], rounds: original)[0]
+        precondition(medal.summary.contains("1v1 with @leading_by") && medal.placement.contains(" of 2"))
+        precondition(medal.standings.map(\.score) == [4000, 3000] && medal.loser?.name == "@leading_by")
+        precondition(medal.action == original[0].actionText)
+        var tied = original[0]
+        tied.standings[0].rank = 2
+        precondition(HonorFinish.results([win(finalID)], rounds: [tied])[0].loser == nil)
+        let hidden = HonorFinish.results([win(nil)], rounds: original)[0]
+        precondition(hidden.name == "Fight result" && hidden.standings.isEmpty && hidden.action == nil)
+        let unavailable = HonorFinish.results([win(UUID()), win(UUID(uuidString: original[1].id))], rounds: original)
+        precondition(unavailable.count == 2 && unavailable.allSatisfy { $0.standings.isEmpty && $0.action == nil })
         var joinPreview = model.fights[3]
         joinPreview.pendingJoin = true
         model.pendingJoinable = joinPreview
@@ -138,6 +158,8 @@ enum Stage { case session }
         AppLocalization.apply(.fr)
         harness.languageChanged()
         await harness.changeTask?.value
+        precondition(medal.summary.contains("Duel avec @leading_by") && medal.placement.contains(" sur 2"))
+        precondition(medal.name == "Pending" && medal.action == "The loser says Leading by, then Ended.")
         precondition(model.fights[0].endedLabel!.hasPrefix("Terminé le "),
                      "Ended must switch to French even when every Fight request fails")
         precondition(model.fights[1].listSubtitle.hasPrefix("En attente"),

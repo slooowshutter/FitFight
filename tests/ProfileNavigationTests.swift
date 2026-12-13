@@ -77,6 +77,20 @@ enum FightComposer {
 
     @MainActor static func main() async {
         NSTimeZone.default = TimeZone(secondsFromGMT: 0)!
+        let medals: [(String, Int?, Int, Bool, Int?)] = [
+            ("win", 1, 2, true, 1), ("win", 1, 1, true, nil), ("draw", 1, 3, true, nil),
+            ("loss", 2, 2, true, nil), ("loss", 2, 3, true, 2), ("loss", 3, 3, true, nil),
+            ("loss", 3, 4, true, 3), ("loss", 4, 5, true, nil), ("withdrawn", nil, 4, true, nil),
+            ("incomplete", 2, 4, true, nil), ("win", 1, 2, false, nil), ("removed", 2, 4, false, nil)
+        ]
+        for (result, placement, size, counted, expected) in medals {
+            let row = ProfileHistoryRow(
+                id: UUID(), fightId: nil, name: nil, startsAt: "2026-09-10", endsAt: "2026-09-17",
+                category: "private", result: result, placement: placement, fieldSize: size,
+                counted: counted, complete: true, viewerPlacement: nil, headToHead: nil
+            )
+            check(row.medalPlace == expected, "Medal for \(result) in place \(placement ?? 0) of \(size), counted \(counted)")
+        }
         let model = AppModel()
         let composer = ComposerState(model: model)
         for seconds in [5 * 86_400, 3 * 86_400 - 3600, 14 * 86_400 + 3600] {

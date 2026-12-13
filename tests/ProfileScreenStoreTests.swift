@@ -10,11 +10,13 @@ struct TestSession { let user: TestUser }
     static var profiles: [CheckedContinuation<SharedProfile, Error>] = []
     static var histories: [CheckedContinuation<ProfileHistoryPage, Error>] = []
     static var sharedHistoryRequests: [Bool] = []
+    static var cursors: [UUID?] = []
     func sharedProfile(userID: UUID, preview: String?, accessToken: String) async throws -> SharedProfile {
         try await withCheckedThrowingContinuation { Self.profiles.append($0) }
     }
     func profileHistory(userID: UUID, shared: Bool, cursor: UUID? = nil, accessToken: String) async throws -> ProfileHistoryPage {
         Self.sharedHistoryRequests.append(shared)
+        Self.cursors.append(cursor)
         return try await withCheckedThrowingContinuation { Self.histories.append($0) }
     }
 }
@@ -112,13 +114,52 @@ struct TestSession { let user: TestUser }
         FitFightAPI.histories.removeFirst().resume(returning: history)
         await own.value
 
+        let accountID = session.authSession!.user.id
+        let silver = ProfileHistoryRow(
+            id: UUID(), fightId: UUID(), name: "Group", startsAt: "2026-09-01T00:00:00Z", endsAt: "2026-09-08T00:00:00Z",
+            category: "private", result: "loss", placement: 2, fieldSize: 4, counted: true, complete: true,
+            viewerPlacement: nil, headToHead: nil
+        )
+        let cancelled = ProfileHistoryRow(
+            id: UUID(), fightId: nil, name: nil, startsAt: silver.startsAt, endsAt: silver.endsAt,
+            category: "private", result: "cancelled", placement: 1, fieldSize: 4, counted: false, complete: nil,
+            viewerPlacement: nil, headToHead: nil
+        )
+        let wall = Task { try await ProfileScreenStore.medalHistory(userID: accountID, session: session) }
+        await until { FitFightAPI.histories.count == 1 }
+        precondition(FitFightAPI.cursors.last! == nil)
+        FitFightAPI.histories.removeFirst().resume(returning: history)
+        await until { FitFightAPI.histories.count == 1 }
+        precondition(FitFightAPI.cursors.last! == history.nextCursor, "Continue after a page with no medals")
+        precondition(FitFightAPI.sharedHistoryRequests.suffix(2).allSatisfy { !$0 })
+        FitFightAPI.histories.removeFirst().resume(returning: ProfileHistoryPage(results: [silver, cancelled], nextCursor: nil))
+        let all = try await wall.value
+        precondition(all.played == 2 && all.podiums == [silver], "Every counted result contributes to played")
+
+        let interrupted = Task { try await ProfileScreenStore.medalHistory(userID: accountID, session: session) }
+        await until { FitFightAPI.histories.count == 1 }
+        FitFightAPI.histories.removeFirst().resume(returning: history)
+        await until { FitFightAPI.histories.count == 1 }
+        FitFightAPI.histories.removeFirst().resume(throwing: URLError(.notConnectedToInternet))
+        do {
+            _ = try await interrupted.value
+            preconditionFailure("An interrupted page must not publish incomplete totals")
+        } catch let error as URLError { precondition(error.code == .notConnectedToInternet) }
+
+        let oldWall = Task { try await ProfileScreenStore.medalHistory(userID: accountID, session: session) }
+        await until { FitFightAPI.histories.count == 1 }
         let accountSwitch = Task { await store.load(userID: shared.identity.userId, session: session, preview: "friend") }
         await until { FitFightAPI.profiles.count == 1 }
         session.authSession = TestSession(user: TestUser(id: UUID()))
         store.clear()
+        FitFightAPI.histories.removeFirst().resume(returning: ProfileHistoryPage(results: [silver], nextCursor: nil))
+        do {
+            _ = try await oldWall.value
+            preconditionFailure("Do not show medals from a previous account")
+        } catch is CancellationError {}
         FitFightAPI.profiles.removeFirst().resume(returning: shared)
         await accountSwitch.value
         precondition(store.profile == nil && !store.loading)
-        print("Profile state: DTOs, redaction, reversed responses, Load more retry, account switch passed")
+        print("Profile state, redaction, response order, medal pagination, retries and account isolation passed")
     }
 }

@@ -23,6 +23,7 @@ struct YouView: View {
     @State private var confirmDelete = false
     @State private var showingSettings = false
     @State private var showingDashboard = false
+    @State private var showingWallOfHonor = false
     @State private var showingOnboardingPreview = false
     @State private var showingSlideHapticsLab = false
     @State private var showingBroadcastCompose = false
@@ -70,6 +71,11 @@ struct YouView: View {
             }
         }
         .navigationDestination(isPresented: $showingSettings) { settingsScreen }
+        .navigationDestination(isPresented: $showingWallOfHonor) {
+            if let userID = session.authSession?.user.id ?? CompanionPreview.youID {
+                WallOfHonorView(userID: userID).id(userID)
+            }
+        }
         .navigationDestination(isPresented: $showingDashboard) {
             DashboardView(
                 sports: activity.sports, days: activity.days, statistics: ownProfile?.stepStatistics,
@@ -193,6 +199,23 @@ struct YouView: View {
                         .ffType(.caption).foregroundStyle(theme.textSecondary)
                 }
                 Spacer(minLength: 4)
+                let wins = CompanionPreview.isEnabled && model.fights.isEmpty ? 0 : ownProfile?.record?.wins ?? 0
+                headerButton("medal", label: String(appLocalized: "Wall of Honor")) { showingWallOfHonor = true }
+                    .overlay(alignment: .topTrailing) {
+                        if wins > 0 {
+                            Text(verbatim: wins.formatted())
+                                .ffType(.micro).fontWeight(.heavy)
+                                .foregroundStyle(theme.mode == .night ? theme.goldInk : theme.medalGoldWash)
+                                .padding(.horizontal, 5)
+                                .frame(minWidth: 20, minHeight: 18)
+                                .background(theme.medalGold, in: Capsule())
+                                .overlay(Capsule().stroke(theme.bg, lineWidth: 2))
+                                .offset(x: 5, y: -3)
+                                .allowsHitTesting(false)
+                                .accessibilityHidden(true)
+                        }
+                    }
+                    .accessibilityValue(String(appLocalized: "honor.wins", defaultValue: "\(wins) wins"))
                 headerButton(nil, label: String(appLocalized: "Dashboard")) { showingDashboard = true }
                 headerButton("gearshape", label: String(appLocalized: "Settings")) { showingSettings = true }
             }

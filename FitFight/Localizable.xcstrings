@@ -1,6 +1,324 @@
 {
     "sourceLanguage": "en",
     "strings": {
+        "Final standings are unavailable for this fight.": {
+            "localizations": {
+                "fr": {
+                    "stringUnit": {
+                        "state": "translated",
+                        "value": "Le classement final de ce Fight est indisponible."
+                    }
+                }
+            }
+        },
+        "Wall of Honor": {
+            "localizations": {
+                "fr": {
+                    "stringUnit": {
+                        "state": "translated",
+                        "value": "Palmarès"
+                    }
+                }
+            }
+        },
+        "Your wall is empty": {
+            "localizations": {
+                "fr": {
+                    "stringUnit": {
+                        "state": "translated",
+                        "value": "Votre palmarès est vide"
+                    }
+                }
+            }
+        },
+        "Win a fight, finish second out of at least three people, or third out of at least four.": {
+            "localizations": {
+                "fr": {
+                    "stringUnit": {
+                        "state": "translated",
+                        "value": "Gagnez un Fight, terminez deuxième sur au moins trois participants ou troisième sur au moins quatre."
+                    }
+                }
+            }
+        },
+        "Start a fight": {
+            "localizations": {
+                "fr": {
+                    "stringUnit": {
+                        "state": "translated",
+                        "value": "Créer un Fight"
+                    }
+                }
+            }
+        },
+        "win": {
+            "localizations": {
+                "fr": {
+                    "stringUnit": {
+                        "state": "translated",
+                        "value": "victoire"
+                    }
+                }
+            }
+        },
+        "wins": {
+            "localizations": {
+                "fr": {
+                    "stringUnit": {
+                        "state": "translated",
+                        "value": "victoires"
+                    }
+                }
+            }
+        },
+        "gold": {
+            "localizations": {
+                "fr": {
+                    "stringUnit": {
+                        "state": "translated",
+                        "value": "or"
+                    }
+                }
+            }
+        },
+        "silver": {
+            "localizations": {
+                "fr": {
+                    "stringUnit": {
+                        "state": "translated",
+                        "value": "argent"
+                    }
+                }
+            }
+        },
+        "bronze": {
+            "localizations": {
+                "fr": {
+                    "stringUnit": {
+                        "state": "translated",
+                        "value": "bronze"
+                    }
+                }
+            }
+        },
+        "honor.wins": {
+            "extractionState": "manual",
+            "localizations": {
+                "en": {
+                    "variations": {
+                        "plural": {
+                            "one": {
+                                "stringUnit": {
+                                    "state": "translated",
+                                    "value": "%lld win"
+                                }
+                            },
+                            "other": {
+                                "stringUnit": {
+                                    "state": "translated",
+                                    "value": "%lld wins"
+                                }
+                            }
+                        }
+                    }
+                },
+                "fr": {
+                    "variations": {
+                        "plural": {
+                            "one": {
+                                "stringUnit": {
+                                    "state": "translated",
+                                    "value": "%lld victoire"
+                                }
+                            },
+                            "other": {
+                                "stringUnit": {
+                                    "state": "translated",
+                                    "value": "%lld victoires"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "honor.podiums": {
+            "extractionState": "manual",
+            "localizations": {
+                "en": {
+                    "variations": {
+                        "plural": {
+                            "one": {
+                                "stringUnit": {
+                                    "state": "translated",
+                                    "value": "%lld podium"
+                                }
+                            },
+                            "other": {
+                                "stringUnit": {
+                                    "state": "translated",
+                                    "value": "%lld podiums"
+                                }
+                            }
+                        }
+                    }
+                },
+                "fr": {
+                    "variations": {
+                        "plural": {
+                            "one": {
+                                "stringUnit": {
+                                    "state": "translated",
+                                    "value": "%lld podium"
+                                }
+                            },
+                            "other": {
+                                "stringUnit": {
+                                    "state": "translated",
+                                    "value": "%lld podiums"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "honor.record": {
+            "extractionState": "manual",
+            "localizations": {
+                "en": {
+                    "stringUnit": {
+                        "state": "translated",
+                        "value": "%1$@ in %2$@"
+                    }
+                },
+                "fr": {
+                    "stringUnit": {
+                        "state": "translated",
+                        "value": "%1$@ sur %2$@"
+                    }
+                }
+            }
+        },
+        "honor.filter": {
+            "extractionState": "manual",
+            "localizations": {
+                "en": {
+                    "stringUnit": {
+                        "state": "translated",
+                        "value": "Only %@ places"
+                    }
+                },
+                "fr": {
+                    "stringUnit": {
+                        "state": "translated",
+                        "value": "Classement : %@ uniquement"
+                    }
+                }
+            }
+        },
+        "honor.duel": {
+            "extractionState": "manual",
+            "localizations": {
+                "en": {
+                    "stringUnit": {
+                        "state": "translated",
+                        "value": "1v1 with %@"
+                    }
+                },
+                "fr": {
+                    "stringUnit": {
+                        "state": "translated",
+                        "value": "Duel avec %@"
+                    }
+                }
+            }
+        },
+        "honor.more": {
+            "extractionState": "manual",
+            "localizations": {
+                "en": {
+                    "variations": {
+                        "plural": {
+                            "one": {
+                                "stringUnit": {
+                                    "state": "translated",
+                                    "value": "%lld more person"
+                                }
+                            },
+                            "other": {
+                                "stringUnit": {
+                                    "state": "translated",
+                                    "value": "%lld more people"
+                                }
+                            }
+                        }
+                    }
+                },
+                "fr": {
+                    "variations": {
+                        "plural": {
+                            "one": {
+                                "stringUnit": {
+                                    "state": "translated",
+                                    "value": "%lld autre personne"
+                                }
+                            },
+                            "other": {
+                                "stringUnit": {
+                                    "state": "translated",
+                                    "value": "%lld autres personnes"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "honor.loser": {
+            "extractionState": "manual",
+            "localizations": {
+                "en": {
+                    "stringUnit": {
+                        "state": "translated",
+                        "value": "Loser's action · %1$@: %2$@"
+                    }
+                },
+                "fr": {
+                    "stringUnit": {
+                        "state": "translated",
+                        "value": "Gage · %1$@ : %2$@"
+                    }
+                }
+            }
+        },
+        "honor.action": {
+            "extractionState": "manual",
+            "localizations": {
+                "en": {
+                    "stringUnit": {
+                        "state": "translated",
+                        "value": "Loser's action · %@"
+                    }
+                },
+                "fr": {
+                    "stringUnit": {
+                        "state": "translated",
+                        "value": "Gage · %@"
+                    }
+                }
+            }
+        },
+        "Tap the medal on Profile to open your Wall of Honor. See your wins and podium finishes, filter by medal, and revisit each fight.": {
+            "localizations": {
+                "fr": {
+                    "stringUnit": {
+                        "state": "translated",
+                        "value": "Touchez la médaille sur votre profil pour ouvrir votre palmarès. Retrouvez vos victoires et vos podiums, filtrez par médaille et consultez le détail de chaque Fight."
+                    }
+                }
+            }
+        },
         "feed.unread-count": {
             "extractionState": "manual",
             "localizations": {

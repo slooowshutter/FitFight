@@ -27,6 +27,13 @@ enum Changelog {
         ReleaseNote(
             version: "1.2.0",
             year: 2026,
+            month: 12,
+            day: 13,
+            notes: "Tap the medal on Profile to open your Wall of Honor. See your wins and podium finishes, filter by medal, and revisit each fight."
+        ),
+        ReleaseNote(
+            version: "1.2.0",
+            year: 2026,
             month: 10,
             day: 17,
             notes: "The Feed tab shows how many new posts people sent since you last opened it."

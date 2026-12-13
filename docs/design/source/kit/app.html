@@ -328,7 +328,7 @@
         <script>
             "use strict";
             // Which app this page matches. Update both lines whenever a Swift change is mirrored here.
-            const MIRROR = { matches: "develop 5f36e5e7", updated: "17 Oct 2026" };
+            const MIRROR = { matches: "Profile · Wall of Honor · 1.2.0", updated: "13 Dec 2026" };
             const STORE_KEY = "fitfight-app-mirror";
             // Bump when the fake data shape changes, so saved data from an older page is replaced.
             const DATA_VERSION = 1;
@@ -6639,6 +6639,7 @@
 
     // Changelog.swift, the 12 newest rows verbatim (newest first). Changelog.current is the first row of this marketing version.
     const CHANGELOG = [
+        ["1.2.0", "2026-12-13", "Tap the medal on Profile to open your Wall of Honor. See your wins and podium finishes, filter by medal, and revisit each fight."],
         ["1.2.0", "2026-10-17", "Opening FitFight no longer sometimes freezes on a blank Fights screen."],
         ["1.2.0", "2026-10-16", "Creating your own companion looks calmer: the step you are on uses the usual card, without the yellow border."],
         ["1.2.0", "2026-10-16", "Tap someone's name to open their Player card: your record against them in every Fight, 1v1 or group, your steps compared since you became friends, and your Fights together. Block is gone; Report stays. The flame next to Fights is your 10K streak, the days in a row you walked 10,000 steps."],
@@ -6650,7 +6651,6 @@
         ["1.2.0", "2026-10-16", "Repeating fights: History now opens with the rounds, racers, steps walked together and your place in each round, in gold, silver and bronze when you made the podium; tap one to see that round. Then an all-time leaderboard of wins, podiums and steps, and records showing who holds the best day and best round, with your own best under each, plus the closest finish and biggest win. Each past round shows the top 3 and you, with Show all for everyone."],
         ["1.2.0", "2026-10-16", "The top of Fights now shows how many of your live fights you lead, and New states the rule: Steps, highest total wins."],
         ["1.2.0", "2026-10-16", "Trophies now count every round each player has won in a fight, not only rounds won in a row. Everyone who has won a round shows a trophy, with ×N for more than one."],
-        ["1.2.0", "2026-10-16", "When Apple Health wakes FitFight in the background, your fights now refresh as soon as you open the app, instead of showing standings from the wake."],
     ].map(([version, date, notes], i) => ({ id: i, version, date, notes }));
 
     // What the server would send about each other person. record is [wins, losses, draws]; shares is their
@@ -6875,8 +6875,10 @@
         return { totalSteps: sum(values), averageSteps: values.length ? sum(values) / values.length : null, bestDaySteps: values.length ? Math.max(...values) : null, tenKDays: values.filter((v) => v >= 10000).length };
     }
     const ownRecord = () => {
+        if (S.scenario === "empty" || S.scenario === "loading") return { played: 0, wins: 0, draws: 0, losses: 0, winRate: null, categories: {}, excluded: 0 };
         const r = D().record;
-        return { played: r.played, wins: r.wins, draws: r.draws, losses: r.losses, winRate: r.played ? r.wins / r.played : null, categories: {}, excluded: 0 };
+        const played = r.played + GROUP_PODIUMS.length;
+        return { played, wins: r.wins, draws: r.draws, losses: r.losses + GROUP_PODIUMS.length, winRate: r.wins / played, categories: {}, excluded: 0 };
     };
     // SharedProfile for anyone: yourself, a preview of yourself for an audience, or another person.
     function profileOf(id, preview) {
@@ -6962,7 +6964,7 @@
         return `<div class="pf-head">
                 <button type="button" class="pf-avatar-btn" aria-label="Edit profile" data-on="pfPresent:editProfile">${companion(me, 48)}<span class="badge">${icon("pencil")}</span></button>
                 <div class="vstack grow" style="gap:2px;min-width:0"><span class="t-title ellipsis">${esc(me.name)}</span><span class="t-caption c-2">${esc(me.handle)}</span></div>
-                ${V("wall") !== "today" ? honorButton() : ""}
+                ${honorButton()}
                 <button type="button" class="pf-round" aria-label="Dashboard" data-on="pfPush:dashboard"><span class="pf-bars3"><i style="height:8px"></i><i style="height:16px"></i><i style="height:12px"></i></span></button>
                 <button type="button" class="pf-round" aria-label="Settings" data-on="push:settings">${icon("gearshape")}</button>
             </div>
@@ -6977,7 +6979,7 @@
         const best = recorded.length ? Math.max(...recorded) : null;
         const today = healthAvailable() ? D().todaySteps : null;
         const gap = today != null && average != null ? today - average : null;
-        const r = D().record;
+        const r = ownRecord();
         const workouts = D().workouts.filter((w) => w.minutes[30] > 0);
         const cell = (value, label, note) => `<div class="pf-cell"><span class="pf-cell-value">${value}</span><span class="pf-cell-label pf-fit"><span class="t-caption c-2">${esc(label)}</span>${note ? `<span class="t-micro c-faint">(${esc(note)})</span>` : ""}</span></div>`;
         return `<div class="ff-card pf-stats" style="margin-top:8px">
@@ -7239,9 +7241,15 @@
     // ProfileHistoryContent: name, result and place, date.
     const LABELS = { win: "Won", loss: "Lost", draw: "Draw", withdrawn: "Withdrew", removed: "Removed", incomplete: "Incomplete final sync", cancelled: "Cancelled", ongoing: "Ongoing", solo: "Solo Fight", not_entered: "Did not enter" };
     const historyContent = (row) => `<div class="vstack" style="gap:8px"><span class="t-heading">${esc(row.name || "Fight result")}</span><div class="hstack t-label"><span class="grow">${esc(LABELS[row.result] || "Historical result unavailable")}</span>${row.placement ? `<span>${row.placement} of ${row.fieldSize}</span>` : ""}</div><span class="t-caption c-2">${esc(String(row.endsAt).slice(0, 10))}</span></div>`;
-    const ownHistory = () => (S.scenario === "empty" || S.scenario === "loading" ? [] : D().profileHistory);
+    function ownHistory() {
+        if (S.scenario === "empty" || S.scenario === "loading") return [];
+        const groups = honorRows().filter((r) => r.place > 1).map((r) => ({
+            id: r.id, name: r.name, endsAt: iso(r.at), result: "loss", placement: r.place, fieldSize: r.size,
+        }));
+        return [...D().profileHistory, ...groups].sort((a, b) => new Date(b.endsAt) - new Date(a.endsAt));
+    }
     function dashboardFights(ui) {
-        const r = D().record;
+        const r = ownRecord();
         const filter = ui.filter || "all";
         const count = (value, label, cls) => `<div class="vstack" style="flex:1;align-items:center;gap:2px"><span class="${cls}" style="font-size:44px;font-weight:800">${value}</span><span class="t-caption c-2">${label}</span></div>`;
         const rows = ownHistory().filter((row) => filter === "all" || (filter === "won" && row.result === "win") || (filter === "drew" && row.result === "draw") || (filter === "lost" && row.result !== "win" && row.result !== "draw"));
@@ -7774,35 +7782,8 @@
         },
     });
 
-    // ─── Wall of Honor (proposal, not in the app) ───────────────────
-    // A Feedback request, 19 Sep 2026: "a place where I can see all challenges I already won. Like medals on a wall.
-    // With title and date of the challenge, what it was and whether I got 1st, second or third." Marc, 18 Oct: fights
-    // only, opened from a medal button next to Dashboard, every medal visible at once: gold in front, silver behind it
-    // a little to the right and higher, bronze behind that. 2nd place counts in fights of 3 or more people, 3rd in
-    // fights of 4 or more. Every option draws the same medals and the same fight list; only the arrangement differs.
-    variant("wall", {
-        title: "Wall of Honor · the medals",
-        note: "How your medals sit together at the top of the Wall of Honor. The fight list below is the same in every option.",
-        options: [
-            { id: "today", name: "Today", when: "The app as it is now: no Wall of Honor." },
-            { id: "stacks", name: "Three stacks", when: "Right if the totals matter most: a stack per metal, gold in front, silver behind it and higher, bronze behind that." },
-            { id: "cascade", name: "Cascade", when: "Right if every single medal should show: one line from front to back, each a step right, higher and further away." },
-            { id: "rows", name: "Team photo", when: "Right if it should feel like a crowd: golds in the front rows, silvers behind and higher, bronzes at the back." },
-            { id: "podium", name: "Podium", when: "Right if the places should read at a glance: each metal stacked on its own step." },
-        ],
-        links: [["Profile", "#you"], ["Wall of Honor", "#you/honor"], ["Gold and bronze only", "#you/honor?set=gb"], ["One of each", "#you/honor?set=gsb"], ["One fight", "#you/honor/~honorFight?id=h0"]],
-    });
-    variant("wall-button", {
-        title: "Wall of Honor · the button",
-        note: "The medal next to Dashboard on Profile. Pick a medals option above first.",
-        options: [
-            { id: "count", name: "Medal and count", when: "Right if the number should invite a tap: all your podiums." },
-            { id: "plain", name: "Medal only", when: "Right if the top of Profile should stay quiet like Dashboard and Settings." },
-            { id: "gold", name: "Gold count", when: "Right if only wins should count on the button." },
-        ],
-        links: [["Profile", "#you"]],
-    });
-
+    // ─── Wall of Honor ──────────────────────────────────────────────
+    // A win earns gold. Silver needs at least three entrants and bronze needs four.
     const LENGTH_WORDS = { 3: "3 days", 7: "1 week", 14: "2 weeks", 30: "1 month" };
     const STAKES = ["Buys the croissants", "Takes the stairs all next week", null, "Plans our next Sunday walk", "Coffee for the office", null, "Carries the bags at the market"];
     // Podiums in fights of 3 or more people; the 1v1 wins come from the fixture's fight history.
@@ -7812,7 +7793,7 @@
         { id: "cousins", name: "Cousins cup", daysAgo: 23, lengthDays: 7, cast: ["leo", "alex", "sam", "nina"], stake: "Hosts the next dinner" },
         { id: "tuesday", name: "Team Tuesday", daysAgo: 44, lengthDays: 3, cast: ["theo", "alex", "sam"], stake: "Buys the first round" },
     ];
-    // What the server would send: every finished fight where you made the podium, newest first.
+    // Same rounds, opponents and scores as CompanionPreview.honorFinishes.
     function honorRows() {
         if (S.scenario === "empty" || S.scenario === "loading") return [];
         const me = D().you;
@@ -7835,118 +7816,100 @@
     // `set=gb` keeps one gold and one bronze, `set=gsb` one of each: the walls of someone who has just started.
     function wallRows(p) {
         const rows = honorRows();
-        const pick = { gb: [1, 3], gsb: [1, 2, 3] }[p.set];
+        const pick = { silver: [2], gb: [1, 3], gsb: [1, 2, 3] }[p.set];
         return pick ? rows.filter((r) => pick.includes(r.place) && r === rows.find((x) => x.place === r.place)) : rows;
     }
     const placeWord = (n) => ({ 1: "1st", 2: "2nd", 3: "3rd" })[n];
     const placeOf = (row) => `${placeWord(row.place)} of ${row.size}`;
     // "Steps · 1 week · 1v1 with Theo" or "Steps · 1 month · 6 people"
     const whatItWas = (row) => {
-        const rival = row.size === 2 ? person(row.standings.find((s) => s.person !== D().you).person) : null;
+        const rival = row.size === 2 && row.standings.length ? person(row.standings.find((s) => s.person !== D().you).person) : null;
         return `Steps · ${LENGTH_WORDS[row.lengthDays]} · ${rival ? `1v1 with ${rival.name}` : `${row.size} people`}`;
     };
     const loserLine = (row) => (row.stake ? `${person(row.standings[row.standings.length - 1].person).name}: ${row.stake}` : null);
     const longDay = (ms) => new Date(ms).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
     const counts = (rows) => ({ 1: rows.filter((r) => r.place === 1).length, 2: rows.filter((r) => r.place === 2).length, 3: rows.filter((r) => r.place === 3).length });
-    // Gold first, then silver, then bronze; newest first inside each.
-    const byMetal = (rows) => [...rows].sort((a, b) => a.place - b.place || b.at - a.at);
     const METAL_WORD = { 1: "gold", 2: "silver", 3: "bronze" };
 
-    // ─── One medal ──────────────────────────────────────────────────
-    // The flat medal: ribbon tails over a coin with its place, in the medal tokens. On the stage each coin sits on a
-    // slightly larger disc of the page colour, so overlapping medals keep a clean gap between them.
     const PLACE_TONE = { 1: "first", 2: "second", 3: "third" };
-    function medalSVG(place, ribbon, base = false) {
-        const shape = ribbon
-            ? `${base ? '<circle class="wh-base" cx="32" cy="41" r="22.5"/>' : ""}<path class="wh-tail" d="M19 2h11l6 21H25z"/><path class="wh-tail b" d="M45 2H34l-6 21h11z"/><circle class="wh-bg" cx="32" cy="41" r="19"/><circle class="wh-ring" cx="32" cy="41" r="14"/><text x="32" y="47.5" text-anchor="middle" font-size="18" font-weight="800" fill="currentColor">${place}</text>`
-            : `${base ? '<circle class="wh-base" cx="32" cy="32" r="32"/>' : ""}<circle class="wh-bg" cx="32" cy="32" r="28"/><circle class="wh-ring" cx="32" cy="32" r="21.5"/><text x="32" y="39.5" text-anchor="middle" font-size="22" font-weight="800" fill="currentColor">${place}</text>`;
-        return `<svg viewBox="0 0 64 64" aria-hidden="true">${shape}</svg>`;
-    }
-    const flatMedal = (place, size) => `<span class="wh-medal wh-${PLACE_TONE[place]}" style="width:${size}px;height:${size}px">${medalSVG(place, size >= 40)}</span>`;
-    // A medal whose coin (diameter d) is centred on (cx, cy), drawn on the stage.
-    function placedMedal(row, cx, cy, d, o = {}) {
-        const ribbon = o.ribbon !== false;
-        const place = o.place || row.place;
-        const size = ribbon ? (d * 64) / 40 : (d * 64) / 59;
-        const top = cy - size * (ribbon ? 41 / 64 : 0.5);
-        const look = `left:${(cx - size / 2).toFixed(1)}px;top:${top.toFixed(1)}px;width:${size.toFixed(1)}px;height:${size.toFixed(1)}px;z-index:${o.z || 1}`;
-        const cls = `wh-medal wh-${PLACE_TONE[place]} wh5-m`;
-        return o.on || row
-            ? `<button type="button" class="${cls}" style="${look}" data-on="${o.on || `present:honorFight?id=${row.id}`}" aria-label="${esc(o.label || `${row.name}, ${placeOf(row)}, ${monthDay(row.at)}`)}">${medalSVG(place, ribbon, true)}</button>`
-            : `<span class="${cls}" style="${look}">${medalSVG(place, ribbon, true)}</span>`;
-    }
-    const WALL_W = 362;
-    // A stack of `n` medals of one metal: the front one whole, up to five more peeking out behind it, up and right.
-    function metalStack(place, n, cx, cy, d, z, on) {
-        const shown = Math.min(n, 6);
-        let html = "";
-        for (let j = shown - 1; j >= 0; j--) {
-            html += placedMedal(null, cx + j * d * 0.05, cy - j * d * 0.08, d, { place, ribbon: j === 0, z: z - j, on: j === 0 ? on : null, label: `${n} ${METAL_WORD[place]}` });
-        }
-        if (n > 1) html += `<button type="button" class="wh5-count" style="left:${(cx + d * 0.2).toFixed(1)}px;top:${(cy + d * 0.24).toFixed(1)}px;z-index:${z + 1}" data-on="${on}">×${n}</button>`;
-        return html;
+    const star = '<path d="M0 -9 2.6 -3 9 -2.6 4 1.8 5.5 8 0 4.7 -5.5 8 -4 1.8 -9 -2.6 -2.6 -3Z"/>';
+    const sprig = `<path d="M-5 32Q-35 22 -29 -9" fill="none" stroke="currentColor" stroke-width="1.5"/>
+        <path d="M-10 30Q-21 32 -25 24Q-17 23 -10 30M-10 29Q-17 25 -15 17Q-9 21 -10 29
+            M-20 24Q-31 22 -33 14Q-24 15 -20 24M-20 23Q-24 16 -20 10Q-16 16 -20 23
+            M-27 14Q-35 11 -36 2Q-28 5 -27 14M-27 13Q-28 5 -22 1Q-20 8 -27 13
+            M-29 3Q-36 -2 -33 -11Q-27 -6 -29 3M-29 3Q-28 -6 -22 -8Q-21 -2 -29 3M-29 -6Q-31 -15 -24 -20Q-22 -13 -29 -6"/>`;
+    const wreath = `<g fill="currentColor">${sprig}<g transform="scale(-1 1)">${sprig}</g></g>`;
+    const places = [1, 2, 3];
+    const medalPaint = `<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+        ${places.map((p) => `<linearGradient id="wh-rim-${p}" class="wh-${PLACE_TONE[p]}" x2="0.8" y2="1">
+            <stop stop-color="var(--wh-metal)"/><stop offset=".24" stop-color="var(--wh-light)"/>
+            <stop offset=".47" stop-color="var(--wh-metal)"/><stop offset=".72" stop-color="var(--wh-deep)"/>
+            <stop offset=".91" stop-color="var(--wh-metal)"/><stop offset="1" stop-color="var(--wh-light)"/>
+        </linearGradient>
+        <linearGradient id="wh-face-${p}" class="wh-${PLACE_TONE[p]}" x1=".2" y1="0" x2=".8" y2="1">
+            <stop stop-color="var(--wh-light)"/><stop offset=".4" stop-color="var(--wh-metal)"/>
+            <stop offset=".76" stop-color="var(--wh-metal)"/><stop offset="1" stop-color="var(--wh-deep)"/>
+        </linearGradient>`).join("")}
+    </defs></svg>`;
+
+    function award(place, width) {
+        const large = width > 50;
+        const rim = `url(#wh-rim-${place})`, face = `url(#wh-face-${place})`;
+        const mark = `<text text-anchor="middle" y="1" dy=".36em" font-size="${large ? 47 : 62}" font-weight="800">${place}</text>`;
+        const tail = `<path fill="var(--mossFill)" d="M-46 -94H-15L10 -48H-21Z"/>
+            <path fill="var(--wh-metal)" d="M-39 -94H-34L-9 -48H-14ZM-28 -94H-25L0 -48H-3Z"/>
+            <path fill="var(--scrim)" opacity=".55" d="M-46 -94L-15 -94L-12 -88H-43Z"/>`;
+        const art = `
+            ${tail}<path fill="var(--scrim)" opacity=".6" d="M-13 -55L0 -79L10 -48H-9Z"/>
+                <g transform="scale(-1 1)">${tail}</g>
+                <rect x="-20" y="-55" width="40" height="16" rx="6" fill="none" stroke="${rim}" stroke-width="6"/>
+            <circle cy="2" r="48" fill="var(--wh-deep)" stroke="var(--wh-shade)" stroke-width="1.5"/>
+            <circle cy="-1" r="47" fill="${rim}" stroke="var(--wh-light)" stroke-width="1.5"/>
+            <circle cy="-1" r="40" fill="${face}" stroke="var(--wh-deep)" stroke-width="2"/>
+            ${large ? `<circle cy="-1" r="43" fill="none" stroke="var(--wh-shade)" stroke-dasharray="1 3" stroke-width="2.5" opacity=".38"/>
+                <g color="var(--wh-deep)">${wreath}</g>
+                <g fill="var(--wh-shade)" transform="translate(0 -28) scale(.58)">${star}<circle cx="-19" r="3"/><circle cx="19" r="3"/></g>` : ""}
+            <g fill="var(--wh-light)" transform="translate(0 1.6)">${mark}</g>
+            <g fill="var(--wh-shade)">${mark}</g>`;
+        return `<svg aria-hidden="true" class="wh-art wh-${PLACE_TONE[place]}" width="${width}" viewBox="-51 -95 102 147">${art}</svg>`;
     }
 
-    // ─── The arrangements ───────────────────────────────────────────
-    // Each returns the stage's height and its medals. Tapping a stack filters the list below to that metal.
-    const WALLS = {
-        stacks: (rows, ui) => {
-            const c = counts(rows);
-            const slots = [[118, 172, 82], [206, 140, 68], [278, 114, 56]];
-            const metals = [1, 2, 3].filter((p) => c[p]);
-            const html = metals.map((p, k) => metalStack(p, c[p], slots[k][0], slots[k][1], slots[k][2], 60 - k * 20, `set:place=${Number(ui.place) === p ? 0 : p}`)).join("");
-            return { height: 230, html };
-        },
-        cascade: (rows) => {
-            const list = byMetal(rows);
-            const n = list.length, d0 = 80;
-            // Few medals step far apart; many close up. Only the first medal of each metal keeps its ribbon.
-            const dx = n > 1 ? Math.min(66, (WALL_W - 44 - d0) / (n - 1)) : 0;
-            const dy = n > 1 ? Math.min(30, 130 / (n - 1)) : 0;
-            const html = list.map((r, i) => placedMedal(r, 22 + d0 / 2 + i * dx, 196 - i * dy, d0 * Math.max(0.72, 1 - i * (n > 4 ? 0.02 : 0.08)), { z: 100 - i, ribbon: i === 0 || list[i - 1].place !== r.place })).join("");
-            return { height: 250, html };
-        },
-        rows: (rows) => {
-            const lines = [];
-            for (const p of [1, 2, 3]) {
-                const metal = rows.filter((r) => r.place === p);
-                for (let i = 0; i < metal.length; i += 6) lines.push(metal.slice(i, i + 6));
-            }
-            // Each row back sits higher and a little to the right; a short wall uses bigger medals.
-            const few = lines.length <= 3;
-            const rise = few ? 50 : 44, shift = few ? 30 : 13;
-            const html = lines.map((line, r) => {
-                const d = few ? 76 - r * 8 : 60 - r * 4, gap = d * 0.9;
-                const start = WALL_W / 2 + (r - (lines.length - 1) / 2) * shift - ((line.length - 1) * gap) / 2;
-                return line.map((row, i) => placedMedal(row, start + i * gap, 40 + (lines.length - 1 - r) * rise + d / 2, d, { ribbon: false, z: 100 - r * 10 + i })).join("");
-            }).join("");
-            return { height: 40 + (lines.length - 1) * rise + (few ? 76 : 60) + 26, html };
-        },
-        podium: (rows, ui) => {
-            const c = counts(rows);
-            const steps = [[2, 64, 64], [1, 96, 182], [3, 46, 300]];
-            let html = "";
-            for (const [p, height, x] of steps) {
-                const on = `set:place=${Number(ui.place) === p ? 0 : p}`;
-                html += `<button type="button" class="wh5-step wh-${PLACE_TONE[p]}" style="left:${x - 56}px;height:${height}px" data-on="${on}" aria-label="${esc(`${c[p]} ${METAL_WORD[p]}`)}"><span class="wh5-step-n">${placeWord(p)}</span></button>`;
-                if (c[p]) html += metalStack(p, c[p], x, 236 - height - 38, p === 1 ? 66 : 58, 60, on);
-                else html += `<span class="wh5-ghost" style="left:${x - 26}px;top:${236 - height - 64}px"></span>`;
-            }
-            return { height: 236, html };
-        },
-    };
+    const sparks = `<svg class="wh-sparks" viewBox="0 0 320 160" aria-hidden="true" fill="currentColor">
+        <path d="M37 18Q38 27 45 28Q38 29 37 38Q36 29 29 28Q36 27 37 18M282 101Q283 112 292 113Q283 114 282 125Q281 114 272 113Q281 112 282 101"/>
+        <path d="M262 8Q263 14 268 15Q263 16 262 22Q261 16 256 15Q261 14 262 8M59 117Q60 124 66 125Q60 126 59 133Q58 126 52 125Q58 124 59 117"/>
+        <circle cx="18" cy="48" r="2"/><circle cx="300" cy="81" r="2"/><circle cx="269" cy="140" r="1.5"/><circle cx="79" cy="10" r="1.5"/>
+    </svg>`;
+
+    function collection(rows, played, selected) {
+        const c = counts(rows);
+        const wins = `${c[1]} <span>${c[1] === 1 ? "win" : "wins"}</span>`;
+        const podiums = rows.length === 1 ? "podium" : "podiums";
+        const record = `<span class="t-body c-2"><strong>${rows.length} ${podiums}</strong> in ${played} ${played === 1 ? "fight" : "fights"}</span>`;
+        const metals = (c[1] && c[2] && c[3] ? [2, 1, 3] : places).filter((p) => c[p]);
+        const filter = (p, content, tilt = 0) => `<button type="button" class="wh-filter wh-${PLACE_TONE[p]}" style="--tilt:${tilt}deg"
+            data-on="set:place=${selected === p ? 0 : p}" aria-pressed="${selected === p}" aria-label="${c[p]} ${METAL_WORD[p]}">${content}</button>`;
+        return `<div class="wh-collection ff-card">${medalPaint}
+            <div class="wh-champ">
+                <div><div class="pf-big c-moss">${wins}</div>${record}</div>
+                <div class="wh-portrait"><svg aria-hidden="true" viewBox="-42 -42 84 84">${wreath}</svg>
+                    ${companionImg(D().you, { w: 94, h: 109 })}</div>
+            </div>
+            <div class="wh-fan">${sparks}${metals.map((p, i) => {
+                const tilt = (i - (metals.length - 1) / 2) * 16;
+                return filter(p, award(p, p === 1 ? 94 : 72), tilt);
+            }).join("")}</div>
+            <div class="wh-totals">${metals.map((p) => filter(p, `<span class="wh-tally"><b>${c[p]}</b><span>${METAL_WORD[p]}</span></span>`)).join("")}</div>
+        </div>`;
+    }
 
     // ─── Profile: the medal next to Dashboard ───────────────────────
     function honorButton() {
-        const rows = honorRows();
-        const style = V("wall-button");
-        const n = style === "gold" ? counts(rows)[1] : rows.length;
-        const badge = style !== "plain" && n ? `<span class="wh-dot ${style === "gold" ? "gold" : ""}">${n}</span>` : "";
-        return `<button type="button" class="pf-round wh-round" aria-label="Wall of Honor" data-on="pfPush:honor">${icon("medal")}${badge}</button>`;
+        const wins = ownRecord().wins;
+        const badge = wins ? `<span class="wh-dot">${wins}</span>` : "";
+        return `<button type="button" class="pf-round wh-round" aria-label="Wall of Honor, ${wins} ${wins === 1 ? "win" : "wins"}" data-on="pfPush:honor">${icon("medal")}${badge}</button>`;
     }
-    // The list from the first Wall of Honor: one row per fight, newest first, grouped by month.
     const fightRow = (r) => `<button type="button" class="wh-row ff-press" data-on="present:honorFight?id=${r.id}">
-            ${flatMedal(r.place, 42)}
+            ${award(r.place, 31)}
             <span class="vstack grow" style="gap:2px;min-width:0"><span class="t-rowTitle ellipsis">${esc(r.name)}</span><span class="t-caption c-2 ellipsis">${esc(whatItWas(r))}</span></span>
             <span class="vstack" style="align-items:flex-end;gap:2px"><span class="t-label">${esc(placeOf(r))}</span><span class="t-micro c-2">${esc(monthDay(r.at))}</span></span>
         </button>`;
@@ -7964,18 +7927,20 @@
         title: "Wall of Honor",
         render: (p, ui) => {
             const rows = wallRows(p);
-            const design = V("wall") === "today" ? "stacks" : V("wall");
             const place = Number(ui.place) || 0;
-            const played = !rows.length ? 0 : p.set ? rows.length + 2 : D().record.played + GROUP_PODIUMS.length;
+            const played = p.set === "silver" ? 1 : p.set ? rows.length + 2 : ownRecord().played;
             let body = largeTitle("Wall of Honor");
-            if (!rows.length) {
-                body += `<div class="wh-empty">${flatMedal(1, 88)}<span class="t-heading">Your wall is empty</span><span class="t-body c-2">Finish a fight in the top 3 and its medal goes here, with the date and your place.</span>${FF.button("Start a fight", { on: "tab:newFight" })}</div>`;
+            if (S.scenario === "loading") {
+                body += progress();
+            } else if (S.scenario === "offline" && !ui.loaded) {
+                body += FF.notice("The Internet connection appears to be offline.", { icon: "exclamationmark.triangle" })
+                    + left(FF.button("Retry", { kind: "secondary", on: "set:loaded=1" }));
+            } else if (!rows.length) {
+                body += `<div class="wh-empty"><span class="wh-empty-icon">${icon("medal")}</span><span class="t-heading">Your wall is empty</span><span class="t-body c-2">Win a fight, finish second out of at least three people, or third out of at least four.</span>${FF.button("Start a fight", { on: "tab:newFight" })}</div>`;
             } else {
-                const stage = WALLS[design](rows, ui);
                 const shown = place ? rows.filter((r) => r.place === place) : rows;
-                body += `<p class="t-body c-2">${esc(`On the podium in ${rows.length} of your ${played} fights.`)}</p>
-                    <div class="wh5-stage" style="height:${stage.height}px">${stage.html}</div>
-                    ${place ? `<div class="hstack"><span class="t-caption c-2 grow">${esc(`Only ${placeWord(place)} places`)}</span><button type="button" class="wh-link" data-on="set:place=0">Show all</button></div>` : ""}
+                body += collection(rows, played, place);
+                body += `${place ? `<div class="hstack"><span class="t-caption c-2 grow">${esc(`Only ${placeWord(place)} places`)}</span><button type="button" class="wh-link" data-on="set:place=0">Show all</button></div>` : ""}
                     ${monthsList(shown)}`;
             }
             return `<div class="pf-push">${FF.screen(body, { top: navBar("Wall of Honor") })}</div>`;
@@ -7988,26 +7953,27 @@
         title: "Fight",
         render: (p) => {
             const rows = honorRows();
-            const r = rows.find((x) => x.id === p.id) || rows[0];
-            if (!r) return `<div class="fl-drawer"></div>`;
+            const r = p.id === "private" && rows.length
+                ? { ...rows.find((x) => x.id === "h0"), name: "Fight result", standings: [], stake: null }
+                : rows.find((x) => x.id === p.id);
+            if (!r) return `<div class="fl-drawer">${FF.button("Got it", { kind: "secondary", full: true, on: "close" })}</div>`;
             const me = D().you;
             const shown = r.standings.slice(0, 3);
-            if (!shown.some((s) => s.person === me)) shown.push(r.standings.find((s) => s.person === me));
             const loser = loserLine(r);
             const from = r.at - r.lengthDays * DAY;
             return `<div class="fl-drawer wh-drawer" data-scroll>
                     <div class="vstack" style="align-items:center;gap:6px;text-align:center">
-                        ${flatMedal(r.place, 96)}
+                        ${award(r.place, 80)}
                         <span class="wh-headline">${esc(placeOf(r))}</span>
                         <span class="t-title">${esc(r.name)}</span>
                         <span class="t-caption c-2">${esc(`${monthDay(from)} to ${longDay(r.at)}`)}</span>
                         <span class="t-caption c-2">${esc(whatItWas(r))}</span>
                     </div>
-                    <div class="ff-grouped">${shown.map((s) => {
+                    ${!shown.length ? `<p class="t-caption c-2">Final standings are unavailable for this fight.</p>` : `<div class="ff-grouped">${shown.map((s) => {
                         const rank = r.standings.indexOf(s) + 1;
                         return `<div class="wh-stand ${s.person === me ? "me" : ""}"><span class="wh-rank">${rank}</span>${companionImg(s.person, { w: 30, h: 30, pose: "avatar" })}<span class="t-label grow">${esc(s.person === me ? "You" : person(s.person).name)}</span><span class="t-label">${esc(num(s.score))}</span></div>`;
-                    }).join('<div class="ff-divider"></div>')}</div>
-                    ${r.size > shown.length ? `<p class="t-caption c-2" style="margin-top:-8px">${esc(`${r.size - shown.length} more people`)}</p>` : ""}
+                    }).join('<div class="ff-divider"></div>')}</div>`}
+                    ${shown.length && r.size > shown.length ? `<p class="t-caption c-2" style="margin-top:-8px">${esc(`${r.size - shown.length} more ${r.size - shown.length === 1 ? "person" : "people"}`)}</p>` : ""}
                     ${loser ? `<div class="wh-stake">${icon("flag")}<span class="t-caption">${esc(`Loser's action · ${loser}`)}</span></div>` : ""}
                     ${FF.button("Got it", { kind: "secondary", full: true, on: "close" })}
                 </div>`;
@@ -8016,30 +7982,55 @@
 
     addCSS(`
         .wh-round { position: relative; }
-        .wh-dot { position: absolute; top: -3px; right: -5px; min-width: 20px; padding: 0 5px; border-radius: 999px; background: var(--mossFill); color: var(--mossOn); font-size: 11px; font-weight: 800; line-height: 18px; text-align: center; box-shadow: 0 0 0 2px var(--bg); }
-        .wh-dot.gold { background: var(--medalGold); color: var(--goldInk); }
-        .wh-medal { position: relative; display: inline-grid; place-items: center; flex: none; color: var(--wh-ink); }
-        .wh-medal svg { width: 100%; height: 100%; overflow: visible; }
-        .wh-medal .wh-bg { fill: var(--wh-wash); stroke: var(--wh-ink); stroke-width: 3; }
-        .wh-medal .wh-ring { fill: none; stroke: var(--wh-ink); stroke-width: 1.4; opacity: 0.4; }
-        .wh-medal .wh-tail { fill: var(--wh-ink); opacity: 0.55; }
-        .wh-medal .wh-tail.b { opacity: 0.8; }
-        .wh-medal .wh-base { fill: var(--bg); }
-        .wh-medal text { font-family: Nunito, sans-serif; }
+        .wh-dot { position: absolute; top: -3px; right: -5px; min-width: 20px; padding: 0 5px; border-radius: 999px; background: var(--medalGold); color: var(--goldInk); font-size: 11px; font-weight: 800; line-height: 18px; text-align: center; box-shadow: 0 0 0 2px var(--bg); }
+        [data-theme="day"] .wh-dot { color: var(--medalGoldWash); }
         .wh-first { --wh-ink: var(--medalGold); --wh-wash: var(--medalGoldWash); }
         .wh-second { --wh-ink: var(--medalSilver); --wh-wash: var(--medalSilverWash); }
         .wh-third { --wh-ink: var(--medalBronze); --wh-wash: var(--medalBronzeWash); }
         .wh-row { display: flex; align-items: center; gap: 12px; width: 100%; padding: 12px 16px; text-align: left; }
         .wh-link { color: var(--mossText); font-size: 13px; font-weight: 800; min-height: 32px; }
-        .wh5-stage { position: relative; width: ${WALL_W}px; margin: 4px auto 0; isolation: isolate; flex: none; }
-        .wh5-m { position: absolute; padding: 0; }
-        .wh5-count { position: absolute; min-width: 34px; padding: 2px 9px; border-radius: 999px; background: var(--card); color: var(--text); font-size: 13px; font-weight: 800; box-shadow: inset 0 0 0 1px var(--hairline), 0 0 0 2px var(--bg); }
-        .wh5-step { position: absolute; bottom: 0; width: 112px; z-index: 0; display: flex; align-items: flex-start; justify-content: center; padding-top: 10px; border-radius: 16px 16px 6px 6px; background: var(--wh-wash); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--wh-ink) 30%, transparent); }
-        .wh5-step-n { font-size: 15px; font-weight: 800; color: var(--wh-ink); }
-        .wh5-ghost { position: absolute; width: 52px; height: 52px; border-radius: 50%; border: 2px dashed var(--line); }
+        .wh-first, .wh-second, .wh-third {
+            --wh-metal: var(--wh-ink);
+            --wh-light: color-mix(in srgb, var(--wh-metal) 42%, var(--mossOn));
+            --wh-deep: color-mix(in srgb, var(--wh-metal) 69%, var(--wh-shade));
+            --wh-dark: var(--bg);
+            --wh-shade: color-mix(in srgb, var(--wh-metal) 29%, var(--wh-dark));
+        }
+        [data-theme="day"] :is(.wh-first, .wh-second, .wh-third) { --wh-dark: var(--text); }
+        [data-theme="day"] .wh-first { --wh-metal: oklch(from var(--medalGold) calc(l + .3) calc(c + .03) h); }
+        [data-theme="day"] .wh-second { --wh-metal: color-mix(in srgb, var(--medalSilver) 28%, var(--medalSilverWash)); }
+        [data-theme="day"] .wh-third { --wh-metal: oklch(from var(--medalBronze) calc(l + .25) c h); }
+        .wh-art { flex: none; display: block; height: auto; filter: drop-shadow(0 2px 2px var(--heroAvatarPlate)); font-family: Nunito, sans-serif; }
+        .wh-collection { position: relative; padding: 0 12px 10px; }
+        .wh-collection strong { color: var(--text); font-weight: 800; }
+        .wh-totals { display: flex; justify-content: center; }
+        .wh-totals .wh-filter { flex: 1; display: flex; justify-content: center; align-items: center; gap: 9px; min-height: 48px; border-radius: 16px; }
+        .wh-totals .wh-filter[aria-pressed=true] { background: var(--wh-wash); box-shadow: inset 0 0 0 1px var(--wh-ink); }
+        .wh-totals .wh-filter:active { transform: scale(.96); }
+        .wh-tally { display: flex; gap: 6px; align-items: baseline; font-size: 13px; font-weight: 800; color: var(--textDim); }
+        .wh-tally b { color: var(--wh-ink); font-size: 23px; line-height: 1.1; font-weight: 800; letter-spacing: -.025em; }
+        .wh-sparks { position: absolute; width: 100%; max-width: 320px; color: var(--medalGold); pointer-events: none; }
+        .wh-fan { position: relative; display: flex; align-items: center; justify-content: center; height: 174px; background: radial-gradient(ellipse closest-side, var(--medalGoldWash), transparent); }
+        .wh-fan .wh-filter { position: relative; transform: rotate(var(--tilt)); margin: 0 -12px; transform-origin: 50% 80%; }
+        .wh-fan .wh-first { z-index: 1; top: 9px; }
+        .wh-fan .wh-sparks { max-width: 356px; }
+        .wh-fan .wh-art { filter: drop-shadow(0 6px 6px var(--heroAvatarPlate)); }
+        .wh-fan .wh-filter[aria-pressed=true] .wh-art { filter: drop-shadow(0 0 11px var(--wh-ink)); }
+        .wh-fan .wh-filter:active { transform: rotate(var(--tilt)) scale(.95); }
+        .wh-champ { display: flex; align-items: center; justify-content: space-between; padding: 0 8px; border-bottom: 1px solid var(--hairline); }
+        .wh-champ .pf-big { line-height: 1.12; margin-bottom: 6px; letter-spacing: -.04em; }
+        .wh-champ .pf-big span { font-size: 26px; letter-spacing: -.025em; }
+        .wh-portrait { position: relative; display: grid; place-items: center; width: 134px; height: 138px; margin-right: -6px; color: var(--mossEdge); background: radial-gradient(closest-side, var(--mossWash), transparent); }
+        .wh-portrait > * { grid-area: 1 / 1; }
+        .wh-portrait svg { width: 100%; }
+        .wh-portrait .companion { position: relative; bottom: 8px; }
+        @media (prefers-reduced-motion: no-preference) {
+            .push-enter .wh-fan .wh-art { transform-origin: top; animation: wh-hang .7s ease-out; }
+            @keyframes wh-hang { 0% { transform: rotate(-8deg); } 50% { transform: rotate(4deg); } 80% { transform: rotate(-1deg); } }
+        }
+
         .wh-empty { display: flex; flex-direction: column; align-items: center; gap: 10px; margin-top: 40px; text-align: center; }
-        .wh-empty .wh-medal { --wh-ink: var(--textFaint); --wh-wash: var(--chip); }
-        .wh-empty .wh-bg { stroke-dasharray: 4 4; stroke-width: 2; }
+        .wh-empty-icon { font-size: 64px; color: var(--textFaint); }
         .wh-stake { display: flex; align-items: center; gap: 8px; padding: 9px 12px; border-radius: 14px; background: var(--chip); color: var(--textDim); }
         .wh-stake svg { font-size: 14px; flex: none; color: var(--textSecondary); }
         .wh-drawer { gap: 16px; padding-top: 18px; padding-bottom: 28px; }
@@ -8048,11 +8039,15 @@
         .wh-stand.me { background: var(--mossWash); }
         .wh-rank { width: 16px; font-size: 13px; font-weight: 800; color: var(--textSecondary); text-align: center; }
     `);
-    links("Wall of Honor (proposal)", [
+    links("Wall of Honor", [
         ["Wall of Honor", "#you/honor"],
+        ["First podium, silver only", "#you/honor?set=silver"],
         ["Wall of Honor, gold and bronze only", "#you/honor?set=gb"],
         ["Wall of Honor, one of each", "#you/honor?set=gsb"],
         ["Wall of Honor, new account", "#you/honor", { scenario: "empty" }],
+        ["Loading fight history", "#you/honor", { scenario: "loading" }],
+        ["Offline and retry", "#you/honor", { scenario: "offline" }],
+        ["Private result", "#you/honor/~honorFight?id=private"],
         ["A 1v1 win", "#you/honor/~honorFight?id=h0"],
         ["2nd of 6", "#you/honor/~honorFight?id=office"],
         ["3rd of 41", "#you/honor/~honorFight?id=everybody"],

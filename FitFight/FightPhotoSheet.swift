@@ -23,7 +23,7 @@ struct FightPhotoSheet: View {
         let racers = fight.standings.filter { !$0.invited && !$0.deferred }.map(\.person)
         let on = racers.filter { photo.runnerIDs.contains($0.id) }
         let missing = racers.filter { !photo.runnerIDs.contains($0.id) }
-        VStack(alignment: .leading, spacing: 16) {
+        return VStack(alignment: .leading, spacing: 16) {
             FFSheetHeader(title: String(appLocalized: "Fight photo")) { dismiss() }
                 .padding(.bottom, -4)
             VStack(alignment: .leading, spacing: 4) {

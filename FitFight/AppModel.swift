@@ -353,6 +353,7 @@ final class AppModel: ObservableObject {
     #if DEBUG && targetEnvironment(simulator)
     func showCompanionPreviewState(_ state: CompanionPreview.DisplayState) {
         guard CompanionPreview.isEnabled else { return }
+        CompanionPreview.displayState = state
         let fixture = CompanionPreview.model(state: state)
         you = fixture.you
         fights = fixture.fights

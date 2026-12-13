@@ -9,7 +9,9 @@ import tempfile
 root = Path(__file__).resolve().parents[1]
 app = (root / "FitFight/AppModel.swift").read_text()
 scene = (root / "FitFight/FitFightApp.swift").read_text()
+wall = (root / "FitFight/WallOfHonorView.swift").read_text()
 models = app[app.index("enum MetricKind:"):app.index("@MainActor\nfinal class AppModel:")]
+models += wall[wall.index("struct HonorFinish:"):wall.index("struct WallOfHonorView:")]
 methods = app[app.index("    func removeCachedFights("):app.index("    /// Locks Start fight immediately")]
 methods += app[app.index("    func restoreCachedFights("):app.index("    func refreshFights(")]
 methods += app[app.index("    func formatScore("):app.index("    func formatLastSync(")]
@@ -43,6 +45,7 @@ with tempfile.TemporaryDirectory(prefix="fitfight-localization-tests-") as direc
         str(root / "FitFight/AppLocalization.swift"),
         str(root / "FitFight/RemainingTime.swift"), str(root / "FitFight/FightSnapshot.swift"),
         str(root / "FitFight/Profile.swift"), str(root / "FitFight/Media.swift"),
+        str(root / "FitFight/SharedProfile.swift"),
         str(generated), "-o", str(executable),
     ], check=True)
     subprocess.run([str(executable), "-AppleLanguages", "(en)", "-AppleLocale", "en_GB"], check=True, timeout=20)

@@ -1,6 +1,6 @@
 # App Review Notes
 
-Updated 18 Oct 2026 for 1.2.0, submitted unchanged as 1.2.1 on 19 Oct: Connectors, Friends, Fight Marc and the required fight title, built on the approved 1.1.3 (226) notes. Only Steps leave the phone, AI daily status is off in production, and the text fits Apple's 4,000-character limit. `scripts/app-store-release-audit.rb draft` saves this block in App Store Connect. Test these instructions on the selected production candidate before pasting. This uses the normal two-person product flow, with no reviewer-only mode, bot, hidden username, or shared Apple credentials.
+Prepared 13 Dec 2026 for 1.4.0. `scripts/app-store-release-audit.rb draft` saves this block in App Store Connect. Test the steps on the production candidate before submission.
 
 ## Paste into App Review Notes
 
@@ -8,7 +8,7 @@ Updated 18 Oct 2026 for 1.2.0, submitted unchanged as 1.2.1 on 19 Oct: Connector
 >
 > SIGN-IN AND TEST SETUP
 >
-> Sign in with Apple is the only login. Use two reviewer devices and Apple accounts, choosing a different FitFight username on each. FitFight never receives Apple passwords or verification codes.
+> Sign in with Apple or Google on two devices. Use a separate account and FitFight username on each.
 >
 > Onboarding offers read-only Apple Health and optional notifications. Fights work without accessible Steps, but scores may be zero. Sync under Profile → Settings → Connectors → Apple Health. An optional Fight Marc screen offers a 30-day Steps fight against the founder's account; Not now skips it.
 >
@@ -16,18 +16,18 @@ Updated 18 Oct 2026 for 1.2.0, submitted unchanged as 1.2.1 on 19 Oct: Connector
 >
 > 1. On device A, open Profile and note its FitFight username.
 > 2. On B, open New → Create and keep Steps. Type a Title (required). Choose Custom, set Start a few minutes ahead and End one hour later. Add A's exact username and an action such as “Loser chooses the next walk.” Finish with Slide to schedule. Preset durations use Slide to start.
-> 3. On device A, open Fights and pull down to refresh. Open the invitation and join the Fight. A Fight code or shared invite link also lets the second account join.
-> 4. On both devices, sync under Profile → Settings → Connectors → Apple Health, then open the Fight. Once it starts, its Stats tab shows participants, totals, the daily chart and rank.
-> 5. After the end time, sync both devices again. The result freezes once final Steps arrive; activity after the end time does not count.
+> 3. On A, pull down to refresh Fights. Open the invitation and join.
+> 4. Sync both devices, then open the Fight. Stats shows steps and ranks. When the group photo appears, tap it to see who is in it.
+> 5. After the Fight ends, sync both devices. Only steps during the Fight count. The winner can tap the medal on Profile to see the result on the Wall of Honor.
 > 6. Open the Fight's Feed tab, post a note or photo/video, and react or reply from the other account. Its menu offers reporting and hiding an author. The app Feed lists posts across your Fights. Feedback has Bugs, Top, and Report, with optional attachments.
-> 7. Friends, at the top of Fights, lets the accounts add each other; each friendship gets a monthly Steps fight. Tap a name for that person's Player card.
+> 7. Tap Friends at the top of Fights to add each other and start a monthly Steps fight.
 >
 > IN-APP PURCHASES
 >
 > Both products are consumables and work with a Sandbox account on the production server.
 >
 > - Special companion (com.fitfight.mvp.special): open Profile, tap your animal, open the Specials tab, pick any Special and tap Buy for (price). The chosen Special unlocks for good on that FitFight account.
-> - Custom character (com.fitfight.mvp.custom_character): open Profile, tap your animal, open the Yours tab and tap Create your own. Describe an animal. One purchase draws three portraits; pick one, then five fitness poses are generated.
+> - Custom character (com.fitfight.mvp.custom_character): open Profile, tap your animal, open the Yours tab and tap Create your own. Describe an animal. Before checkout, accounts without free credits can tap Refer a friend to share a link. One purchase draws three portraits. Pick one for five fitness poses.
 >
 > FitFight's server records each purchase, so Restore purchases re-syncs it.
 >

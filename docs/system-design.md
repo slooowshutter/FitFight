@@ -741,7 +741,7 @@ Respect provider response rate-limit headers. User pull-to-refresh requests a sy
 
 ### Fight close
 
-Final-sync grace: **24 hours**, a per-fight setting the owner can change. It starts on for the Everybody fight, Suggested Fights and founder rounds, and off for fights people make and friend rounds, which wait for everyone (Marc, 16 Oct 2026).
+Final-sync grace: **24 hours**, a per-fight setting the owner can change. It starts on for the Everybody fight, Suggested Fights and founder rounds, and off for private fights people make and friend rounds, which wait for everyone (Marc, 16 Oct 2026). Public fights always have it on and the owner cannot turn it off, because strangers join them and one who stops syncing would hold the result forever (13 Dec 2026).
 
 At `ends_at`:
 

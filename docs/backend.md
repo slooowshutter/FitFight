@@ -856,11 +856,15 @@ without one is already strictly ahead of every other racer. Otherwise it waits.
 
 The deadline is the per-fight setting `fights.closes_after_grace`: on, the Fight also
 finalizes at `ends_at + final_sync_grace_seconds` (24 hours); off, it waits for
-everyone. It starts on for the Everybody fight (`PGG7`), founder rounds and a round
-when Marc suggests it, and off for fights people make and friend rounds (Marc,
-16 Oct 2026). Every new round copies it. The owner, or either friend for a friend
+everyone. It starts on for the Everybody fight (`PGG7`), founder rounds, a round
+when Marc suggests it and public fights, and off for private fights people make and friend
+rounds (Marc, 16 Oct 2026; public fights since 13 Dec 2026, because strangers join them and one
+who stops syncing held the result forever). Making a fight public, in Edit fight or the admin
+dashboard, turns it on. Every new round copies it. The owner, or either friend for a friend
 round, changes it with `closesAfterGrace` on `PATCH /api/v1/fights/{id}` while the
-fight is still editable; founder rounds, the Everybody fight and Suggested fights refuse `false` (`403`). The snapshot's
+fight is still editable; founder rounds, the Everybody fight, Suggested fights and public fights
+refuse `false` (`403`). While a public fight waits for final Steps, its owner can still send
+`{ "closesAfterGrace": true }` alone; every other edit of a waiting fight stays `409`. The snapshot's
 `grace_ends_at` and the final-sync push deadline are null when it is off. The
 closer and app refresh recalculate an awaiting Fight only once it is settled or past
 its deadline (`awaitingDueAt`, mirroring `recalculateFight`), so a Fight still

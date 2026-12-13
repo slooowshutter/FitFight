@@ -3,8 +3,10 @@ import { randomUUID } from "node:crypto";
 import { after, test, type TestContext } from "node:test";
 import { createClient } from "@supabase/supabase-js";
 import postgres from "postgres";
+import { randomJoinCode } from "@/lib/domain/fights/join-code";
 import { databaseTestEnvironmentSchema } from "@/lib/types/testing/database";
 import { closeDueFights, closeDueFightsForUser } from "./close-due-fights-supabase-query";
+import { updateFight } from "./update-fight-supabase-query";
 
 const env = databaseTestEnvironmentSchema.parse(process.env);
 const database = postgres(env.DATABASE_URL, { max: 2 });
@@ -201,3 +203,60 @@ test("the worker finalizes a fight without a deadline as soon as no missing fina
     assert.deepEqual(settled.map((row) => row.state), ["final", "final"]);
 });
 
+test("a public fight held by a stranger who stopped syncing closes once its owner turns on the 24-hour ending", async (t) => {
+    const [owner, stranger] = [randomUUID(), randomUUID()];
+    const sources = [randomUUID(), randomUUID()];
+    const seriesId = randomUUID();
+    const fightId = randomUUID();
+    t.after(async () => {
+        await database`delete from public.fights where owner_id = ${owner}`;
+        await database`delete from public.fight_series where id = ${seriesId}`;
+        await database`delete from auth.users where id in (${owner}, ${stranger})`;
+    });
+    await database`insert into auth.users (id) values (${owner}), (${stranger})`;
+    await database`
+        insert into public.fight_series (id, owner_id, join_code, visibility, recurring, duration_seconds, name, time_zone)
+        values (${seriesId}, ${owner}, ${randomJoinCode()}, 'joinable', false, 259200, 'Public', 'UTC')
+    `;
+    // Made before public fights always closed 24 hours after the end.
+    await database`
+        insert into public.fights (
+            id, owner_id, name, state, starts_at, ends_at, time_zone, outcome_rule, goal_policy, series_id, closes_after_grace
+        ) values (
+            ${fightId}, ${owner}, 'Public', 'live', '2026-09-20T12:00:00Z', ${end.toISOString()}, 'UTC',
+            'highest_total', 'shared', ${seriesId}, false
+        )
+    `;
+    // The owner sent final Steps; the stranger, behind, last synced an hour before the end.
+    for (const [index, userId] of [owner, stranger].entries()) {
+        const [steps, cutoff] = index === 0 ? [500, end] : [300, new Date(end.getTime() - hour)];
+        await database`
+            insert into public.data_sources (id, user_id, provider, source_label, connection_route)
+            values (${sources[index]}, ${userId}, 'apple_health', 'Apple Health', 'healthkit')
+        `;
+        await database`
+            insert into public.fight_members (fight_id, user_id, state, selected_source_id)
+            values (${fightId}, ${userId}, 'accepted', ${sources[index]})
+        `;
+        await database`
+            update public.fight_members set current_value = ${steps}, final_steps_complete = ${index === 0}
+            where fight_id = ${fightId} and user_id = ${userId}
+        `;
+        await database`
+            insert into private.fight_score_snapshots (
+                fight_id, user_id, source_id, cutoff_at, value, input_hash, calculation_version
+            ) values (${fightId}, ${userId}, ${sources[index]}, ${cutoff.toISOString()}, ${steps}, repeat('a', 64), 1)
+        `;
+    }
+    await closeDueFights(admin, new Date(end.getTime() + hour), database);
+    const yearLater = new Date(end.getTime() + 365 * 24 * hour);
+    assert.ok(!(await closeDueFights(admin, yearLater, database)).fightIds.includes(fightId), "it waits for everyone");
+
+    await updateFight(owner, fightId, { closesAfterGrace: true }, admin, yearLater);
+    const tick = await closeDueFights(admin, yearLater, database);
+    assert.ok(tick.fightIds.includes(fightId));
+    const [fight] = await database`select state::text from public.fights where id = ${fightId}`;
+    assert.equal(fight.state, "final");
+    const [lastSynced] = await database`select rank from public.fight_members where fight_id = ${fightId} and user_id = ${stranger}`;
+    assert.equal(lastSynced.rank, 2, "the stranger keeps the steps they last synced");
+});

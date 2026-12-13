@@ -120,8 +120,8 @@ test("custom schedules preserve exact times and reject reversed windows", () => 
     );
 });
 
-for (const start of ["now", "scheduled"] as const) {
-    test(`${start} creation with invitees preserves its clock state and timestamps`, async (t) => {
+for (const [start, visibility] of [["now", "invite_only"], ["scheduled", "joinable"]] as const) {
+    test(`${start} ${visibility} creation with invitees preserves its clock state and timestamps`, async (t) => {
         const state = start === "now" ? "live" : "scheduled";
         const savedURL = process.env.NEXT_PUBLIC_SUPABASE_URL;
         const savedKey = process.env.SUPABASE_SECRET_KEY;
@@ -202,6 +202,7 @@ for (const start of ["now", "scheduled"] as const) {
             createFightSchema.parse({
                 ...base,
                 start,
+                visibility,
                 inviteHandles: ["leo_runs", "leo_runs"],
             }),
             sql,
@@ -214,9 +215,8 @@ for (const start of ["now", "scheduled"] as const) {
         assert.deepEqual(fightInsert?.values, [
             owner, base.name, state, base.startsAt, base.endsAt, base.timeZone,
             "highest_total", "shared", null, "action", null, "USD",
-            base.actionText, seriesId,
-        ]);
-        assert.match(fightInsert?.text ?? "", /closes_after_grace\s*\)[\s\S]*,\s*false\s*\)/, "a fight someone makes waits for everyone");
+            base.actionText, seriesId, visibility === "joinable",
+        ], "a private fight waits for everyone; strangers join a public one, so it closes 24 hours after the end");
         const invitations = statements.filter(
             (statement) =>
                 statement.text.includes("insert into") &&

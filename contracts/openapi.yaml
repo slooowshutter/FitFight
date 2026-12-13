@@ -3728,7 +3728,7 @@ components:
                             grace_ends_at:
                                 type: [string, "null"]
                                 format: date-time
-                                description: Final-sync deadline. Null when the Fight waits for everyone's final Steps (Fights people make). Every installed iOS build decodes it as optional.
+                                description: Final-sync deadline. Null when the Fight waits for everyone's final Steps (private Fights people make and friend rounds). Every installed iOS build decodes it as optional.
                             action_text: { type: [string, "null"] }
                             series_id: { type: [string, "null"], format: uuid }
                             friends:

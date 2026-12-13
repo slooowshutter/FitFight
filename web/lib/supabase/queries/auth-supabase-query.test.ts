@@ -129,4 +129,12 @@ test("a dashboard login from the other project is admin only through its Apple o
         login("unknownproject"),
         (error: unknown) => error instanceof ApiError && error.status === 401,
     );
+
+    // The production server never takes a staging login, even one carrying Rad's Apple email.
+    process.env.NEXT_PUBLIC_SUPABASE_URL = "https://pvqntpteehdvhqyctwum.supabase.co";
+    user = account("radhika.kanaskar@gmail.com", [{ provider: "apple", email: "radhika.kanaskar@gmail.com" }]);
+    await assert.rejects(
+        login("zstzbfocunthczzubggz"),
+        (error: unknown) => error instanceof ApiError && error.status === 401,
+    );
 });

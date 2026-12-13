@@ -150,7 +150,9 @@ export async function verifyDashboardAdmin(request: Request): Promise<void> {
         const { userId } = await verifyUser(request);
         if (isFitFightAdmin(await readAdminViewer(userId))) return;
     } else {
-        const other = authProjects[project];
+        // Only a production login crosses over. Staging confirms typed email sign-ups at once, so a staging account
+        // with an admin's Apple email may also hold a stranger's password; production confirms every email.
+        const other = project === "pvqntpteehdvhqyctwum" ? authProjects[project] : undefined;
         if (!other) {
             throw new ApiError(401, ERROR_CODES.unauthorized, "Unknown sign-in project");
         }

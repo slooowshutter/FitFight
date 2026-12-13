@@ -137,6 +137,7 @@ test("a due image renders one sheet, starts the trail workflow with the roster, 
     assert.deepEqual(await advanceFightImage(jobId, deps), { wakeAt: readAgain });
     assert.equal(starts[0].workflowId, fightImageConfiguration.trail.workflowId);
     assert.match(String(starts[0].inputs.cast_roster), /^Total characters: 2\nBadger: /);
+    assert.deepEqual(starts[0].inputs.portraits, ["https://example.supabase.co/storage/v1/object/sign/fight-group-references/sheet-1.png?token=t"]);
     assert.equal(saved[0].layout, "trail");
     assert.equal(saved[0].runId, "run-new-1");
 });
@@ -185,6 +186,26 @@ test("a passing check makes the image ready, serves it as WebP and checks its fi
     const unconvertible = harness(running(1), { toWebp: async () => Promise.reject(new Error("image 404")) });
     assert.deepEqual(await advanceFightImage(jobId, unconvertible.deps), { next: null }, "the PNG stays served");
     assert.equal(unconvertible.finished[0].pass, true);
+});
+
+test("a FitFight run returns its picture and count check, judged like a Blend run's", async () => {
+    const own = "https://zstzbfocunthczzubggz.supabase.co/storage/v1/object/public/ai-images/run/step.png";
+    const output = (check: string, imageUrl = own) => ({
+        data: { id: "run", status: "completed" as const, output: { image_url: imageUrl, check } },
+        rateLimit: {},
+    });
+    const ready = harness(running(1), { read: async () => output(passCheck) });
+    assert.deepEqual(await advanceFightImage(jobId, ready.deps), { next: null });
+    assert.equal(ready.finished[0].imageUrl, own);
+    assert.equal(ready.finished[0].check, passCheck);
+
+    const left = harness(running(1), { read: async () => output(leftCheck) });
+    assert.deepEqual(await advanceFightImage(jobId, left.deps), { wakeAt: readAgain });
+    assert.equal(left.finished[0].nextRunId, "run-new-1");
+
+    const elsewhere = harness(running(1), { read: async () => output(passCheck, "https://example.com/a.png") });
+    await advanceFightImage(jobId, elsewhere.deps);
+    assert.deepEqual(elsewhere.finished[0].problems, ["no image in the result"]);
 });
 
 test("a runner facing left retries with the same inputs until the third attempt fails", async () => {

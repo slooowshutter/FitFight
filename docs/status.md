@@ -1,8 +1,95 @@
 # FitFight status: what works, what’s fake, what’s next
 
-Read this before building. Last updated **19 Oct 2026**. Production release: **1.1.2 (210)** (live release endpoint, 28 Sep).
+Read this before building. Last updated **20 Oct 2026**. Production release: **1.1.2 (210)** (live release endpoint, 28 Sep).
 
 Do **not** restore removed surfaces. Do **not** build Strava, Active Minutes, Workout Count, payments beyond the approved Specials and custom-character purchases, or a broader marketing site unless the [Notion Product Backlog](https://app.notion.com/p/3d38907c7ecf816facdff36cb59f463e) says so. The WHOOP connection (raw data pull) was approved on 18 Oct 2026; WHOOP-based Fights and other WHOOP UI still wait for the backlog. Fight posts, the Feedback tab, challenge-reminder pushes, and feed social notifications are in this build. On the web, the home page, the privacy and support pages, the invite and referral pages, and the signed-in web app at `/app` exist.
+
+---
+
+## FitFight runs its own AI workflows, prepared 20 Oct 2026
+
+Marc asked to leave Blend because it is slow: on staging (12 to 17 Oct) Blend took a median
+44 s for a prompt check that OpenRouter answers in 2 to 3 s, 130 s for a portrait and 134 s for
+a fitness set. See [AI workflows](ai-workflows.md).
+
+**Code:** all seven Blend workflows are now functions in `web/lib/ai/workflows.ts`, run by the
+Vercel Workflow SDK, with every prompt copied word for word (`prompts.ts`, checked against the
+versions Blend published, read from Blend's database on 21 Oct). Text goes through OpenRouter.
+Sunburst drawings run on Blend's five Azure regions with their per-minute limits, paid with
+Azure credits, and go to OpenRouter only when every region is full or down. Every model call
+writes a row to the new `private.ai_steps` (time, first token, tokens, cost, model, input, output).
+Drawings go to the new public `ai-images` bucket. `/api/v1/ai/runs` and its contract are
+unchanged; old Blend runs still finish through Blend. The admin dashboard has a new **AI**
+section (iPhone, web and mirror): spend, success, times, wait, cost per character, four charts
+and four tables. The iPhone change is the `usd` unit only; older builds show dollars without
+the sign. Migration `20261020120000_ai_steps.sql` adds the table, bucket and new allowed
+picture hosts.
+
+**Checked on this Mac, 20 Oct:** typecheck, 116 unit tests, `next build` (7 workflows compiled),
+the iPhone Simulator build, the migration, schema lint and pgTAP (333) on a disposable local
+database, and the database tests (44 local failures, the same tests that fail on `develop`
+locally, 45 there; all of them pass once the local API port clash is avoided, except one
+HealthKit date test near midnight). Live runs of all seven workflows on the local database:
+prompt check 4.3 s, names and lines 17 s, portrait 42 s, fitness set 42 s (five drawings at
+once), group photo 47 s, trail image 53 s (check passed), race start 61 s (check missed two
+featured runners, so the cron would retry), all logged with cost. Local drawing links are refused
+by the picture checks, as expected, so those requests released their credit.
+
+**Contract:** `/api/v1/ai/runs` requests and answers are unchanged, so every installed build works;
+Blend runs started before the deploy still finish on Blend. The admin dashboard adds the `ai`
+section and the `usd` unit (`contracts/openapi.yaml`); older builds decode both as strings and
+show dollars without the sign. **Order:** the migration first (the old checks refuse FitFight
+picture links, so a backend without it would fail to settle completed drawings), then the
+backend.
+
+**Not done:** not deployed, not merged. Staging needs the migration, the secret
+`AI_WORKFLOWS_OPENROUTER_API_KEY` and the five `AZURE_IMAGE_*_API_KEY` secrets are in Vercel
+for Development and Preview (21 Oct), and staging still needs a real paid character end to end.
+Production needs the same six secrets before `main` ships this; do not use `OPENROUTER_API_KEY`
+there, it turns the paused daily statuses back on.
+
+**Review fixes, 31 Oct:** drawing and upload now use separate durable steps. A storage retry
+reuses the saved bytes, and the model charge is logged before upload. Streamed OpenRouter
+400/403 errors stop immediately, while 408/429 and server errors remain retryable. Fight-image
+timings require a successful final runner count, so partial runs do not lower the median.
+The app/API contracts and migration are unchanged by these fixes.
+
+**Checks for these fixes:** typecheck, all 573 unit tests and `git diff --check` passed in
+this workspace. The image regressions use the real Workflow compiler with a mocked scheduler
+and services. Before the fix, each storage scenario called the model twice. All four now call
+it once. Eleven text tests cover streamed and HTTP errors with mocked provider responses.
+The dashboard database regression is prepared for cloud CI, but was not run here because
+it requires the disposable CI database. Hosted Workflow persistence and live deployment remain unverified.
+
+**Review fixes, 1 Nov:** app workflows now carry their reserved request ID into every model log.
+The prepared `ai_steps` migration links those logs to the request with account-deletion cascade.
+The foreign key also rejects logs from workflows that finish after their owner deletes the account.
+Normal retention stays unlimited. Fight-image timings now require a saved `ready` image for the
+same run ID. Rejected counts, unreadable answers and unjudged runs stay in counts but not successful-run timings.
+
+**Contract and order:** `/api/v1/ai/runs`, account deletion and dashboard response shapes remain unchanged.
+The request ID is internal workflow input, supplied by the backend. Old Blend runs still use their existing inputs.
+The unshipped migration changed in place. Apply it before the backend, as above. No new native build is required.
+
+**Checks:** 16 request/log ownership assertions failed before the fix. All 64 targeted checks now pass.
+The full suite passed all 573 unit tests, typecheck, the destructive-SQL guard and whitespace checks.
+Database regressions cover account deletion before run-handle persistence, late callbacks, other-account isolation,
+rejected and unreadable counts, unjudged runs and a successful retry. They await the disposable cloud CI database,
+which this workspace cannot start. No hosted database, deployment or supported installed build was tested for these fixes.
+
+---
+
+## User feedback from @rad: pose, Feed composer, new companion, prepared 30 Oct 2026
+
+From the production Feedback tab (@rad, build 234, 19-26 Oct).
+
+- **Pose on Profile** ("Animal not syncing", 26 Oct): Fights shows your companion in the pose today's steps reached, but the Profile header showed the saved picture. For a custom character that is always the Resting pose (armchair, coffee), so 18K steps showed the couch. The custom poses now load in `ContentView` into `CompanionStore.fitnessImages` (a failed load tries again every 30 seconds), and the Profile header avatar (`CompanionAvatar(effort:)`) uses the same pose as Fights, stock animals too. What friends see (`companion_image_url`, Resting) is unchanged.
+- **Feed composer** ("Feed posting", 22 Oct): Choose no longer ticks every fight; it keeps what started ticked (nothing from Feed, the fight from a fight's Feed). Fights that are over leave the list and Everyone: only live fights, a recurring series between rounds, and the fight the post starts in.
+- **New companion** ("Animal generation special", 19 Oct; "Wording Change", 22 Oct): Create another shows on every step of a paid character (drawing, portrait pick, poses, problem), not only when finished. The old one stays on Yours and keeps drawing. The second step is now "Pick from our suggestions" ("Choisis parmi nos suggestions").
+
+**Not done:** hiding an unwanted custom character (needs a server column and route), changing a post's fights after posting and tagging people (API change, feature), an Add people button on the fight screen (new UI, mirror proposal first). "Character display bug" (22 Oct, an old uploaded photo on Fights) is handled by open PR #427.
+
+**Contract:** none. App and mirror only; no API, database or migration change.
 
 ---
 
@@ -344,7 +431,7 @@ every avatar. Staging in one tab, a new tab opens Production.
 
 ---
 
-## Fight photo sheet, prepared 20 Oct 2026
+## Fight photo sheet, prepared 20 Oct 2026, merged with develop 13 Dec 2026
 
 Marc picked "Who is on it" from the mirror options (20 Oct 2026): tap the group photo at the
 top of a fight to see how many runners are on it, who joins the next one and when, and why it
@@ -355,12 +442,12 @@ now say "drawing" instead.
 **Contract:** additive optional `group_image` on each fight in `POST /api/v1/fights/snapshot` and
 `/refresh`: `{ url, drawn_at, runner_ids, next_at, drawing }`, null without a ready image.
 `group_image_url` is unchanged. Older builds ignore the new key; the new build keeps the photo
-untappable when the key is missing. Migration `20261020120000_fight_group_image_status.sql`
+untappable when the key is missing. Migration `20261213120000_fight_group_image_status.sql`
 lets the snapshot reader see `runners` and `due_at` and the fight's waiting or running row
 (a second read policy; the ready-only policy stays). Order: migration, backend, then the app.
 
 **Native:** `FitFight/FightPhotoSheet.swift`, opened from the photo in `CompanionFightSummary`;
-English and French strings; 1.2.0 release note; Companion preview has the mirror's photos
+English and French strings; 1.3.0 release note (13 Dec); Companion preview has the mirror's photos
 (Debug only, PreviewAssets).
 
 **Verified locally (20 Oct):** web typecheck, `npm test` (563), the photo and snapshot database
@@ -369,9 +456,20 @@ Release simulator builds, the native API contract test (old payloads, null `grou
 `next_at`) and the localization check; app and mirror screenshots side by side. Not yet: a
 staging deploy or the sheet on a phone.
 
+**Verified after the develop merge (13 Dec), locally:** web typecheck, `npm test` (587),
+`next build` (10 workflows), on a disposable local Supabase: schema lint, pgTAP (333), the
+build 113 test, `npm run test:database` (151, then 147 plus 4 skipped with client access
+closed); the destructive-SQL and localization checks; the native API contract test; the iOS
+Debug build and `scripts/app-mirror-check.sh`; the sheet tapped open in the Simulator next to
+the mirror. Not yet: the migration on any hosted database, a staging deploy, a phone.
+
 ---
 
-## AI work on Vercel Workflow, prepared 17 Oct 2026
+## AI work on Vercel Workflow, prepared 17 Oct 2026, merged with develop 13 Dec 2026
+
+Since #450 the drawings themselves are FitFight workflows (`web/lib/ai`), so the watchers
+below read a FitFight run's state through the SDK, and only runs started before #450 still
+read Blend. `develop` still checked every minute; this change replaces that check.
 
 Marc's decision (16 Oct 2026): checking for AI work every minute is not good; move it to
 Vercel Workflow. Why it mattered: staging had no Vercel Cron, and the GitHub schedule that
@@ -381,11 +479,11 @@ stood in fired every 2 to 5 hours, so a fight group image took 6 to 12 hours on 
 `web/lib/workflows/`, one run per row, each guarded by a fixed hook token so a second run
 for the same row exits at once:
 - `fightImageWorkflow(imageId)`: sleeps until the image is due (one hour after the join,
-  leave or companion change that queued it), claims it, starts Blend, reads it every 60 s,
+  leave or companion change that queued it), claims it, starts the drawing, reads it every 60 s,
   retries as before, then queues the fight again for a change made while it drew. Joins,
   accepts, leaves, removals, companion changes, Fight Marc, friend rounds and new rounds of
   repeating fights queue images right after they commit.
-- `aiRequestWorkflow(requestId)`: started by `startAiRun` once Blend confirms a run; settles
+- `aiRequestWorkflow(requestId)`: started by `startAiRun` once a run is confirmed; settles
   it no tighter than every 20 s (15 s for suggestions), using at most half of the shared
   60-a-minute Blend budget so the app's own polling keeps priority. A settled portrait or
   pose run advances its character at once (push included).
@@ -810,6 +908,15 @@ refresh, so a fight opens with it already on screen. Rollout: apply
 Verified locally: unit, database and build checks; one cron pass turned a real
 2.7 MB staging PNG into a 303 KB `image/webp` with `max-age=31536000` in 1.5 s;
 in the Simulator, the first frame of an opened fight already shows the picture.
+
+**Custom characters drawn naked, prepared 31 Oct:** production images drew custom
+characters naked or in made-up clothes, because the model got the equipped Resting
+picture (armchair, blanket). #444 (on `develop` only) sends the Pushing picture in
+the running kit instead. The cast key now uses that same picture, so each running
+fight with a custom character draws once more (35 of 53 on production on 31 Oct,
+about $5), and a new round no longer reuses a naked picture. Verified locally:
+typecheck, 550 unit and 147 database tests; the new check fails on the old key.
+Not yet deployed.
 
 ---
 
@@ -1366,7 +1473,9 @@ the challenger's next refresh, or when the grace ends.
 
 **Everybody fight on production is full:** read-only on 14 Oct, `PGG7` had 50 of 50
 accepted or deferred members (the cap), 11 more invited who cannot accept, and 81 profiles.
-New users already see "Couldn't accept." on that onboarding page. The cap is unchanged here.
+New users already see "Couldn't accept." on that onboarding page. Marc removed the cap on
+21 Oct 2026: fights have no member limit. The apps still handle `fight_full` from older
+servers. The new backend never sends it. Production stays capped until `preview` merges to `main`.
 
 **Contract:** `/api/v1` unchanged for every installed build. Two new endpoints; no request or
 response field changed. Read-only `/api/app-release` on 14 Oct: production latest 1.1.2

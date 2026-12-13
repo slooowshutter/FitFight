@@ -20,4 +20,5 @@ const nextConfig: NextConfig = {
     },
 };
 
+// The Workflow SDK compiles the AI workflows (lib/ai/workflows.ts) and serves their runs under /.well-known/workflow.
 export default withWorkflow(nextConfig);

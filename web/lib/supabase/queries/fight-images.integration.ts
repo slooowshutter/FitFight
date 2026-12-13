@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { after, test } from "node:test";
 import postgres from "postgres";
 import { randomJoinCode } from "@/lib/domain/fights/join-code";
@@ -59,6 +59,13 @@ test("a fight image waits for two runners, folds changes, respects the daily all
     const [opened] = await enqueueChangedFightImages({ userId: peer }, database);
     assert.ok(opened);
     await database`update public.profiles set companion_id = 'fox' where id = ${peer}`;
+    const levels = randomUUID();
+    const [resting, fit] = ["resting", "fit"].map((stage) => `https://supabase.tryblend.ai/storage/v1/object/public/generated/a/${stage}.png`);
+    await database`
+        insert into private.ai_library_images (request_id, user_id, workflow, description, stage, image_url)
+        values (${levels}, ${owner}, 'fitness', 'Dog', 'resting', ${resting}), (${levels}, ${owner}, 'fitness', 'Dog', 'fit', ${fit})
+    `;
+    await database`update public.profiles set companion_id = 'custom', companion_prompt = 'Dog', companion_image_url = ${resting} where id = ${owner}`;
     assert.deepEqual(await enqueueChangedFightImages({ fightIds: [fight] }, database), []);
     assert.deepEqual(
         (await rows()).map((row) => [row.status, row.waits_an_hour]),
@@ -76,8 +83,9 @@ test("a fight image waits for two runners, folds changes, respects the daily all
     assert.equal(claimed.job.status, "running");
     assert.equal(claimed.job.attempts, 1);
     assert.deepEqual(
-        claimed.cast.map((row) => [row.user_id, row.is_owner, row.companion_id]),
-        [[owner, true, null], [peer, false, "fox"]],
+        claimed.cast.map((row) => [row.user_id, row.is_owner, row.companion_id, row.companion_image_url]),
+        [[owner, true, "custom", fit], [peer, false, "fox", null]],
+        "a custom character runs in its Pushing pose, not the equipped Resting one",
     );
     await saveFightImageRun(
         claimed.job.id,
@@ -131,8 +139,13 @@ test("a fight image waits for two runners, folds changes, respects the daily all
     await enqueueChangedFightImages({ fightIds: [fight] }, database);
     assert.equal((await rows()).length, 1, "the same runners and companions do not draw again");
 
-    await database`update public.profiles set companion_id = 'otter' where id = ${owner}`;
+    const restingKey = createHash("md5").update([`${owner}:custom:${resting}`, `${peer}:fox:`].sort().join(",")).digest("hex");
+    await database`update private.fight_group_images set cast_key = ${restingKey} where id = ${claimed.job.id}`;
     const [secondId] = await enqueueChangedFightImages({ fightIds: [fight] }, database);
+    assert.equal((await rows()).length, 2, "an image drawn from the Resting picture draws again from the Pushing one");
+
+    await database`update public.profiles set companion_id = 'otter', companion_prompt = null where id = ${owner}`;
+    assert.deepEqual(await enqueueChangedFightImages({ fightIds: [fight] }, database), [], "the waiting image takes the change");
     const waiting = await groupImage();
     const [due] = await database`
         select to_jsonb(due_at) #>> '{}' as next_at from private.fight_group_images where id = ${secondId}

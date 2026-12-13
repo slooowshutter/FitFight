@@ -1,6 +1,6 @@
 import sharp from "sharp";
 import { start as startWorkflow } from "workflow/api";
-import { readBlendWorkflowRun, startBlendWorkflow } from "@/lib/blend/client";
+import { readAiWorkflowRun, startAiWorkflow } from "@/lib/ai/runner";
 import { fightImageRunners, judgeFightImage, planFightImage } from "@/lib/domain/fight-images/plan";
 import { renderReferenceSheet } from "@/lib/domain/fight-images/reference-sheet";
 import { readCompanionLabel } from "@/lib/supabase/queries/custom-characters-supabase-query";
@@ -18,8 +18,10 @@ import {
 } from "@/lib/supabase/queries/fight-images-supabase-query";
 import type { CompanionLabelRow } from "@/lib/types/ai/custom-character";
 import { aiImageUrlSchema } from "@/lib/types/ai/workflow";
+import { blendOutputSchema } from "@/lib/types/blend/workflow";
 import {
     fightImageConfiguration,
+    fightImageOutputSchema,
     type FightImageJobRow,
     type FightImageScope,
 } from "@/lib/types/fight-images/fight-image";
@@ -49,8 +51,8 @@ export const fightImageDependencies = {
         // 1200 px fills a phone at 3x; quality 90 looks the same as the PNG at about a ninth of the size.
         return sharp(Buffer.from(await response.arrayBuffer())).resize({ width: 1200, withoutEnlargement: true }).webp({ quality: 90 }).toBuffer();
     },
-    start: (workflowId: string, inputs: Record<string, unknown>) => startBlendWorkflow({ workflowId }, inputs),
-    read: (workflowId: string, runId: string) => readBlendWorkflowRun({ workflowId, runId }),
+    start: (workflowId: string, inputs: Record<string, unknown>) => startAiWorkflow({ workflowId }, inputs),
+    read: (workflowId: string, runId: string) => readAiWorkflowRun({ workflowId, runId }),
     schedule: async (imageId: string): Promise<void> => {
         await startWorkflow(fightImageWorkflow, [imageId]);
     },
@@ -59,7 +61,7 @@ export const fightImageDependencies = {
 
 /**
  * One step of an image's workflow: returns when to look again, or that the image needs nothing more. A finished
- * image queues its fight again (a change made while it drew, or a start that never reached Blend) and returns
+ * image queues its fight again (a change made while it drew, or a start that never began) and returns
  * that new waiting image for a workflow of its own. A start that throws fails the image and keeps its previous one.
  */
 export async function advanceFightImage(
@@ -92,15 +94,11 @@ export async function advanceFightImage(
                     plan.layout === "trail"
                         ? fightImageConfiguration.trail.workflowId
                         : fightImageConfiguration.raceStart.workflowId;
-                // NOTE: Blend sends a bare URL to its LLM nodes as application/octet-stream; a typed file keeps the PNG type.
-                const portraits = [
-                    { id: sheetUrl, name: "sheet-1.png", url: sheetUrl, size: 0, mimeType: "image/png", extension: "png", mediaCategory: "image" },
-                ];
                 const inputs =
                     plan.layout === "trail"
-                        ? { character_portraits: portraits, cast_roster: plan.roster, scene: TRAIL_SCENE }
+                        ? { portraits: [sheetUrl], cast_roster: plan.roster, scene: TRAIL_SCENE }
                         : {
-                              character_portraits: portraits,
+                              portraits: [sheetUrl],
                               cast_roster: plan.roster,
                               crowd_size: String(plan.crowdSize),
                               crowd_companions: plan.crowdCompanions,
@@ -164,13 +162,13 @@ export async function sweepFightImages(deps = fightImageDependencies) {
 }
 
 /**
- * Reads a running image's Blend run and closes its attempt once finished, checking every runner is drawn and
+ * Reads a running image's run and closes its attempt once finished, checking every runner is drawn and
  * faces right and retrying up to three times. Returns when to look again, or null once the image is ready or failed.
  */
 async function settleRun(job: FightImageJobRow, now: number, deps: typeof fightImageDependencies): Promise<Date | null> {
     const timeoutAt = job.updated_at.getTime() + fightImageConfiguration.runTimeoutMinutes * 60_000;
     if (!job.run_id || !job.workflow_id || !job.inputs || !job.layout || !job.runners) {
-        // The start was interrupted before Blend confirmed a run; give it the timeout to finish recording.
+        // The start was interrupted before a run was confirmed; give it the timeout to finish recording.
         if (now <= timeoutAt) return new Date(timeoutAt);
         await deps.finish(job.id, {
             runId: null,
@@ -184,7 +182,7 @@ async function settleRun(job: FightImageJobRow, now: number, deps: typeof fightI
     }
     const blockedUntil = await deps.blockedUntil();
     if (blockedUntil && blockedUntil.getTime() > now) return blockedUntil;
-    // An unreadable run (Blend down, bad output) waits like an unfinished one.
+    // An unreadable run (provider down, bad output) waits like an unfinished one.
     const run = await deps.read(job.workflow_id, job.run_id).then(
         (result) => result.data,
         () => null,
@@ -198,10 +196,14 @@ async function settleRun(job: FightImageJobRow, now: number, deps: typeof fightI
     } else if (run.status !== "completed") {
         problems = [`run ${run.status}`];
     } else {
-        const image = run.output?.group_photo?.[0]?.parts.find((part) => part.type === "image");
-        const text = run.output?.count_check?.[0]?.parts.find((part) => part.type === "text");
-        imageUrl = image && "url" in image && aiImageUrlSchema.safeParse(image.url).success ? image.url : null;
-        check = text && "text" in text ? text.text : null;
+        // A FitFight workflow returns { image_url, check }; a Blend run, started before 20 Oct 2026, labelled items.
+        const own = fightImageOutputSchema.safeParse(run.output);
+        const blend = blendOutputSchema.safeParse(run.output);
+        const image = blend.success ? blend.data.group_photo?.[0]?.parts.find((part) => part.type === "image") : undefined;
+        const text = blend.success ? blend.data.count_check?.[0]?.parts.find((part) => part.type === "text") : undefined;
+        const url = own.success ? own.data.image_url : image && "url" in image ? image.url : null;
+        imageUrl = url !== null && aiImageUrlSchema.safeParse(url).success ? url : null;
+        check = own.success ? own.data.check : text && "text" in text ? text.text : null;
         const expected = planFightImage(job.runners).expected;
         problems = imageUrl ? judgeFightImage(job.layout, expected, check ?? "").problems : ["no image in the result"];
     }

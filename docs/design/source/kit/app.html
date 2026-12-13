@@ -4520,7 +4520,7 @@
     const changeText = () => `<span class="t-caption c-moss">Change</span>`;
     const emberNotice = (text, glyph = "exclamationmark.triangle") => FF.notice(text, { tone: "ember", icon: glyph });
     // SwiftUI Toggle tinted moss (the composer and Edit fight use the system switch, not FFSwitch): white pill knob.
-    const sysToggle = (isOn, spec, label) => `<button type="button" class="nf-systoggle" role="switch" aria-checked="${!!isOn}" aria-label="${esc(label)}" data-on="${esc(spec)}"></button>`;
+    const sysToggle = (isOn, spec, label, disabled = false) => `<button type="button"${disabled ? " disabled" : ""} class="nf-systoggle" role="switch" aria-checked="${!!isOn}" aria-label="${esc(label)}" data-on="${esc(spec)}"></button>`;
 
     // FightComposerMetricPage
     function metricPage() {
@@ -5018,10 +5018,9 @@
         const fixed = d.joinable && !d.fight.friends;
         const on = fixed || d.closesAfterGrace;
         const title = "Results 24 hours after the end";
-        const toggle = sysToggle(on, "toggle:closesAfterGrace", title);
         return FF.grouped([FF.groupedRow({
             title, subtitle: on ? "Anyone who hasn’t synced by then keeps the steps they last synced." : "Off: results wait until everyone has synced, however long that takes.",
-            icon: "clock", subtitleTone: on ? "moss" : "neutral", trailing: fixed ? toggle.replace("<button ", "<button disabled ") : toggle,
+            icon: "clock", subtitleTone: on ? "moss" : "neutral", trailing: sysToggle(on, "toggle:closesAfterGrace", title, fixed),
         })]);
     }
     function friendRoundEnd(d) {
@@ -5520,7 +5519,7 @@
 
     // ─── FightPostEngagement ───
     function displayedComments(postID) {
-        const list = D().comments.filter((c) => c.postId === postID);
+        const list = D().comments.filter((c) => c.postId === postID && !D().feedHidden.includes(c.author));
         const ids = new Set(list.map((c) => c.id));
         const ordered = (items) => [...items].sort((a, b) => b.createdAt.localeCompare(a.createdAt) || (b.id > a.id ? 1 : -1));
         const rows = [];
@@ -5538,15 +5537,16 @@
             const r = post.reactions.find((x) => x.emoji === emoji);
             return `<button type="button" class="fd-chip ${r?.mine ? "mine" : r ? "has" : ""}" aria-label="${emoji}"${on(`feedReactTo:${post.id}|${emoji}`)}><span><span class="e">${emoji}</span>${r ? `<span>${r.count}</span>` : ""}</span></button>`;
         }).join("");
-        const count = post.commentCount;
+        const comments = displayedComments(post.id);
+        const count = comments.length;
         const open = ui.open ?? (count > 0 || !!o.target);
         const actions = `<div class="fd-actions">${FF.divider(0)}
             <div class="fd-chips"><div class="fd-chiprow">${chips}</div><button type="button" class="fd-iconbtn fd-plus" aria-label="Other emoji…"${on(`feedOpenReact:${post.id}`)}>${icon("plus")}</button></div>
             <div class="fd-row2"><button type="button" class="t-caption c-moss fd-toggle"${on(`feedToggleThread:${post.id}`)}>${count === 0 ? "Comment" : count === 1 ? "1 comment" : `${count} comments`}</button><span class="grow"></span>${post.reactions.length ? `<button type="button" class="t-micro c-2 fd-toggle"${on(`present:feedReactions?id=${post.id}`)}>View reactions</button>` : ""}</div>
         </div>`;
         if (!open) return `<div class="fd-engage">${actions}</div>`;
-        const rows = displayedComments(post.id).map(([c, depth]) => commentRow(post, c, depth, o)).join("");
-        const reply = ui.replyTo && D().comments.find((c) => c.id === ui.replyTo);
+        const rows = comments.map(([c, depth]) => commentRow(post, c, depth, o)).join("");
+        const reply = ui.replyTo && comments.find(([c]) => c.id === ui.replyTo)?.[0];
         const draft = ui.draft || "";
         const canSend = !ui.sending && draft.trim().length > 0;
         const composer = `<div class="fd-mention-field">${mentionList(draft, directory(postIsMain(post), postFightIDs(post)), "draft")}
@@ -5635,7 +5635,10 @@
             }
             const error = D().feedError && !ui.retried;
             const loading = S.scenario === "loading" || ui.loading;
-            const all = error || ui.loading ? [] : D().activity;
+            const hidden = D().feedHidden;
+            const all = error || ui.loading ? [] : D().activity.filter((e) =>
+                !hidden.includes(e.actor) && !hidden.includes(e.subject) &&
+                (!e.postId || !hidden.includes(postById(e.postId)?.author)));
             const events = all.slice(0, ui.shown || ACTIVITY_PAGE);
             let html = `<p class="t-body c-2">Posts, comments, reactions and membership history from your fights.</p>`;
             if (error) html += FF.notice(D().feedError, { tone: "ember", icon: "exclamationmark.triangle" }) + FF.button("Try again", { kind: "ghost", full: true, on: "feedRetry" });
@@ -5888,9 +5891,9 @@
         if (post && emoji) react(post, emoji);
     });
     action("feedToggleThread", (id, ctx) => {
-        const post = postById(id);
-        ctx.ui.open = !(ctx.ui.open ?? post.commentCount > 0);
-        if (ctx.ui.open && post.commentCount === 0) ctx.ui.focus = true;
+        const count = displayedComments(id).length;
+        ctx.ui.open = !(ctx.ui.open ?? count > 0);
+        if (ctx.ui.open && count === 0) ctx.ui.focus = true;
         render();
     });
     action("feedReply", (commentID, ctx) => { Object.assign(ctx.ui, { replyTo: commentID, focus: true }); render(); });
@@ -6441,7 +6444,7 @@
         render: (p, ui) => {
             const fb = FB();
             const post = postOf(p.id);
-            const comments = post ? fb.comments.filter((c) => c.postId === post.id) : [];
+            const comments = post ? fb.comments.filter((c) => c.postId === post.id && !fb.hidden.includes(c.author)) : [];
             const trimmed = (ui.comment || "").trim();
             const canComment = trimmed.length >= 2 && trimmed.length <= 500 && post?.archived !== true;
             const lines = Math.min(4, Math.max(1, (ui.comment || "").split("\n").reduce((n, line) => n + Math.max(1, Math.ceil(line.length / 34)), 0)));
@@ -8104,6 +8107,7 @@
         if (d.friendsGroup) d.friendsGroup.requests = d.friendsGroup.requests.filter((x) => x !== id);
         PD().blocked = [...(PD().blocked || []), id];
         d.feedHidden = [...(d.feedHidden || []), id];
+        if (d.feedback && !d.feedback.hidden.includes(id)) d.feedback.hidden.push(id);
         const entry = modalEntry("profileSheet");
         if (!entry) return render();
         const ui = uiOf(keyOf(entry));

@@ -43,12 +43,10 @@ and no identity of another provider: with confirmation off, Supabase Auth joins 
 later Apple or Google sign-in to an earlier typed sign-up with the same email, and
 that joined account keeps its password. A Google email counts only with
 `email_verified` true; Supabase records every Apple email as verified, so the flag
-says nothing for Apple. The dashboard's login from the other project follows the
-same rules from its identities (every identity Apple or Google, Google verified).
-Usernames, account IDs and Vercel settings never count;
-`FITFIGHT_ADMIN_EMAILS` and `FITFIGHT_ADMIN_HANDLES` are gone. A deleted or
-missing profile is never admin. The same list decides admin in staging and
-production. Adding an admin is a code change to that list.
+says nothing for Apple. Usernames and account IDs do not grant dashboard
+access. This code no longer reads `FITFIGHT_ADMIN_EMAILS` or
+`FITFIGHT_ADMIN_HANDLES`. The current deployment still needs its settings.
+Both environments use the same list. Adding an admin requires a code change.
 
 It guards the admin routes (dashboard, recent syncs, founder fights, free
 characters), feedback archive, delete-any and the Cursor fix agent, and
@@ -231,14 +229,12 @@ query only marks its own tile with `Query failed: ...`.
   points 10, onboarding and retention-by-signup points 5 signups, and user growth
   a base of 20 users. The time zone chart leaves out people without a saved zone.
 - **Access:** only the [FitFight admin](#fitfight-admin-prepared-18-oct-2026). The app always sends
-  `X-FitFight-Auth-Project` with its own Supabase project ref. When it names the
-  other FitFight project, the backend verifies the token with that project's
-  public Auth endpoint and accepts it only if one of that login's Apple or Google
-  identities carries an admin email. The preview server therefore also accepts an
-  App Store build's production login, even without a staging account. Deleting an
-  account removes its login, so a deleted account is refused there. This is a
-  read-only exception to environment isolation; tokens are never exchanged or
-  stored.
+  `X-FitFight-Auth-Project` with its own Supabase project ref. The preview
+  server also accepts a production login for the dashboard. It verifies the
+  token with production Auth, requires only Apple or Google identities and
+  checks their provider emails against the same list. Google must verify the
+  address. The production server rejects staging logins. Neither server stores
+  or exchanges the incoming token.
 - **Production data:** both of the app's buttons call the preview server
   (`fit-fight-git-preview-blendai.vercel.app`) with `environment=production` or
   `staging`; without the parameter a server reads its own database. The preview
@@ -862,7 +858,7 @@ A member scored from daily Steps (friend rounds, a founder round's host) gets an
 end-cutoff snapshot as soon as any later date is stored, but a first Apple Health
 import sends the last 7 days before the older history. While that snapshot is missing
 some of the round's dates, the member counts as settled only once it has stayed
-unchanged for 6 hours (`GAP_SETTLE_HOURS`, Marc, 13 Dec 2026); a date that never
+unchanged for 6 hours (`GAP_SETTLE_HOURS`, 13 Dec 2026); a date that never
 arrives then counts as no Steps. `final_steps_complete` keeps its meaning, so the app
 still shows their final Steps as synced during the hold.
 

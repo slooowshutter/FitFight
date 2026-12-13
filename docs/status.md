@@ -6,6 +6,51 @@ Do **not** restore removed surfaces. Do **not** build Strava, Active Minutes, Wo
 
 ---
 
+## Privacy, scoring and release checks, prepared 13 Dec 2026
+
+**Code.** Friend rounds share daily steps only with current, unblocked friends. A
+separate group fight still shares its own dates with its members. Only the server
+can add members to friend, founder and recurring rounds. Ordinary fights retain
+the build 113 invite flow. Hiding a person also excludes them from friends posts.
+The profile now offers Block directly. The backend skips unjoined destinations
+in older mixed posts and still refuses a post with no valid audience.
+
+Public fights close within 24 hours of their end. A friend or founder score with
+missing days can wait six hours for an import to finish. A full history can settle
+at once. Recaps use local daytime. The app also fixes step chart dates, observer
+uploads, the streak at launch, History ranks and recovery after a failed payment.
+The picture workflow claims a redraw before it starts and stops after three failed
+WebP copies. A deleted runner no longer appears in shared pictures or their logs.
+
+**Compatibility.** The live release checks on 13 Dec showed production 1.3.0
+(238), staging latest 1.1.1 (201), and staging review and internal 1.3.0 (237).
+Both environments had enforcement off. The release branches decode only
+`manage_fights` from `GET /api/v1/me/capabilities` and already handle
+`needs_support` for characters. The new `admin` boolean is additive. The new
+iPhone client treats an absent value as false. Older apps can still send long
+character descriptions and the same post destinations. Friend notifications use
+the last sync version and build to avoid unsupported routes on 1.1.x. The API
+stays at `/api/v1`. No installed device was tested.
+
+**Workspace checks.** TypeScript, 606 web tests, the production compile, 22
+release tests, workflow lint, contract parsing, localization and the SQL guard
+passed. Headless Chromium exercised blocking, friend round length and public
+fight deadlines in the mirror. An in-memory PostgreSQL test with Supabase schema
+fixtures loaded 84 migration files. All 29 assertions for friend step sharing
+and post visibility passed. Separate checks covered direct invites, provider
+identities, notification times, readiness, picture retries and account deletion.
+
+**Cloud and deployment.** The combined branch still needs GitHub's iOS build,
+Simulator comparison and full disposable Supabase suite, including build 113
+over HTTP. No hosted migrations, app uploads or deployments ran for this work.
+Apply migrations through `20261213160400` in order, then deploy the backend
+before the app. Check staging email confirmation and verify approved admin
+sign-ins in both projects before release. Leave the existing Vercel admin
+settings in place while the old backend runs. Production changes wait for the
+approved promotion to `main`.
+
+---
+
 ## App Store 1.4.0, prepared 13 Dec 2026
 
 The Wall of Honor, fight photo details and the companion referral link are new in 1.4.0.
@@ -577,75 +622,6 @@ picker was not tapped). `test:database` on a private disposable Supabase: notifi
 controls 2 of 2; whole suite 140 of 144, the 4 failures unrelated (three
 `complete_through cannot be in the future` clock checks, one realtime test with realtime not
 started). Not deployed.
-
----
-
-## Admin by Apple or Google sign-in email, prepared 18 Oct 2026
-
-Marc's decision (18 Oct): admin is decided by email, and only by the email Apple or
-Google gave at sign-in. Usernames and account IDs never decide it. See
-[backend](backend.md#fitfight-admin-prepared-18-oct-2026) and the plain-words
-[security audit](security-audit.md#admin-done-in-code-18-oct-2026).
-
-**Server:** one check (`readAdminViewer` plus `isFitFightAdmin`) reads the
-`identity_data.email` of the account's Apple and Google identities and compares it,
-lowercased, with `marc@marclamy.com` and `radhika.kanaskar@gmail.com` in
-`web/lib/types/admin/fitfight-admin.ts`. The account's own email field never counts
-(staging confirms email and password sign-ups at once). Those emails count only on an
-account with no password and only Apple or Google identities, because Supabase joins a
-later Apple or Google sign-in to an earlier typed sign-up with the same email; a Google
-email must also be verified. Turning on "Confirm email" for staging stays the root fix
-([security audit entry 18](security-audit.md#18-staging-lets-anyone-sign-up-with-any-email-and-the-admin-check-trusts-it)).
-Deleted profiles are never admin. It guards the admin routes, feedback flags, archive,
-delete-any, the Cursor fix agent, and Broadcast. The dashboard accepts the other project's login through its own
-Apple or Google emails, so Rad can open it from the App Store build without a staging
-account; the production read needs no second proof and `verifyProductionDashboardAdmin`
-and the fixed account-ID list are gone. `FITFIGHT_ADMIN_HANDLES` and
-`FITFIGHT_ADMIN_EMAILS` are no longer read. `FITFIGHT_ADMIN_USER_ID` (Fight
-administration, AI operator, Fight Marc founder) is unchanged.
-
-**App:** `SessionStore.isFitFightAdmin` uses the server's `admin` answer, fetched
-alongside each profile load (launch, sign-in, account change) and saved per account
-before the fresh profile, so once saved the Admin tab, debug menu, Developer and
-Broadcast and the build strip do not flicker at launch. It is removed at sign-out and
-account deletion. Until the first answer for an account (first launch after updating,
-every sign-in) those admin screens appear about one request late, and the TestFlight
-App Store notice waits for the answer (`isFitFightAdminKnown`), so it never shows to
-Marc or Rad. A failed check keeps the saved answer. The DEBUG Simulator still shows
-admin tools. The web app's Admin link uses the same answer. No visible change for anyone, so no release note and
-no mirror change.
-
-**Contract (additive, `/api/v1`):** `GET /me/capabilities` adds `"admin": bool` next
-to `manage_fights`. Older apps ignore it (checked: the shipped decoder drops unknown
-keys); the new app reads a missing `admin` from an older backend as false. Supported
-builds checked read-only on 18 Oct: production `latest` 1.1.3 (226); staging `latest`
-1.1.1 (201), `review` 1.2.0 (230), `internal` 1.2.0 (231); enforcement off on both.
-Those builds still show admin screens by username, but every admin action is checked by
-email on the server. No migration; the uncommitted marc/rad username lock was deleted.
-
-**Before shipping (not done):** read-only, on staging and production, confirm Marc's
-and Rad's accounts have no password, only Apple or Google identities, and the listed
-address in `identity_data.email` (`select provider, identity_data->>'email' from
-auth.identities where user_id in (...)`, plus `encrypted_password` on `auth.users`).
-Only the production Apple emails were checked (18 Oct); Marc's staging account
-(87434630-...) and Rad's staging account were not, so admin on TestFlight is unproven.
-Read the Preview and Production values of `FITFIGHT_ADMIN_HANDLES` and
-`FITFIGHT_ADMIN_EMAILS` in Vercel: nobody has, and anyone listed there beyond
-marc@marclamy.com and marc/rad loses admin when this backend ships.
-
-**Deployment order:** the backend first, then the app. On a backend without `admin`,
-Marc and Rad lose the admin screens and TestFlight shows them the App Store notice.
-TestFlight builds call staging.fitfight.app, so it must serve this backend before the
-next TestFlight build. After the Vercel values are checked, Marc deletes both
-variables.
-
-**Checks (local):** web typecheck and `npm test` pass (554 tests); `npm run
-test:database` passes (145 tests) on a disposable local Supabase, including the admin
-test: a typed sign-up later joined to Rad's Apple sign-in, an unverified Google email, a
-plain confirmed email and a profile named marc are not admin, and it fails if the
-password or other-identity rule is removed; the iPhone app builds for the Simulator with Xcode 27; the SessionStore
-harnesses (push state, onboarding, Google sign-in) pass. Not deployed, not seen on a
-device.
 
 ---
 

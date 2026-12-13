@@ -136,12 +136,8 @@ export async function readAdminViewer(
 }
 
 /**
- * The dashboard reads aggregates only. A login from the other FitFight project (an App Store build signs in to
- * production) is accepted when its own Apple or Google sign-in carries an admin email, under the same rules as
- * `readAdminViewer`, so Marc never signs in twice; deleting an account removes its login, so a deleted account never
- * gets here. That project's Auth API does not show a password, but a typed email sign-up always has an email identity,
- * so every identity must be Apple or Google. The same email list decides admin in both projects, which makes this
- * check the proof for production data read from the other project too.
+ * A production login can read the dashboard on the preview server. The other direction is closed.
+ * Production Auth returns identities but omits passwords. Reject any non-provider identity, including email.
  */
 export async function verifyDashboardAdmin(request: Request): Promise<void> {
     const project = request.headers.get("x-fitfight-auth-project");

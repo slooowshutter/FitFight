@@ -1073,7 +1073,7 @@ export async function createFeedPosts(
         throw new ApiError(
             403,
             ERROR_CODES.forbidden,
-            "Only Marc can broadcast",
+            "Only a FitFight admin can broadcast",
         );
     }
     const fightIds = await joinedFightIds(userId, askedFightIds, database);

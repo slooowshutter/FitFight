@@ -330,7 +330,7 @@ test("broadcast posts are admin-only and skip fight copies", async () => {
             query,
         ),
         (error: unknown) =>
-            error instanceof Error && error.message === "Only Marc can broadcast",
+            error instanceof Error && error.message === "Only a FitFight admin can broadcast",
     );
     assert.ok(queries.some((sql) => sql.includes("auth.identities")));
 });

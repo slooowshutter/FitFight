@@ -1,4 +1,5 @@
 import type { Sql } from "postgres";
+import { resolveTimeZone } from "@/lib/scoring/civil-day";
 import { versionAtLeast } from "@/lib/alerts/in-app-alerts";
 import { friendsResultsNotificationAlert, notificationAlert } from "@/lib/notifications/notification-copy";
 import {
@@ -144,7 +145,7 @@ export async function readNotificationContent(
     }
 
     const deadline = new Intl.DateTimeFormat(fr ? "fr-FR" : "en-GB", {
-        timeZone: row.time_zone, weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit",
+        timeZone: resolveTimeZone(row.time_zone), weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit",
     }).format(row.kind === "final_sync" ? (row.sync_deadline ?? row.ends_at) : row.ends_at);
     let alert = notificationAlert(row.copy_key, locale);
     switch (row.kind) {

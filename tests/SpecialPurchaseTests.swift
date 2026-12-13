@@ -26,6 +26,7 @@ struct Product {
 @MainActor
 final class Transaction {
     let id: UInt64
+    let purchaseDate = Date()
     let productID: String
     let appAccountToken: UUID?
     var finished = false
@@ -132,7 +133,8 @@ struct SpecialPurchaseTests {
         let userId = session.profile!.userId
         let draftKey = "ff.special.draft.\(userId.uuidString)"
         defer {
-            UserDefaults.standard.removeObject(forKey: draftKey)
+            PurchaseDraft(key: draftKey).clear()
+            PurchaseDraft(key: draftKey).clear(earlier: true)
             UserDefaults.standard.removeObject(forKey: "ff.special.pending.since.\(userId.uuidString)")
         }
         let purchases = SpecialPurchases()
@@ -261,6 +263,35 @@ struct SpecialPurchaseTests {
         Transaction.continuation?.yield(.verified(late))
         for _ in 0..<100 where !late.finished { try await Task.sleep(for: .milliseconds(10)) }
         precondition(late.finished && FitFightAPI.claims.last == "limited-black-panther")
+        Product.failure = StoreKitError.networkError(URLError(.networkConnectionLost))
+        _ = await recovering.buy(.loneWolf, session: session)
+        let earlier = Transaction(account: FitFightAPI.account, id: 9)
+        try await Task.sleep(for: .milliseconds(5))
+        Product.failure = nil
+        Product.result = .pending
+        _ = await recovering.buy(.tiger, session: session)
+        Transaction.continuation?.yield(.verified(earlier))
+        for _ in 0..<100 where !earlier.finished { try await Task.sleep(for: .milliseconds(10)) }
+        precondition(earlier.finished && FitFightAPI.claims.last == "limited-lone-wolf" && recovering.pendingPurchase)
+        precondition(UserDefaults.standard.string(forKey: draftKey) == "limited-tiger")
+        let newer = Transaction(account: FitFightAPI.account, id: 10)
+        Transaction.continuation?.yield(.verified(newer))
+        for _ in 0..<100 where !newer.finished { try await Task.sleep(for: .milliseconds(10)) }
+        precondition(newer.finished && FitFightAPI.claims.last == "limited-tiger" && !recovering.pendingPurchase)
+        let draft = PurchaseDraft(key: draftKey)
+        draft.begin("limited-black-panther")
+        draft.begin("limited-tiger")
+        let ambiguous = Transaction(account: FitFightAPI.account, id: 11)
+        Transaction.pending = [ambiguous]
+        await recovering.restore(session: session)
+        precondition(!ambiguous.finished && recovering.hasUnclaimedCharge)
+        FitFightAPI.owned = []
+        try await recovering.refresh(session: session)
+        let sheets = Product.presented
+        let recovered = await recovering.buy(.loneWolf, session: session)
+        precondition(recovered && ambiguous.finished && Product.presented == sheets)
+        precondition(FitFightAPI.claims.last == "limited-lone-wolf")
+        precondition(UserDefaults.standard.string(forKey: draftKey) == "limited-tiger")
         print("Special purchase decoding, many-per-account ownership, pending, failed-payment, interrupted, orphaned, failed-claim, account binding, legacy, free-character and late-charge checks passed")
     }
 }

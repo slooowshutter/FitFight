@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { after, test } from "node:test";
 import { createClient } from "@supabase/supabase-js";
 import postgres from "postgres";
+import { acceptFightParticipation } from "./accept-fight-participation-supabase-query";
 import contract from "../../../../contracts/fixtures/legacy-build-113.json";
 import { databaseTestEnvironmentSchema } from "@/lib/types/testing/database";
 import { legacyMembership113Schema } from "@/lib/types/testing/legacy-client";
@@ -287,6 +288,7 @@ test("public build 113 cannot add anyone to friend, Fight Marc, or recurring rou
                 (${fight.id}, ${owner.userId}, 'accepted', now()),
                 (${fight.id}, ${friend.userId}, 'accepted', now())
         `;
+        await database`update public.fight_series set current_fight_id = ${fight.id} where id = ${series.id}`;
         return fight.id;
     };
     const inviteExtra = (fightId: string) =>
@@ -327,6 +329,10 @@ test("public build 113 cannot add anyone to friend, Fight Marc, or recurring rou
         const planted = await acceptAsExtra(fightId);
         assert.equal(planted.error, null);
         assert.deepEqual(planted.data, []);
+        await assert.rejects(
+            acceptFightParticipation(extra.userId, fightId, undefined, "now", new Date(), undefined, database, admin),
+            { status: 403, code: "forbidden" },
+        );
         const [stillInvited] = await database<{ state: string }[]>`
             select state::text as state from public.fight_members
             where fight_id = ${fightId} and user_id = ${extra.userId}

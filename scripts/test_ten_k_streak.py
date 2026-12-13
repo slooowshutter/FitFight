@@ -10,6 +10,7 @@ import tempfile
 root = Path(__file__).resolve().parents[1]
 streak = (root / "FitFight/TenKStreak.swift").read_text()
 you = (root / "FitFight/YouView.swift").read_text()
+health = (root / "FitFight/HealthKitStepsStore.swift").read_text()
 
 
 def closing(text, opening):
@@ -36,6 +37,7 @@ drawer = streak[streak.index("struct TenKStreakDrawer"):]
 source = (root / "tests/TenKStreakTests.swift").read_text()
 for marker, implementation in {
     "// PROFILE_CACHE_PREFIX": re.search(r"static let profileCachePrefix = .*", you).group(),
+    "// SAVED_STEPS": function(health, "struct SavedSteps: Codable"),
     "// STREAK_COUNT": function(drawer, "    static func current("),
     "// APPEAR": body_after(badge, ".task(id: session.authSession?.user.id)"),
     "// RETURN_TO_APP": body_after(body_after(badge, ".onChange(of: scenePhase)"), "Task"),

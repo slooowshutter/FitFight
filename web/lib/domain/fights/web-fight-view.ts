@@ -1,3 +1,4 @@
+import type { FeedDestination } from "@/lib/types/feed/fight-post";
 import type { FightSnapshot } from "@/lib/types/fights/fight-snapshot";
 
 /**
@@ -108,4 +109,18 @@ export function postableWebFights(
                         (fight.fight.series_id ?? fight.fight.id),
                 ) === index,
         );
+}
+
+export function webPostDestinations(
+    fights: ReturnType<typeof postableWebFights>,
+    selectedIds: string[],
+    all: boolean,
+): FeedDestination[] {
+    const destinations: FeedDestination[] = fights
+        .filter(({ fight }) => selectedIds.includes(fight.id))
+        .map(({ fight }) => ({ type: "fight", fight_id: fight.id }));
+    if (all && destinations.length > 0 && destinations.length === fights.length) {
+        destinations.unshift({ type: "main" });
+    }
+    return destinations;
 }

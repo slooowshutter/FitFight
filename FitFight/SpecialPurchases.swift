@@ -110,7 +110,8 @@ final class SpecialPurchases: ObservableObject {
     }
 
     func canBuy(_ animal: StockCompanion) -> Bool {
-        guard let snapshot, snapshot.purchasesEnabled, product != nil, !pendingPurchase,
+        guard let snapshot, snapshot.purchasesEnabled, product != nil,
+              processing.isEmpty, !pendingPurchase || hasUnclaimedCharge,
               let edition = snapshot.editions.first(where: { $0.id == animal.rawValue }) else { return false }
         return edition.status != .yours
     }
@@ -125,7 +126,7 @@ final class SpecialPurchases: ObservableObject {
     }
 
     private func abandon(userId: UUID) {
-        UserDefaults.standard.removeObject(forKey: draftKey(userId))
+        PurchaseDraft(key: draftKey(userId)).clear()
         setPending(false, userId: userId)
     }
 
@@ -136,21 +137,21 @@ final class SpecialPurchases: ObservableObject {
         message = ""
         defer { isBusy = false }
         do {
-            // An earlier charge still waiting for the server claims its own Special first; one that lost its
-            // Special unlocks this one instead of charging again.
-            if UserDefaults.standard.string(forKey: draftKey(userId)) == nil {
-                UserDefaults.standard.set(animal.rawValue, forKey: draftKey(userId))
-            }
+            let draft = PurchaseDraft(key: draftKey(userId))
+            let recovering = hasUnclaimedCharge
             for await result in Transaction.unfinished {
                 try Task.checkCancellation()
                 guard case .verified(let transaction) = result, transaction.productID == Self.productID else { continue }
-                if let claim = try await deliver(result, session: session), claim.companionId == animal.rawValue {
+                if let claim = try await deliver(result, session: session, unclaimedChoice: recovering ? animal.rawValue : nil),
+                   claim.companionId == animal.rawValue {
                     try await refresh(session: session)
                     return claim.outcome == .owned
                 }
             }
+            guard !recovering, !pendingPurchase, !hasUnclaimedCharge, processing.isEmpty,
+                  userId == ownerId, userId == session.profile?.userId else { return false }
             // Saved before Apple's sheet, so a charge interrupted by a crash still unlocks this Special later.
-            UserDefaults.standard.set(animal.rawValue, forKey: draftKey(userId))
+            draft.begin(animal.rawValue)
             setPending(true, userId: userId)
             let result: Product.PurchaseResult
             do {
@@ -158,13 +159,13 @@ final class SpecialPurchases: ObservableObject {
             } catch is CancellationError {
                 throw CancellationError()
             } catch {
-                // Apple charged nothing, for example a lost connection, so buying stays open. The choice stays
-                // saved, so a charge that still lands later unlocks it.
+                // The sheet failed. Keep its choice in case a verified charge arrives later.
                 setPending(false, userId: userId)
                 throw error
             }
             switch result {
             case .success(let verification):
+                if case .verified(let transaction) = verification { draft.bind(transaction.id) }
                 let claim = try await deliver(verification, session: session)
                 PostHogSDK.shared.capture("purchase_completed", properties: ["product": "special"])
                 try await refresh(session: session)
@@ -253,7 +254,8 @@ final class SpecialPurchases: ObservableObject {
         await session.loadProfile()
     }
 
-    private func deliver(_ result: VerificationResult<Transaction>, session: SessionStore) async throws -> SpecialClaimResult? {
+    private func deliver(_ result: VerificationResult<Transaction>, session: SessionStore,
+                         unclaimedChoice: String? = nil) async throws -> SpecialClaimResult? {
         guard case .verified(let transaction) = result else {
             throw NSError(domain: "SpecialPurchase", code: 1, userInfo: [NSLocalizedDescriptionKey: String(appLocalized: "Apple could not verify this purchase.")])
         }
@@ -267,9 +269,11 @@ final class SpecialPurchases: ObservableObject {
             message = String(appLocalized: "This purchase belongs to another FitFight account. Sign in to that account or contact support.")
             return nil
         }
+        let draft = PurchaseDraft(key: draftKey(userId))
+        let match = draft.match(transaction.id, purchasedAt: transaction.purchaseDate)
         let companionId = legacy
             ? "limited-" + transaction.productID.dropFirst(Self.productID.count + 1).replacingOccurrences(of: "_", with: "-")
-            : UserDefaults.standard.string(forKey: draftKey(userId))
+            : (match.choice ?? unclaimedChoice)
         guard let companionId else {
             // Left unfinished: Apple keeps offering it until a chosen Special claims it.
             hasUnclaimedCharge = true
@@ -291,11 +295,11 @@ final class SpecialPurchases: ObservableObject {
         }
         await transaction.finish()
         if !legacy {
-            if UserDefaults.standard.string(forKey: draftKey(userId)) == claim.companionId {
-                UserDefaults.standard.removeObject(forKey: draftKey(userId))
+            if match.choice == claim.companionId {
+                draft.clear(earlier: !match.current)
+                if match.current { setPending(false, userId: userId) }
             }
             hasUnclaimedCharge = false
-            setPending(false, userId: userId)
         }
         return claim
     }

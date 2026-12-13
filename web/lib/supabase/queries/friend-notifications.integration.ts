@@ -45,7 +45,17 @@ test("friend rounds batch their round-end pushes while a normal fight keeps its 
     await database`
         insert into public.metric_days (
             user_id, source_id, metric, day, time_zone, value, unit, input_hash, normalization_version, calculation_version
-        ) values (${carol}, ${sources[carol]}, 'steps', '2026-10-31', 'Asia/Kolkata', 1000, 'steps', repeat('a', 64), 1, 1)
+        ) values (${carol}, ${sources[carol]}, 'steps', '2026-10-31', 'Europe/Paris', 1000, 'steps', repeat('a', 64), 1, 1)
+    `;
+    // A newer sync need not overlap a live fight, so it only reaches the activity store.
+    await database`
+        insert into private.activity_metrics (
+            user_id, source_id, scope, scope_key, metric, day, time_zone, starts_at, ends_at,
+            observed_through, value, unit, input_ids, calculation_version
+        ) values (
+            ${carol}, ${sources[carol]}, 'day', '2026-11-01', 'steps', '2026-11-01', 'Asia/Kolkata',
+            '2026-10-31T18:30Z', '2026-11-01T18:30Z', '2026-11-01T01:00Z', 200, 'steps', array[gen_random_uuid()], 1
+        )
     `;
     for (const [fightId, opponent, friends] of [
         [withAlice, alice, true],
@@ -171,6 +181,20 @@ test("friend rounds batch their round-end pushes while a normal fight keeps its 
         (await intents([normal])).filter((row) => row.kind === "fight_finalized").map((row) => row.user_id).sort(),
         [me, alice].sort(),
     );
+
+    // A late worker reaches Tokyo at 22:15 with a window that would expire before morning.
+    await database`
+        update private.notification_intents set expires_at = '2026-11-01T22:00Z'
+        where kind = 'friends_results' and user_id = ${alice}
+    `;
+    await processNotificationOutbox(new Date("2026-11-01T13:15:00Z"), database);
+    const [delayed] = await database`
+        select status, not_before, expires_at from private.notification_intents
+        where kind = 'friends_results' and user_id = ${alice}
+    `;
+    assert.equal(delayed.status, "pending");
+    assert.equal(delayed.not_before.toISOString(), "2026-11-02T00:00:00.000Z");
+    assert.ok(delayed.expires_at > delayed.not_before);
 
     const titles = new Map<string, string>();
     for (const user of [me, alice, bob]) {

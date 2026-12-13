@@ -50,11 +50,12 @@ function awaitingDueAt(database: Sql) {
                     limit 1
                 ) as snapshot
                 where racer.fight_id = fight.id and racer.state = 'accepted'
-                    and (fight.friends or racer.user_id = fight.host_id)
                     and snapshot.cutoff_at = fight.ends_at
-                    and jsonb_array_length(snapshot.step_checkpoints)
-                        < (fight.ends_at at time zone fight.time_zone)::date
-                            - (fight.starts_at at time zone fight.time_zone)::date
+                    and case when fight.friends or racer.user_id = fight.host_id then
+                        jsonb_array_length(snapshot.step_checkpoints)
+                            < (fight.ends_at at time zone fight.time_zone)::date
+                                - (fight.starts_at at time zone fight.time_zone)::date
+                        else false end
             )),
             case when fight.closes_after_grace
                 then fight.ends_at + fight.final_sync_grace_seconds * interval '1 second' end
@@ -136,7 +137,8 @@ export async function closeDueFights(
     }
     const minted = await mintDueRecurringFights(admin, now);
     await enqueueScheduledNotifications(database, now);
-    const notifications = await processNotificationOutbox(now, database);
+    const deliveryTime = new Date(now.getTime() + (Date.now() - startedAt));
+    const notifications = await processNotificationOutbox(deliveryTime, database);
     return {
         checked,
         closed: fightIds.length,
@@ -151,8 +153,9 @@ export async function processDueNotifications(
     now: Date,
     database: Sql,
 ): Promise<CloseDueResult["notifications"]> {
+    const startedAt = Date.now();
     await enqueueScheduledNotifications(database, now);
-    return processNotificationOutbox(now, database);
+    return processNotificationOutbox(new Date(now.getTime() + (Date.now() - startedAt)), database);
 }
 
 /** Opening the app: close this user's due fights even if cron has not run. */

@@ -40,7 +40,7 @@ function createDatabaseStub(options: {
         }
         if (
             sql.startsWith(
-                "select id, input, output, error from private.ai_steps",
+                "select step.id, step.input, step.output, step.error, runs.owned from private.ai_steps",
             )
         ) {
             return Promise.resolve(options.steps ?? []);
@@ -150,7 +150,7 @@ test("account deletion blanks its character in every fight picture record and mo
     const art =
         "https://supabase.tryblend.ai/storage/v1/object/public/generated/sam/fit.png";
     const roster =
-        "Total characters: 2\nCaptain Sam: A tall otter in a red cape\nFox: A small orange fox";
+        "Total characters: 2\nCaptain \"Sam\": A tall otter in a red cape\nFox: A small orange fox";
     const runners = [
         {
             userId: sam,
@@ -158,7 +158,7 @@ test("account deletion blanks its character in every fight picture record and mo
             acceptedAt: "2026-12-01T10:00:00.000Z",
             kind: "custom",
             companionKey: `custom:${art}`,
-            rosterName: "Captain Sam",
+            rosterName: 'Captain "Sam"',
             description: "A tall otter in a red cape",
             artUrl: art,
         },
@@ -184,7 +184,7 @@ test("account deletion blanks its character in every fight picture record and mo
                 attempt_log: [
                     {
                         run_id: "run-1",
-                        check: '{"counts":[{"name":"Captain Sam","count":1},{"name":"Fox","count":1}]}',
+                        check: JSON.stringify({ counts: [{ name: runners[0].rosterName, count: 1 }, { name: "Fox", count: 1 }] }),
                         problems: [],
                     },
                 ],
@@ -199,10 +199,10 @@ test("account deletion blanks its character in every fight picture record and mo
                     {
                         run_id: "run-0",
                         check: "{}",
-                        problems: ["captain sam: expected 1, saw 0"],
+                        problems: ['captain "sam": expected 1, saw 0'],
                     },
                 ],
-                error: "captain sam: expected 1, saw 0",
+                error: 'captain "sam": expected 1, saw 0',
             },
             {
                 id: "claimed",
@@ -216,8 +216,9 @@ test("account deletion blanks its character in every fight picture record and mo
         steps: [
             {
                 id: "step",
+                owned: false,
                 input: { prompt: `Draw these runners.\n${roster}`, images: [] },
-                output: '{"counts":[{"name":"CAPTAIN SAM","count":1}]}',
+                output: JSON.stringify({ counts: [{ name: runners[0].rosterName.toUpperCase(), count: 1 }] }),
                 error: null,
             },
         ],
@@ -227,7 +228,8 @@ test("account deletion blanks its character in every fight picture record and mo
 
     const position = (fragment: string) =>
         calls.findIndex((call) => call.sql.includes(fragment));
-    assert.ok(position("from private.fight_group_images") >= 0);
+    const lock = position("pg_advisory_xact_lock(hashtext('fitfight:fight-images'))");
+    assert.ok(lock >= 0 && lock < position("from private.fight_group_images"));
     assert.ok(
         position("from private.fight_group_images") <
             position("delete from public.fights where owner_id"),
@@ -245,11 +247,14 @@ test("account deletion blanks its character in every fight picture record and mo
         [runners[1]],
         "the remaining roster still decodes after the account leaves",
     );
+    const step = written.find((call) => call.values.at(-1) === "step");
+    const countCheck = JSON.parse(String(step?.values[1]));
+    assert.equal(JSON.parse(countCheck).counts[0].name, "");
     const text = JSON.stringify(
         written.map((call) => call.values),
     ).toLowerCase();
     for (const detail of [
-        "captain sam",
+        "captain",
         "a tall otter in a red cape",
         art,
         sam,

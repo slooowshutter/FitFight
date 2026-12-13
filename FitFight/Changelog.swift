@@ -29,6 +29,13 @@ enum Changelog {
             year: 2026,
             month: 12,
             day: 13,
+            notes: "Your 10K streak now checks the date of your steps after midnight. We also fixed a mix-up when a purchase arrives late."
+        ),
+        ReleaseNote(
+            version: "1.4.0",
+            year: 2026,
+            month: 12,
+            day: 13,
             notes: "You can block someone from their profile, even if they only sent a friend request or left a comment."
         ),
         ReleaseNote(

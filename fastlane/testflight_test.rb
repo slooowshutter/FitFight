@@ -361,7 +361,11 @@ class ReleaseGateTest < Minitest::Test
     end
 
     def assert_upload_waits_for_iphone_tests(workflow, upload)
-        all = jobs(workflow)
+        release = YAML.safe_load_file(File.join(__dir__, "../.github/workflows", workflow))
+        assert_equal 'ios-release-${{ github.ref }}', release.dig("concurrency", "group")
+        assert_equal false, release.dig("concurrency", "cancel-in-progress")
+        all = release.fetch("jobs")
+        assert_equal "ios-distribution", all.dig(upload, "concurrency", "group")
         needs = Array(all.fetch(upload)["needs"])
         assert needs.any? { |name| all.dig(name, "uses") == IPHONE_TESTS }, "#{workflow} #{upload} must need the iPhone tests"
         # Each of these lets a job start after a job it needs failed.

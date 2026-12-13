@@ -71,6 +71,17 @@ test("friend rounds drop per-fight pushes at send time and gate their batched pu
             fight_state: "final",
             preferences: { ...defaultNotificationPreferences, fight_finalized: false },
         },
+        {
+            ...base,
+            id: "d0000000-0000-4000-8000-000000000005",
+            kind: "friends_results",
+            copy_key: "friends_results",
+            slot: "final",
+            fight_state: "final",
+            recap_start: "2026-11-01T09:00:00Z",
+            recap_end: "2026-11-01T22:00:00Z",
+            recap_tomorrow: "2026-11-02T09:00:00Z",
+        },
         // App Store 1.1.3 and 1.1.2, a local Xcode build of 1.3.0, and App Store 1.2.1.
         ...[["226", "1.1.3"], ["210", "1.1.2"], ["1", "1.3.0"], ["234", "1.2.1"]].map(([app_build, app_version], index) => ({
             ...base,
@@ -127,5 +138,7 @@ test("friend rounds drop per-fight pushes at send time and gate their batched pu
     assert.equal(marks.has("d0000000-0000-4000-8000-000000000013"), false, "1.2.1 can");
     assert.equal(marks.has("d0000000-0000-4000-8000-000000000020"), false, "1.1.3 still gets the sync push");
     assert.equal(marks.has("e0000000-0000-4000-8000-000000000000"), false, "other fights keep their pushes");
-    assert.equal(result.pending, 6);
+    const morning = new Date("2026-11-01T09:00:00Z");
+    assert.deepEqual(marks.get("d0000000-0000-4000-8000-000000000005"), [morning, morning], "a late recap waits for morning");
+    assert.equal(result.pending, 7);
 });

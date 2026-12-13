@@ -183,9 +183,16 @@ export function daytimeSend(sql: Sql, at: string) {
             select coalesce(
                 (select profile.time_zone from public.profiles profile
                     where profile.id = member.user_id and profile.time_zone in (select name from pg_timezone_names)),
+                (select day.time_zone from private.activity_metrics day
+                    join public.data_sources source on source.id = day.source_id and source.provider = 'apple_health'
+                    where day.user_id = member.user_id and day.scope = 'day' and day.metric = 'steps'
+                        and day.time_zone in (select name from pg_timezone_names)
+                    order by day.day desc, day.updated_at desc limit 1),
                 (select day.time_zone from public.metric_days day
-                    where day.user_id = member.user_id and day.time_zone in (select name from pg_timezone_names)
-                    order by day.day desc limit 1),
+                    join public.data_sources source on source.id = day.source_id and source.provider = 'apple_health'
+                    where day.user_id = member.user_id and day.metric = 'steps'
+                        and day.time_zone in (select name from pg_timezone_names)
+                    order by day.day desc, day.updated_at desc limit 1),
                 'Europe/Paris'
             ) as zone
             -- Stops Postgres from copying the lookup, and its slow list of zones, into each use below.
@@ -194,7 +201,9 @@ export function daytimeSend(sql: Sql, at: string) {
         cross join lateral (
             select case when local.at::time >= time '09:00' and local.at::time < time '22:00' then ${at}::timestamptz
                 else ((local.at::date + (local.at::time >= time '22:00')::int) + time '09:00') at time zone person.zone
-            end as not_before
+            end as not_before,
+                (local.at::date + time '22:00') at time zone person.zone as cutoff_at,
+                ((local.at::date + 1) + time '09:00') at time zone person.zone as tomorrow
             from (select ${at}::timestamptz at time zone person.zone as at) local
         ) send
     `;

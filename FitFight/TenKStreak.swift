@@ -83,7 +83,8 @@ struct TenKStreakBadge: View {
     }
 
     private var todaySteps: Int? {
-        if case .steps(let count) = steps.status { count } else { nil }
+        guard case .steps(let count) = steps.status else { return nil }
+        return CompanionPreview.isEnabled ? count : steps.savedTodaySteps
     }
 
     private func load() async {

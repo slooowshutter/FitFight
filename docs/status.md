@@ -32,13 +32,27 @@ character descriptions and the same post destinations. Friend notifications use
 the last sync version and build to avoid unsupported routes on 1.1.x. The API
 stays at `/api/v1`. No installed device was tested.
 
-**Workspace checks.** TypeScript, 606 web tests, the production compile, 22
+**Review fixes.** The web composer checks the audience again at submission. Account
+deletion locks picture reuse and removes personal details from delayed runs. Public
+rounds keep their deadline through older writes and changes in visibility. A friend
+pair that reconnects keeps the original partial month. The app checks the date of
+cached steps and asks for a choice when it cannot match a late payment. Release
+workflows now run one at a time per branch. No API version or payload changed.
+
+**Workspace checks before the review fixes.** TypeScript, 606 web tests, the production compile, 22
 release tests, workflow lint, contract parsing, localization and the SQL guard
 passed. Headless Chromium exercised blocking, friend round length and public
 fight deadlines in the mirror. An in-memory PostgreSQL test with Supabase schema
 fixtures loaded 84 migration files. All 29 assertions for friend step sharing
 and post visibility passed. Separate checks covered direct invites, provider
 identities, notification times, readiness, picture retries and account deletion.
+
+**Checks after the review fixes.** An isolated V8 run passed 149 assertions on
+post audiences, dates, pictures, account deletion and notifications. The TypeScript
+compiler reported four missing declarations in generated Next.js workflow routes.
+The same diagnostics appeared on `ac107f54`. Excluding the generated workflow
+validators gave a clean check. The full npm, release and Swift suites still need
+a cloud run. The new build 113 and migration tests have not run.
 
 **Cloud and deployment.** The combined branch still needs GitHub's iOS build,
 Simulator comparison and full disposable Supabase suite, including build 113

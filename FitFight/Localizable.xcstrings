@@ -1,6 +1,16 @@
 {
     "sourceLanguage": "en",
     "strings": {
+        "Your 10K streak now checks the date of your steps after midnight. We also fixed a mix-up when a purchase arrives late.": {
+            "localizations": {
+                "fr": {
+                    "stringUnit": {
+                        "state": "translated",
+                        "value": "Après minuit, votre série de 10 000 pas vérifie désormais la date de vos pas. Nous avons aussi corrigé une erreur en cas de paiement tardif."
+                    }
+                }
+            }
+        },
         "You can block someone from their profile, even if they only sent a friend request or left a comment.": {
             "localizations": {
                 "fr": {

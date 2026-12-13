@@ -26,6 +26,7 @@ struct Product {
 @MainActor
 final class Transaction {
     let id: UInt64
+    let purchaseDate = Date()
     let productID = "com.fitfight.mvp.custom_character"
     let appAccountToken: UUID?
     var finished = false
@@ -106,7 +107,8 @@ struct CustomCharacterPurchaseTests {
         let draftKey = "ff.character.draft.\(userID.uuidString)"
         let pendingKey = "ff.character.pending.\(userID.uuidString)"
         defer {
-            for key in [draftKey, pendingKey, "ff.character.pending.since.\(userID.uuidString)", "ff.character.seen.\(userID.uuidString)"] {
+            for key in [draftKey, draftKey + ".started", draftKey + ".receipt", draftKey + ".earlier",
+                        pendingKey, "ff.character.pending.since.\(userID.uuidString)", "ff.character.seen.\(userID.uuidString)"] {
                 UserDefaults.standard.removeObject(forKey: key)
             }
         }
@@ -158,6 +160,35 @@ struct CustomCharacterPurchaseTests {
         Product.result = .userCancelled
         await purchases.buy(description: "A heron", session: session)
         precondition(!purchases.pendingPurchase && UserDefaults.standard.string(forKey: draftKey) == nil)
+        // The first receipt arrives during a different Ask to Buy.
+        Product.failure = StoreKitError.networkError(URLError(.networkConnectionLost))
+        await purchases.buy(description: "First choice", session: session)
+        let first = Transaction(account: FitFightAPI.account, id: 3)
+        try await Task.sleep(for: .milliseconds(5))
+        Product.failure = nil
+        Product.result = .pending
+        await purchases.buy(description: "Second choice", session: session)
+        Transaction.continuation?.yield(.verified(first))
+        for _ in 0..<500 where !first.finished { try await Task.sleep(for: .milliseconds(10)) }
+        precondition(first.finished && FitFightAPI.claims.last == "First choice" && purchases.pendingPurchase)
+        precondition(UserDefaults.standard.string(forKey: draftKey) == "Second choice")
+        let second = Transaction(account: FitFightAPI.account, id: 4)
+        Transaction.continuation?.yield(.verified(second))
+        for _ in 0..<500 where !second.finished { try await Task.sleep(for: .milliseconds(10)) }
+        precondition(second.finished && FitFightAPI.claims.last == "Second choice" && !purchases.pendingPurchase)
+        // A charge approved after both sheets opened could belong to either attempt.
+        let draft = PurchaseDraft(key: draftKey)
+        draft.begin("Otter")
+        draft.begin("Falcon")
+        let ambiguous = Transaction(account: FitFightAPI.account, id: 5)
+        Transaction.continuation?.yield(.verified(ambiguous))
+        for _ in 0..<500 where !ambiguous.finished { try await Task.sleep(for: .milliseconds(10)) }
+        precondition(ambiguous.finished && FitFightAPI.claims.last! == nil, "Wait for an explicit description")
+        precondition(UserDefaults.standard.string(forKey: draftKey) == "Falcon")
+        draft.bind(6)
+        let restored = PurchaseDraft(key: draftKey)
+        precondition(restored.match(6, purchasedAt: Date()).choice == "Falcon")
+        precondition(restored.match(7, purchasedAt: Date()).choice == nil)
         print("Custom character server-length, failed-payment, late-charge, failed-claim and cancel checks passed")
     }
 }

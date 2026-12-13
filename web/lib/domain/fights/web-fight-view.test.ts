@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { FightSnapshot } from "@/lib/types/fights/fight-snapshot";
-import { postableWebFights, webFights } from "./web-fight-view";
+import { postableWebFights, webFights, webPostDestinations } from "./web-fight-view";
 
 const you = "00000000-0000-4000-8000-000000000001";
 const rival = "00000000-0000-4000-8000-000000000002";
@@ -60,6 +60,22 @@ function snapshot(
         hosted: null,
     } satisfies FightSnapshot;
 }
+
+test("a draft cannot post to a hidden round or an unchecked All fights", () => {
+    const data = snapshot("live", "accepted");
+    const a = data.fights[0].id;
+    const b = "10000000-0000-4000-8000-000000000002";
+    data.fights.push({ ...data.fights[0], id: b, ends_at: "2026-10-12T00:00:00Z" });
+    data.members.push({ ...data.members[1], fight_id: b });
+    const before = postableWebFights(data, you, new Date("2026-10-07"));
+    const after = postableWebFights(data, you, new Date("2026-10-09"));
+    const onlyB = { type: "fight", fight_id: b };
+    assert.deepEqual(webPostDestinations(before, [b], true), [onlyB]);
+    assert.deepEqual(webPostDestinations(after, [a], true), []);
+    assert.deepEqual(webPostDestinations(after, [a, b], false), [onlyB]);
+    assert.deepEqual(webPostDestinations(after, [a, b], true), [{ type: "main" }, onlyB]);
+    assert.deepEqual(webPostDestinations([], [a, b], true), []);
+});
 
 test("webFights buckets like the app and ranks players before invitees", () => {
     const before = new Date("2026-10-05T00:00:00Z");

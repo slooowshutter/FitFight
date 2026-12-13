@@ -4,6 +4,7 @@ import { isApnsConfigured, readApnsEnvironment } from "@/lib/apns/apns-config";
 import { notificationDeliveryRowSchema } from "@/lib/types/notifications/notification-delivery";
 import type { NotificationKind } from "@/lib/types/notifications/notification-intent";
 import { defaultNotificationPreferences, type NotificationPreferences } from "@/lib/types/notifications/notification-preferences";
+import { daytimeSend } from "./notification-intents-supabase-query";
 import { hidesFriendRounds, readNotificationContent } from "./notification-content-supabase-query";
 import {
     decryptInstallationToken,
@@ -55,6 +56,15 @@ async function markIntent(
     `;
 }
 
+async function deferRecap(sql: Sql, intentID: string, morning: Date) {
+    await sql`
+        update private.notification_intents
+        set not_before = ${morning}, processed_at = null,
+            expires_at = greatest(expires_at, ${morning}::timestamptz + interval '1 hour')
+        where id = ${intentID} and status = 'pending'
+    `;
+}
+
 async function recordDelivery(
     sql: Sql,
     intentId: string,
@@ -84,6 +94,7 @@ export async function processNotificationOutbox(
         expired: 0,
         pending: 0,
     };
+    const started = Date.now();
     const nowIso = now.toISOString();
 
     await database`
@@ -131,7 +142,8 @@ export async function processNotificationOutbox(
             -- The fight's Details screen shows its end in this zone; profiles rarely store one.
             coalesce(fight.time_zone, 'UTC') as time_zone,
             to_jsonb(prefs) as preferences,
-            diag.app_version, diag.app_build
+            diag.app_version, diag.app_build, delivery.not_before as recap_start,
+            delivery.cutoff_at as recap_end, delivery.tomorrow as recap_tomorrow
         from claimed
         left join public.fights as fight on fight.id = claimed.fight_id
         left join public.fight_members as member
@@ -141,6 +153,12 @@ export async function processNotificationOutbox(
         left join public.profiles owner on owner.id = fight.owner_id and owner.deleted_at is null
         left join private.notification_preferences as prefs
             on prefs.user_id = claimed.user_id
+        left join lateral (
+            select send.* from (
+                select claimed.user_id where claimed.kind = 'friends_results' offset 0
+            ) member
+            ${daytimeSend(database, nowIso)}
+        ) delivery on true
         left join private.healthkit_sync_diagnostics as diag
             on diag.user_id = claimed.user_id and diag.connection_route = 'healthkit'
     `);
@@ -211,6 +229,13 @@ export async function processNotificationOutbox(
             continue;
         }
 
+        // A queue delay or a retry can cross 22:00, even if the original send time was during the day.
+        if (row.recap_start && row.recap_start > now) {
+            await deferRecap(database, row.id, row.recap_start);
+            result.pending += 1;
+            continue;
+        }
+
         if (!apnsConfigured || !apnsEnvironment) {
             result.pending += 1;
             continue;
@@ -250,6 +275,11 @@ export async function processNotificationOutbox(
                 continue;
             }
 
+            if (row.recap_end && row.recap_tomorrow && now.getTime() + (Date.now() - started) >= row.recap_end.getTime()) {
+                await deferRecap(database, row.id, row.recap_tomorrow);
+                retryLater = true;
+                break;
+            }
             const sendResult = await sendApnsAlert({
                 deviceToken,
                 environment: installation.apns_environment,
@@ -259,7 +289,7 @@ export async function processNotificationOutbox(
                 route: content.route,
                 threadId: content.threadId,
                 collapseId: intent.id,
-                expiresAt: Math.floor(Math.min(row.expires_at.getTime(), now.getTime() + 3_600_000) / 1000),
+                expiresAt: Math.floor(Math.min(row.expires_at.getTime(), now.getTime() + 3_600_000, row.recap_end?.getTime() ?? Infinity) / 1000),
                 imageUrl: content.imageUrl ?? undefined,
             });
 

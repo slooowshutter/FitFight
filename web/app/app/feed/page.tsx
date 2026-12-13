@@ -79,10 +79,12 @@ import { Textarea } from "@/components/ui/textarea";
 import { PersonAvatar } from "@/components/web-app/person-avatar";
 import { useMe } from "@/components/web-app/web-app-shell";
 import { fitfightApi, useFitFightApi } from "@/hooks/use-fitfight-api";
-import { postableWebFights } from "@/lib/domain/fights/web-fight-view";
+import {
+    postableWebFights,
+    webPostDestinations,
+} from "@/lib/domain/fights/web-fight-view";
 import { timeAgo } from "@/lib/format/time-ago";
 import {
-    type FeedDestination,
     type FightPost,
     type FightPostComment,
     type FightPostListResponse,
@@ -1016,10 +1018,8 @@ function ComposeDialog({
     const fights = snapshot.data
         ? postableWebFights(snapshot.data, me.user_id)
         : [];
-    const everything =
-        main &&
-        fights.length > 0 &&
-        fights.every((fight) => fightIds.includes(fight.fight.id));
+    const audience = webPostDestinations(fights, fightIds, main);
+    const everything = audience[0]?.type === "main";
 
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
@@ -1042,13 +1042,18 @@ function ComposeDialog({
                         className="flex flex-col gap-4"
                         onSubmit={(event) => {
                             event.preventDefault();
-                            const destinations: FeedDestination[] = [
-                                ...(main ? [{ type: "main" as const }] : []),
-                                ...fightIds.map((id) => ({
-                                    type: "fight" as const,
-                                    fight_id: id,
-                                })),
-                            ];
+                            if (!snapshot.data) return;
+                            // A round can end between the last edit and tapping Post.
+                            const destinations = webPostDestinations(
+                                postableWebFights(snapshot.data, me.user_id),
+                                fightIds,
+                                everything,
+                            );
+                            if (destinations.length === 0) {
+                                setFightIds([]);
+                                setMain(false);
+                                return;
+                            }
                             setSaving(true);
                             fitfightApi(
                                 "feed/posts",
@@ -1179,7 +1184,7 @@ function ComposeDialog({
                                 disabled={
                                     saving ||
                                     !body.trim() ||
-                                    (!main && fightIds.length === 0)
+                                    audience.length === 0
                                 }
                             >
                                 {saving ? "Posting…" : "Post"}

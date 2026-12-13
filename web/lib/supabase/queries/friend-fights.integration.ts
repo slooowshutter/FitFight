@@ -674,3 +674,24 @@ test("deleting an account cancels each friend round and keeps the series the fri
     `;
     assert.deepEqual(gone, { series: 0, fights: 0 }, "what the account owned goes with it, as before");
 });
+
+test("reconnecting restores the partial month after a week crossed a month boundary", async (t) => {
+    const users = await createUsers(2);
+    const [owner, friend] = users;
+    t.after(() => removeUsers(users));
+    await befriend(owner, friend);
+    const [week] = await pairRounds(owner, friend);
+    const month = calendarMonthWindow(new Date(), FRIEND_FIGHT_TIME_ZONE);
+    const boundary = new Date(Math.min(Date.now() - 1, Date.parse(month.startsAt) + 4 * 86_400_000));
+    await database`
+        update public.fights set state = 'awaiting_final_sync',
+            starts_at = ${boundary}::timestamptz - interval '7 days', ends_at = ${boundary} where id = ${week.id}
+    `;
+    const partial = await mintNextRecurringFight(week.id, new Date(), database);
+    await changeFriendship(owner, friend, "remove", database);
+    await befriend(friend, owner);
+    assert.deepEqual((await pairRounds(owner, friend)).map((row) => [row.id, row.state, row.ends_at]), [
+        [week.id, "awaiting_final_sync", boundary.toISOString()],
+        [partial, "live", month.endsAt],
+    ]);
+});

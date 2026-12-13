@@ -288,7 +288,8 @@ final class CustomCharacterPurchases: ObservableObject {
         isBusy = true
         message = ""
         defer { isBusy = false }
-        UserDefaults.standard.set(prompt, forKey: draftKey(userID))
+        let draft = PurchaseDraft(key: draftKey(userID))
+        draft.begin(prompt)
         UserDefaults.standard.set(true, forKey: pendingKey(userID))
         UserDefaults.standard.set(Date(), forKey: pendingSinceKey(userID))
         pendingPurchase = true
@@ -299,18 +300,18 @@ final class CustomCharacterPurchases: ObservableObject {
             } catch is CancellationError {
                 throw CancellationError()
             } catch {
-                // Apple charged nothing, for example a lost connection, so buying stays open. The description stays
-                // saved, so a charge that still lands later draws it.
+                // The sheet failed. Keep its description in case a verified charge arrives later.
                 UserDefaults.standard.removeObject(forKey: pendingKey(userID))
                 pendingPurchase = false
                 throw error
             }
             switch result {
             case .success(let verified):
+                if case .verified(let transaction) = verified { draft.bind(transaction.id) }
                 _ = try await deliver(verified, session: session)
                 PostHogSDK.shared.capture("purchase_completed", properties: ["product": "custom_character"])
             case .userCancelled:
-                UserDefaults.standard.removeObject(forKey: draftKey(userID))
+                draft.clear()
                 UserDefaults.standard.removeObject(forKey: pendingKey(userID))
                 pendingPurchase = false
             case .pending:
@@ -319,11 +320,11 @@ final class CustomCharacterPurchases: ObservableObject {
                 message = String(appLocalized: "Purchase status is unknown. Check purchases before buying again.")
             }
         } catch StoreKitError.userCancelled {
-            UserDefaults.standard.removeObject(forKey: draftKey(userID))
+            draft.clear()
             UserDefaults.standard.removeObject(forKey: pendingKey(userID))
             pendingPurchase = false
         } catch is Product.PurchaseError {
-            UserDefaults.standard.removeObject(forKey: draftKey(userID))
+            draft.clear()
             UserDefaults.standard.removeObject(forKey: pendingKey(userID))
             pendingPurchase = false
         } catch is CancellationError {
@@ -355,17 +356,12 @@ final class CustomCharacterPurchases: ObservableObject {
 
     func advance(_ id: UUID, description: String? = nil, retry: Bool = false, session: SessionStore) async throws -> CustomCharacterProgress {
         guard let userID = ownerID, userID == session.profile?.userId else { throw CancellationError() }
-        let phase = snapshot?.characters.first { $0.id == id }?.phase
         let result = try await api.advanceCustomCharacter(
             id: id, description: description, retry: retry,
             accessToken: try await session.freshAccessToken()
         )
         try Task.checkCancellation()
         guard ownerID == userID, session.profile?.userId == userID else { throw CancellationError() }
-        // Polling a chosen portrait for poses or name ideas must not drop the description of a purchase still with Apple.
-        if result.status != .ready, phase != .poses, phase != .complete {
-            UserDefaults.standard.removeObject(forKey: draftKey(userID))
-        }
         try await refresh(session: session)
         return result
     }
@@ -466,7 +462,9 @@ final class CustomCharacterPurchases: ObservableObject {
         guard processing.insert(transaction.id).inserted else { return nil }
         defer { processing.remove(transaction.id) }
         // The server saves the description with the purchase, so drawing continues even if the app closes now.
-        let prompt = UserDefaults.standard.string(forKey: draftKey(userID))
+        let draft = PurchaseDraft(key: draftKey(userID))
+        let match = draft.match(transaction.id, purchasedAt: transaction.purchaseDate)
+        let prompt = match.choice
         let claim = try await api.claimCustomCharacter(
             signedTransaction: result.jwsRepresentation,
             description: prompt,
@@ -475,11 +473,11 @@ final class CustomCharacterPurchases: ObservableObject {
         try Task.checkCancellation()
         guard ownerID == userID, session.profile?.userId == userID else { throw CancellationError() }
         await transaction.finish()
-        UserDefaults.standard.removeObject(forKey: pendingKey(userID))
-        pendingPurchase = false
-        if !claim.refunded, prompt != nil {
-            UserDefaults.standard.removeObject(forKey: draftKey(userID))
+        if match.current {
+            UserDefaults.standard.removeObject(forKey: pendingKey(userID))
+            pendingPurchase = false
         }
+        if prompt != nil { draft.clear(earlier: !match.current) }
         try await refresh(session: session)
         if !claim.refunded, prompt != nil {
             // Starts the portraits now; if this fails, the server starts them within a few minutes.

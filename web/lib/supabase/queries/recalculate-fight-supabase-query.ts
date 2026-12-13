@@ -37,7 +37,9 @@ export async function recalculateFight(
                 (case when closes_after_grace
                     then ends_at + final_sync_grace_seconds * interval '1 second' end)::text as grace_ends_at,
                 outcome_rule::text, stake_minor, default_goal_value::text, host_id, friends,
-                (ends_at at time zone time_zone)::date - (starts_at at time zone time_zone)::date as round_days
+                case when friends or host_id is not null then
+                    (ends_at at time zone time_zone)::date - (starts_at at time zone time_zone)::date
+                    else 0 end as round_days
             from public.fights where id = ${fightId}
             for update
         `;

@@ -233,8 +233,8 @@ test("the owner switches the final-sync deadline, but never off for Fight Marc, 
     series.visibility = "joinable";
     await updateFight(owner, fightId, { closesAfterGrace: false, visibility: "invite_only" }, admin, now);
     assert.deepEqual(patches, [
-        ["/rest/v1/fights", { closes_after_grace: false }],
         ["/rest/v1/fight_series", { visibility: "invite_only" }],
+        ["/rest/v1/fights", { closes_after_grace: false }],
     ]);
 });
 

@@ -18,6 +18,6 @@ with tempfile.TemporaryDirectory(prefix="fitfight-character-tests-") as director
     subprocess.run([
         "swiftc", "-swift-version", "5", "-parse-as-library",
         "-target", f"{platform.machine()}-apple-macosx14.0",
-        str(root / "FitFight/AppLocalization.swift"), str(generated), "-o", str(executable),
+        str(root / "FitFight/AppLocalization.swift"), str(root / "FitFight/PurchaseDraft.swift"), str(generated), "-o", str(executable),
     ], check=True)
     subprocess.run([str(executable)], check=True, timeout=20)

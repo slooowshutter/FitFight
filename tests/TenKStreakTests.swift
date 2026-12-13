@@ -1,5 +1,6 @@
 import Foundation
 
+// SAVED_STEPS
 struct TestUser { let id: UUID }
 struct TestSession { let user: TestUser }
 @MainActor final class SessionStore {
@@ -144,6 +145,12 @@ enum TenKStreakDrawer {
                                   forKey: key)
         let opening = Task { await badge.appear() }
         await until { FitFightAPI.profiles.count == 1 }
+        let previous = SavedSteps(count: 10_800, readAt: at("2026-10-31", 23, 59), timeZone: paris)
+        let midnight = at("2026-11-01", 0)
+        precondition(previous.countToday(in: paris, now: midnight) == nil)
+        precondition(previous.countToday(in: paris, now: previous.readAt) == 10_800)
+        precondition(previous.countToday(in: TimeZone(identifier: "Asia/Tokyo")!, now: previous.readAt) == nil)
+        precondition(badge.streak.map { TenKStreakDrawer.current($0, today: previous.countToday(in: paris, now: midnight)) } == 5)
         precondition(badge.streak.map { TenKStreakDrawer.current($0, today: 11_000) } == 6,
                      "At launch the flame shows yesterday's saved run plus today's 10K: 6, not 5")
         let fresh = try profile(through: day(now, plus: -1), current: 6, todayCounted: true, todaySteps: 11_000)

@@ -289,7 +289,8 @@ export async function updateFight(
     if (input.closesAfterGrace !== undefined) {
         fightPatch.closes_after_grace = input.closesAfterGrace;
     }
-    if (Object.keys(fightPatch).length > 0) {
+    const updateRound = async () => {
+        if (Object.keys(fightPatch).length === 0) return;
         const { error } = await admin
             .from("fights")
             .update(fightPatch)
@@ -301,7 +302,10 @@ export async function updateFight(
                 "Could not update fight",
             );
         }
-    }
+    };
+    // A public series enforces the deadline on every open round until it becomes private.
+    const disableAfterPrivacyChange = input.visibility === "invite_only" && input.closesAfterGrace === false;
+    if (!disableAfterPrivacyChange) await updateRound();
 
     if (fight.series_id) {
         const seriesPatch: Record<string, unknown> = {};
@@ -341,6 +345,8 @@ export async function updateFight(
             }
         }
     }
+
+    if (disableAfterPrivacyChange) await updateRound();
 
     const changedMemberships = new Set<string>();
     for (const removeId of removeIds) {

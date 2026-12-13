@@ -1,5 +1,6 @@
 import type { Fragment, JSONValue, Sql } from "postgres";
 import { z } from "zod";
+import { fightImageRunners } from "@/lib/domain/fight-images/plan";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createDatabaseClient } from "@/lib/supabase/postgres";
 import {
@@ -212,10 +213,12 @@ export async function claimFightImage(
             `;
             return { status: "cancelled" };
         }
+        // A runner can leave and delete their account before the workflow resolves custom names.
+        const runners = fightImageRunners(cast, new Map());
         const [job] = await sql`
             update private.fight_group_images
             set status = 'running', attempts = 1, started_at = now(), run_id = null,
-                cast_key = ${castKey(sql, image.fight_id)}
+                runners = ${sql.json(runners)}, cast_key = ${castKey(sql, image.fight_id)}
             where id = ${id}
             returning id, fight_id, status, attempts, layout, workflow_id, run_id, inputs, runners, due_at, updated_at
         `;

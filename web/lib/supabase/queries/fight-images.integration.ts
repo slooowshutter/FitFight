@@ -91,6 +91,7 @@ test("a fight image waits for two runners, folds changes, respects the daily all
     if (claimed?.status !== "running") assert.fail("a due image is claimed");
     assert.equal(claimed.job.status, "running");
     assert.equal(claimed.job.attempts, 1);
+    assert.deepEqual(claimed.job.runners?.map((runner) => runner.userId), [owner, peer]);
     assert.deepEqual(
         claimed.cast.map((row) => [row.user_id, row.is_owner, row.companion_id, row.companion_image_url]),
         [[owner, true, "custom", fit], [peer, false, "fox", null]],
@@ -408,7 +409,7 @@ test("a new round of a repeating fight reuses the last image at once until its r
 test("deleting an account withdraws every picture that drew it and blanks its character, keeping every other row", async (t) => {
     const [sam, alex, bob] = [randomUUID(), randomUUID(), randomUUID()];
     const [ended, live, claimed, owned, other] = [randomUUID(), randomUUID(), randomUUID(), randomUUID(), randomUUID()];
-    const runs = { ended: randomUUID(), live: randomUUID(), owned: randomUUID(), late: randomUUID(), other: randomUUID() };
+    const runs = { failed: randomUUID(), ended: randomUUID(), live: randomUUID(), owned: randomUUID(), late: randomUUID(), other: randomUUID() };
     const art = "https://supabase.tryblend.ai/storage/v1/object/public/generated/sam/fit.png";
     const older = "https://supabase.tryblend.ai/storage/v1/object/public/generated/a/older.png";
     const description = "A tall otter in a red cape";
@@ -416,7 +417,7 @@ test("deleting an account withdraws every picture that drew it and blanks its ch
         userId, isOwner: false, acceptedAt: null, kind, companionKey: kind === "custom" ? `custom:${artUrl}` : rosterName.toLowerCase(),
         rosterName, description: detail, artUrl,
     });
-    const samRunner = runner(sam, "custom", "Captain Sam", description, art);
+    const samRunner = runner(sam, "custom", 'Captain "Sam"', description, art);
     const alexRunner = runner(alex, "stock", "Fox", "A small orange fox", "https://supabase.tryblend.ai/storage/v1/object/public/generated/fox.png");
     const bobRunner = runner(bob, "stock", "Otter", "A sleek brown otter", "https://supabase.tryblend.ai/storage/v1/object/public/generated/otter.png");
     const roster = (runners: FightImageRunner[]) =>
@@ -461,12 +462,14 @@ test("deleting an account withdraws every picture that drew it and blanks its ch
     await drawn(ended, [samRunner, alexRunner], runs.ended, image, 1);
     await drawn(live, [alexRunner, bobRunner], randomUUID(), older, 48);
     await drawn(live, [samRunner, alexRunner, bobRunner], runs.live, image, 1);
+    await drawn(live, [samRunner, alexRunner, bobRunner], runs.failed, image, 2);
+    await database`update private.fight_group_images set status = 'failed' where run_id = ${runs.failed}`;
     await drawn(owned, [samRunner, alexRunner], runs.owned, image, 1);
-    // Claimed before the deletion, so its cast has Sam, but its run is not saved yet.
     const [{ id: claimedImage }] = await database`
-        insert into private.fight_group_images (fight_id, status, due_at, started_at, attempts)
-        values (${claimed}, 'running', now(), now(), 1) returning id
+        insert into private.fight_group_images (fight_id, due_at) values (${claimed}, now()) returning id
     `;
+    assert.equal((await claimFightImage(claimedImage, database))?.status, "running");
+    await database`update public.fight_members set state = 'withdrawn' where fight_id = ${claimed} and user_id = ${sam}`;
     await database`
         insert into private.fight_group_images (fight_id, status, due_at, started_at, layout, runners, inputs, run_id, attempts)
         values (${other}, 'running', now(), now(), 'trail', ${database.json([alexRunner, bobRunner])}, ${database.json({ cast_roster: "Fox, Otter" })},
@@ -490,6 +493,9 @@ test("deleting an account withdraws every picture that drew it and blanks its ch
 
     await deleteAccount(sam, database);
 
+    const [ownerLog] = await database`select input, output from private.ai_steps where run_id = ${runs.owned}`;
+    assert.deepEqual(ownerLog.input, {});
+    assert.equal(ownerLog.output, null);
     const [purchase] = await database`select name, line, description from private.custom_character_purchases where account_id = ${account}`;
     assert.deepEqual({ ...purchase }, { name: null, line: null, description: null }, "the character's name and line go too");
     const shown = new Map((await readFightSnapshot(alex, "UTC", database)).fights.map((fight) => [fight.id, fight.group_image_url]));
@@ -514,6 +520,7 @@ test("deleting an account withdraws every picture that drew it and blanks its ch
         [
             [ended, "cancelled", "a runner deleted their account"],
             [live, "ready", null],
+            [live, "cancelled", null],
             [live, "cancelled", "a runner deleted their account"],
             [claimed, "cancelled", "a runner deleted their account"],
             [other, "running", null],
@@ -524,16 +531,20 @@ test("deleting an account withdraws every picture that drew it and blanks its ch
     const cast = [samRunner, alexRunner, bobRunner];
     await saveFightImageRun(claimedImage, { layout: "trail", runners: cast, workflowId: "fitfight:trail", inputs: { cast_roster: roster(cast) }, runId: runs.late }, database);
     const [refused] = await database`select runners, inputs, run_id from private.fight_group_images where id = ${claimedImage}`;
-    assert.deepEqual([refused.runners, refused.inputs, refused.run_id], [null, null, null], "a cancelled picture keeps nothing of a run started for it");
+    assert.deepEqual(refused.runners.map((runner: FightImageRunner) => runner.userId).sort(), [alex, bob].sort());
+    assert.deepEqual([refused.inputs, refused.run_id], [null, null], "a cancelled picture rejects a late run");
+    assert.equal(await logKeepsPrompt(runs.failed), false, "a timed-out run cannot log a deleted runner again");
     assert.equal(await logKeepsPrompt(runs.late), false, "a run that started for a cancelled picture logs no prompt");
     assert.equal(await logKeepsPrompt(runs.owned), false, "nor does a run whose picture went with the deleted account's fight");
     assert.equal(await logKeepsPrompt(runs.other), true, "a picture still being drawn logs as before");
 
+    const [checked] = await database`select attempt_log -> 0 ->> 'check' as result from private.fight_group_images where run_id = ${runs.ended}`;
+    assert.deepEqual(JSON.parse(checked.result).counts.map((entry: { name: string }) => entry.name), ["", "Fox"]);
     const records = JSON.stringify([
         ...(await database`select runners, inputs, attempt_log, error from private.fight_group_images where fight_id in (${ended}, ${live}, ${claimed})`),
         ...(await database`select input, output, error from private.ai_steps where run_id in (${runs.ended}, ${runs.live}, ${runs.owned}, ${runs.late})`),
     ]).toLowerCase();
-    for (const detail of ["captain sam", description, art, sam]) assert.equal(records.includes(detail.toLowerCase()), false, detail);
+    for (const detail of ['captain "sam"', description, art, sam]) assert.equal(records.includes(detail.toLowerCase()), false, detail);
     assert.ok(records.includes("fox: a small orange fox"), "the other runners keep their details");
     assert.equal(
         (await database`select count(*)::int as count from private.ai_steps where run_id in (${runs.ended}, ${runs.live}, ${runs.owned})`)[0].count,

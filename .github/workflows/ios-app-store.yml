@@ -15,6 +15,11 @@ on:
             - "Gemfile.lock"
             - ".github/workflows/ios-app-store.yml"
 
+# Keep a slower test run from uploading an older commit after a newer one.
+concurrency:
+    group: ios-release-${{ github.ref }}
+    cancel-in-progress: false
+
 jobs:
     tests:
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'

@@ -30,10 +30,13 @@ export async function enqueueScheduledNotifications(database: Sql, now: Date): P
             and coalesce(prefs.enabled, true)
             and case when reminder.kind = 'ending_24h' then coalesce(prefs.ending_24h, true)
                 else coalesce(prefs.ending_week, false) end
-            and (reminder.kind <> 'ending_week' or (
-                (fight.ends_at at time zone fight.time_zone)::date
-                - (fight.starts_at at time zone fight.time_zone)::date = 30
-            ))
+            -- Build 113 accepted free text for the zone. Count in UTC if the zone is unknown.
+            and case when reminder.kind <> 'ending_week' then true
+                when fight.time_zone in (select name from pg_timezone_names) then
+                    (fight.ends_at at time zone fight.time_zone)::date
+                    - (fight.starts_at at time zone fight.time_zone)::date = 30
+                else (fight.ends_at at time zone 'UTC')::date - (fight.starts_at at time zone 'UTC')::date = 30
+            end
             and fight.ends_at - reminder.notice > fight.starts_at
             and ${at}::timestamptz >= fight.ends_at - reminder.notice
             and ${at}::timestamptz < least(fight.ends_at, fight.ends_at - reminder.notice + interval '2 hours')

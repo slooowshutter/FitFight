@@ -67,10 +67,8 @@ export async function deleteAccount(
             await sql`update private.custom_character_purchases
                 set description = null, avatar_action_key = null, fitness_action_key = null, name = null, line = null
                 where account_id = (select id from private.special_accounts where user_id = ${userId})`;
-            // Fight pictures that drew this account stop showing (the app shows only ready ones), and they and their
-            // model logs lose its id and character. This runs before its own fights go: they take their pictures,
-            // but not the logs. A picture claimed for one of its fights read the runners already, so it stops too.
-            // A waiting one is only locked, so it is claimed after this account is gone.
+            // Serializes claims and copies into new rounds until the membership deletion commits.
+            await sql`select pg_advisory_xact_lock(hashtext('fitfight:fight-images'))`;
             const pictures = await sql<
                 {
                     id: string;
@@ -82,8 +80,10 @@ export async function deleteAccount(
             >`
                 select id, runners, inputs, attempt_log, error from private.fight_group_images
                 where runners @> jsonb_build_array(jsonb_build_object('userId', ${userId}::text))
-                    or (status in ('waiting', 'running') and fight_id in (
-                        select fight_id from public.fight_members where user_id = ${userId} and state = 'accepted'
+                    or fight_id in (select id from public.fights where owner_id = ${userId})
+                    -- Older workers only saved the roster after the drawing started.
+                    or (status = 'running' and runners is null and fight_id in (
+                        select fight_id from public.fight_members where user_id = ${userId} and state in ('accepted', 'withdrawn')
                     ))
                 order by id
                 for update
@@ -99,27 +99,48 @@ export async function deleteAccount(
                     .map((detail) => detail.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
                 // Whole words only, in any case: the count check may write the name differently.
                 const pattern = new RegExp(`(?<![\\p{L}\\p{N}])(?:${alternatives.join("|")})(?![\\p{L}\\p{N}])`, "giu");
-                const blank = (value: unknown) =>
-                    value === null
-                        ? null
-                        : JSON.stringify(value, (_key, item) => (typeof item === "string" ? item.replace(pattern, "") : item));
+                const redact = (key: string, item: unknown): unknown => {
+                    if (typeof item !== "string" || key === "run_id") return item;
+                    return item.replace(pattern, "");
+                };
+                const blank = (value: unknown) => value === null ? null : JSON.stringify(value, (key, item) => {
+                    // Count checks are JSON inside a string, both in the attempt log and the text step output.
+                    if ((key === "check" || key === "") && typeof item === "string") {
+                        try {
+                            return JSON.stringify(JSON.parse(item), redact);
+                        } catch {
+                            return null;
+                        }
+                    }
+                    return redact(key, item);
+                });
                 const ids = sql.array(pictures.map((picture) => picture.id));
-                const steps = await sql<{ id: string; input: unknown; output: unknown; error: string | null }[]>`
-                    select id, input, output, error from private.ai_steps
-                    where request_id is null and run_id in (
-                        select run_id from private.fight_group_images where id = any(${ids}::uuid[])
-                        union
-                        select entry ->> 'run_id' from private.fight_group_images, jsonb_array_elements(attempt_log) as entry
-                        where id = any(${ids}::uuid[])
-                    )
-                    order by id
-                    for update
+                // An owned fight takes the only mapping between its runs and the other runners with it.
+                const steps = await sql<{ id: string; input: unknown; output: unknown; error: string | null; owned: boolean }[]>`
+                    select step.id, step.input, step.output, step.error, runs.owned
+                    from private.ai_steps step
+                    join (
+                        select run.id, bool_or(fight.owner_id = ${userId}) as owned
+                        from private.fight_group_images image
+                        join public.fights fight on fight.id = image.fight_id
+                        cross join lateral (
+                            select image.run_id as id
+                            union all
+                            select entry ->> 'run_id' from jsonb_array_elements(image.attempt_log) as entry
+                        ) run
+                        where image.id = any(${ids}::uuid[])
+                        group by run.id
+                    ) runs on runs.id = step.run_id
+                    where step.request_id is null
+                    order by step.id
+                    for update of step
                 `;
                 for (const step of steps) {
                     await sql`
                         update private.ai_steps
-                        set input = ${blank(step.input)}::text::jsonb, output = ${blank(step.output)}::text::jsonb,
-                            error = ${step.error?.replace(pattern, "") ?? null}
+                        set input = ${step.owned ? "{}" : blank(step.input)}::text::jsonb,
+                            output = ${step.owned ? null : blank(step.output)}::text::jsonb,
+                            error = ${step.owned ? null : step.error?.replace(pattern, "") ?? null}
                         where id = ${step.id}
                     `;
                 }
@@ -128,7 +149,7 @@ export async function deleteAccount(
                     const remaining = picture.runners?.filter((runner) => runner.userId !== userId);
                     await sql`
                         update private.fight_group_images
-                        set status = case when status in ('ready', 'running') then 'cancelled' else status end,
+                        set status = 'cancelled',
                             error = case when status in ('ready', 'running') then 'a runner deleted their account'
                                 else ${picture.error?.replace(pattern, "") ?? null} end,
                             finished_at = case when status = 'running' then now() else finished_at end,

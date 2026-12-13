@@ -59,6 +59,13 @@ final class HealthKitStepsStore: ObservableObject {
         let count: Int
         let readAt: Date
         let timeZone: TimeZone
+
+        func countToday(in zone: TimeZone, now: Date = .now) -> Int? {
+            guard timeZone == zone else { return nil }
+            var calendar = Calendar(identifier: .gregorian)
+            calendar.timeZone = zone
+            return calendar.isDate(readAt, inSameDayAs: now) ? count : nil
+        }
     }
 
     static let shared = HealthKitStepsStore()
@@ -91,13 +98,11 @@ final class HealthKitStepsStore: ObservableObject {
         return UserDefaults.standard.bool(forKey: Self.askedKey(userId: activeUserId))
     }
 
-    private var savedTodaySteps: Int? {
+    var savedTodaySteps: Int? {
         guard let activeUserId,
               let data = UserDefaults.standard.data(forKey: Self.todayStepsKey(userId: activeUserId)),
               let saved = try? JSONDecoder().decode(SavedSteps.self, from: data) else { return nil }
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = saved.timeZone
-        return calendar.isDateInToday(saved.readAt) ? saved.count : nil
+        return saved.countToday(in: session?.profile?.calendarTimeZone ?? .current)
     }
 
     #if DEBUG && targetEnvironment(simulator)

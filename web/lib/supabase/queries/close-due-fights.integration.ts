@@ -6,7 +6,7 @@ import postgres from "postgres";
 import { randomJoinCode } from "@/lib/domain/fights/join-code";
 import { databaseTestEnvironmentSchema } from "@/lib/types/testing/database";
 import { closeDueFights, closeDueFightsForUser } from "./close-due-fights-supabase-query";
-import { updateFight } from "./update-fight-supabase-query";
+import { mintNextRecurringFight } from "./mint-recurring-fight-supabase-query";
 
 const env = databaseTestEnvironmentSchema.parse(process.env);
 const database = postgres(env.DATABASE_URL, { max: 2 });
@@ -51,6 +51,7 @@ async function seedBacklog(t: TestContext, waitingCount: number) {
 
 test("a newly ended fight closes despite 25 older fights awaiting final Steps", async (t) => {
     const dueFight = await seedBacklog(t, 25);
+    await database`update public.fights set time_zone = 'Legacy/Unknown' where id = ${dueFight}`;
     const first = await closeDueFights(admin, end, database);
     assert.deepEqual(first.fightIds, [dueFight]);
     const [fight] = await database`select state from public.fights where id = ${dueFight}`;
@@ -203,7 +204,7 @@ test("the worker finalizes a fight without a deadline as soon as no missing fina
     assert.deepEqual(settled.map((row) => row.state), ["final", "final"]);
 });
 
-test("a public fight held by a stranger who stopped syncing closes once its owner turns on the 24-hour ending", async (t) => {
+test("public fights from old writers close after 24 hours even if a stranger stops syncing", async (t) => {
     const [owner, stranger] = [randomUUID(), randomUUID()];
     const sources = [randomUUID(), randomUUID()];
     const seriesId = randomUUID();
@@ -218,7 +219,7 @@ test("a public fight held by a stranger who stopped syncing closes once its owne
         insert into public.fight_series (id, owner_id, join_code, visibility, recurring, duration_seconds, name, time_zone)
         values (${seriesId}, ${owner}, ${randomJoinCode()}, 'joinable', false, 259200, 'Public', 'UTC')
     `;
-    // Made before public fights always closed 24 hours after the end.
+    // An older server inserts false even for a joinable series.
     await database`
         insert into public.fights (
             id, owner_id, name, state, starts_at, ends_at, time_zone, outcome_rule, goal_policy, series_id, closes_after_grace
@@ -249,14 +250,50 @@ test("a public fight held by a stranger who stopped syncing closes once its owne
         `;
     }
     await closeDueFights(admin, new Date(end.getTime() + hour), database);
-    const yearLater = new Date(end.getTime() + 365 * 24 * hour);
-    assert.ok(!(await closeDueFights(admin, yearLater, database)).fightIds.includes(fightId), "it waits for everyone");
-
-    await updateFight(owner, fightId, { closesAfterGrace: true }, admin, yearLater);
-    const tick = await closeDueFights(admin, yearLater, database);
+    const [created] = await database`select closes_after_grace from public.fights where id = ${fightId}`;
+    assert.equal(created.closes_after_grace, true);
+    await database`update public.fights set closes_after_grace = false where id = ${fightId}`;
+    assert.ok(!(await closeDueFights(admin, new Date(end.getTime() + 23 * hour), database)).fightIds.includes(fightId));
+    const tick = await closeDueFights(admin, new Date(end.getTime() + 24 * hour), database);
     assert.ok(tick.fightIds.includes(fightId));
     const [fight] = await database`select state::text from public.fights where id = ${fightId}`;
     assert.equal(fight.state, "final");
     const [lastSynced] = await database`select rank from public.fight_members where fight_id = ${fightId} and user_id = ${stranger}`;
     assert.equal(lastSynced.rank, 2, "the stranger keeps the steps they last synced");
+});
+
+test("the first public round after a private final gets its own deadline", async (t) => {
+    const owner = randomUUID();
+    const series = randomUUID();
+    const previous = randomUUID();
+    t.after(async () => {
+        await database`delete from public.fights where owner_id = ${owner}`;
+        await database`delete from public.fight_series where id = ${series}`;
+        await database`delete from auth.users where id = ${owner}`;
+    });
+    await database`insert into auth.users (id) values (${owner})`;
+    await database`
+        insert into public.fight_series (id, owner_id, join_code, visibility, recurring, duration_seconds, name, time_zone)
+        values (${series}, ${owner}, ${randomJoinCode()}, 'invite_only', false, 259200, 'Private', 'UTC')
+    `;
+    await database`
+        insert into public.fights (id, owner_id, name, state, starts_at, ends_at, time_zone,
+            outcome_rule, goal_policy, series_id, closes_after_grace)
+        values (${previous}, ${owner}, 'Private', 'final', ${end}::timestamptz - interval '3 days', ${end},
+            'UTC', 'highest_total', 'shared', ${series}, false)
+    `;
+    await database`
+        update public.fight_series set recurring = true, current_fight_id = ${previous}, visibility = 'joinable'
+        where id = ${series}
+    `;
+    const next = await mintNextRecurringFight(previous, end, database);
+    const rounds = await database`
+        select id, closes_after_grace from public.fights where series_id = ${series} order by starts_at
+    `;
+    assert.deepEqual(rounds.map((row) => [row.id, row.closes_after_grace]), [[previous, false], [next, true]]);
+    await database`update public.fight_series set visibility = 'invite_only' where id = ${series}`;
+    await database`update public.fights set closes_after_grace = false where id = ${next}`;
+    await database`update public.fight_series set visibility = 'joinable' where id = ${series}`;
+    const [promoted] = await database`select closes_after_grace from public.fights where id = ${next}`;
+    assert.equal(promoted.closes_after_grace, true);
 });

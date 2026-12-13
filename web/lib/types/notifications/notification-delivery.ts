@@ -4,6 +4,9 @@ import { notificationPreferencesSchema } from "./notification-preferences";
 
 export const notificationDeliveryRowSchema = pendingNotificationIntentSchema.extend({
     expires_at: z.coerce.date(),
+    recap_start: z.coerce.date().nullish(),
+    recap_end: z.coerce.date().nullish(),
+    recap_tomorrow: z.coerce.date().nullish(),
     alert_body: z.string().nullable(),
     fight_state: z.string().nullable(),
     fight_host_id: z.string().uuid().nullable(),

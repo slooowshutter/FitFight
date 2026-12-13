@@ -108,6 +108,76 @@
                 { "x": "Afternoon", "y": "Tue", "value": 0 },
                 { "x": "Evening", "y": "Tue", "value": 5 }
             ]
+        },
+        {
+            "id": "raw_by_type",
+            "title": "Raw records by source and type, all time",
+            "kind": "table",
+            "unit": "count",
+            "x_kind": "label",
+            "note": "Fights score Steps from Apple Health. Other sources are collected only.",
+            "definition": "Every type of raw record FitFight has stored, by source: how many records, how many people sent them, and how many hours ago the newest arrived. Fights score Steps from Apple Health. Other sources are collected only.",
+            "example": "Apple Health: steps has the most raw records: 1,200, 80% of all.",
+            "series": [
+                {
+                    "name": "Records",
+                    "previous": false,
+                    "points": [
+                        { "x": "Apple Health: steps", "y": 1200 },
+                        { "x": "WHOOP: whoop_cycle", "y": 300 }
+                    ]
+                },
+                {
+                    "name": "People",
+                    "previous": false,
+                    "points": [
+                        { "x": "Apple Health: steps", "y": 40 },
+                        { "x": "WHOOP: whoop_cycle", "y": 2 }
+                    ]
+                },
+                {
+                    "name": "Hours since last",
+                    "previous": false,
+                    "points": [
+                        { "x": "Apple Health: steps", "y": 0.2 },
+                        { "x": "WHOOP: whoop_cycle", "y": 1.5 }
+                    ]
+                }
+            ],
+            "cells": []
+        }
+    ],
+    "tables": [
+        {
+            "id": "newest_users",
+            "title": "Newest users",
+            "description": "Newest signup first. Deleted accounts are left out. Times are Paris time.",
+            "columns": [
+                { "title": "Handle", "definition": "No username: the account still has the one FitFight generated at signup." },
+                { "title": "Joined", "definition": "When the account was created." },
+                { "title": "Everybody fight", "definition": null }
+            ],
+            "total": 123,
+            "rows": [
+                {
+                    "id": "4d7f0b4e-8c1a-4f7e-9a51-2f3c6e1d9b20",
+                    "cells": [
+                        { "text": "@leo", "muted": false, "bold": true },
+                        { "text": "28 Sep 2026, 17:10", "muted": false, "bold": false },
+                        { "text": "Yes", "muted": false, "bold": false }
+                    ]
+                },
+                {
+                    "id": "9b2e6c11-3d4f-4a8b-b7e0-5c1f2a9d8e63",
+                    "cells": [
+                        { "text": "No username", "muted": true, "bold": false },
+                        { "text": "28 Sep 2026, 09:02", "muted": false, "bold": false },
+                        { "text": "No", "muted": true, "bold": false }
+                    ]
+                }
+            ],
+            "note": null,
+            "page_size": 20
         }
     ]
 }

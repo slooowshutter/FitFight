@@ -118,6 +118,22 @@ async function uploadSteps(userId: string, steps: Record<string, number>, phoneZ
     }), database);
 }
 
+/** The days of `owner` that `viewer` reads straight from step_days with their own login. */
+async function readableStepDays(viewer: string, owner: string) {
+    return database.begin(async (sql) => {
+        // With direct app access closed, the server reader keeps the same step-sharing rule.
+        await sql`set local role ${sql(env.SUPABASE_CLIENT_ACCESS_CLOSED ? "fitfight_backend_reader" : "authenticated")}`;
+        await sql`
+            select set_config('request.jwt.claim.sub', ${viewer}, true),
+                set_config('request.jwt.claims', ${JSON.stringify({ sub: viewer, role: "authenticated" })}, true)
+        `;
+        const rows = await sql<{ day: string }[]>`
+            select day::text as day from public.step_days where user_id = ${owner} order by day
+        `;
+        return rows.map((row) => row.day);
+    });
+}
+
 async function memberScore(fightId: string, userId: string) {
     const [member] = await database<{ value: number | null; complete: boolean }[]>`
         select current_value::float8 as value, final_steps_complete as complete from public.fight_members
@@ -217,10 +233,14 @@ test("removing a friend cancels the round and pauses the series; refriending res
     t.after(() => removeUsers(users));
     await befriend(first, second);
     const [created] = await pairRounds(first, second);
+    const today = civilDayStamp(new Date(), FRIEND_FIGHT_TIME_ZONE);
+    await uploadSteps(first, { [today]: 3_000 }, FRIEND_FIGHT_TIME_ZONE);
+    assert.deepEqual(await readableStepDays(second, first), [today]);
 
     await changeFriendship(second, first, "remove", database);
     const [ended] = await pairRounds(first, second);
     assert.deepEqual([ended.id, ended.state, ended.paused], [created.id, "cancelled", true], "nothing is deleted");
+    assert.deepEqual(await readableStepDays(second, first), [], "an unfriended friend reads no daily Steps");
     await ensureFriendFights(database, first);
     assert.equal((await pairRounds(first, second))[0].state, "cancelled", "refresh does not restart it");
 
@@ -231,6 +251,7 @@ test("removing a friend cancels the round and pauses the series; refriending res
         [resumed[0].series_id, resumed[0].id, resumed[0].state, resumed[0].paused, resumed[0].accepted],
         [created.series_id, created.id, "live", false, 2],
     );
+    assert.deepEqual(await readableStepDays(second, first), [today], "refriending shares them again");
 
     // An accept whose fight step failed: refresh resumes it, because they refriended after the pause.
     await changeFriendship(first, second, "remove", database);
@@ -269,14 +290,18 @@ test("every block ends the friend round and refresh keeps it ended", async (t) =
         () => blockFeedAuthor(users[2], users[3], database),
         () => blockFeedbackAuthor(users[5], users[4], database),
     ];
+    const today = civilDayStamp(new Date(), FRIEND_FIGHT_TIME_ZONE);
     for (const [index, block] of blocks.entries()) {
         const [blocker, blocked] = [users[index * 2], users[index * 2 + 1]];
         await befriend(blocker, blocked);
+        await uploadSteps(blocker, { [today]: 3_000 }, FRIEND_FIGHT_TIME_ZONE);
+        assert.deepEqual(await readableStepDays(blocked, blocker), [today], `friends share daily Steps ${index}`);
         await block();
         await ensureFriendFights(database, blocker);
         await ensureFriendFights(database, blocked);
         const rounds = await pairRounds(blocker, blocked);
         assert.deepEqual(rounds.map((round) => [round.state, round.paused]), [["cancelled", true]], `block ${index}`);
+        assert.deepEqual(await readableStepDays(blocked, blocker), [], `a block stops sharing daily Steps ${index}`);
     }
 });
 

@@ -11,10 +11,19 @@ struct FightPhotoSheet: View {
     @State private var bottomInset: CGFloat = 0
 
     var body: some View {
+        ScrollView {
+            content
+        }
+        .scrollBounceBehavior(.basedOnSize)
+        .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.bottom } action: { bottomInset = $0 }
+        .presentationDetents([.height(height)])
+    }
+
+    private var content: some View {
         let racers = fight.standings.filter { !$0.invited && !$0.deferred }.map(\.person)
         let on = racers.filter { photo.runnerIDs.contains($0.id) }
         let missing = racers.filter { !photo.runnerIDs.contains($0.id) }
-        VStack(alignment: .leading, spacing: 16) {
+        return VStack(alignment: .leading, spacing: 16) {
             FFSheetHeader(title: String(appLocalized: "Fight photo")) { dismiss() }
                 .padding(.bottom, -4)
             VStack(alignment: .leading, spacing: 4) {
@@ -29,9 +38,11 @@ struct FightPhotoSheet: View {
                         .foregroundStyle(theme.textSecondary)
                 }
                 TimelineView(.periodic(from: .now, by: 30)) { context in
-                    Text(status(missing: missing, now: context.date))
+                    let scheduled = context.date < fight.windowEnd && (photo.nextAt.map { $0 < fight.windowEnd } ?? false)
+                    let joining = photo.drawing || scheduled ? missing : []
+                    Text(status(missing: joining, now: context.date))
                         .ffType(.caption)
-                        .foregroundStyle(missing.isEmpty ? theme.textSecondary : gold)
+                        .foregroundStyle(joining.isEmpty ? theme.textSecondary : gold)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
@@ -64,10 +75,6 @@ struct FightPhotoSheet: View {
         // The sheet adds the home indicator's inset below a height detent, and that inset counts toward the 24 pt.
         .padding(.bottom, max(0, 24 - bottomInset))
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
-        .frame(maxHeight: .infinity, alignment: .top)
-        .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.bottom } action: { bottomInset = $0 }
-        // As tall as what it says, like the mirror's drawer.
-        .presentationDetents([.height(height)])
     }
 
     /// Gold is progress. Day's cream needs it darker to read, so there it mixes with text like the mirror.

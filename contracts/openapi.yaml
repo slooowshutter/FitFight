@@ -3735,7 +3735,7 @@ components:
                                 description: The fight's newest group image, a transparent PNG of every runner's companion on supabase.tryblend.ai. Null until one is ready; absent from older responses.
                             group_image:
                                 type: [object, "null"]
-                                description: The same newest ready group image with who is drawn on it and what comes next. Null until an image is ready; absent from older responses. group_image_url stays for older builds.
+                                description: The same newest ready group image with who is drawn on it and what comes next. Null without roster access or a ready image. Older responses omit this field. Older builds still receive group_image_url.
                                 required: [url, drawn_at, runner_ids, next_at, drawing]
                                 properties:
                                     url:

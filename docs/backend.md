@@ -903,8 +903,10 @@ Post and comment pagination also preserves microseconds so equal timestamps do
 not repeat or skip rows while resolving a notification. Existing opaque cursors
 remain accepted, using the anchor row's exact timestamp when it still exists.
 Events include available posts, comments, replies, reactions, and membership state
-history in the viewer's current Fights. An invited viewer sees only their own
-membership history until joining. Current access, deleted authors, and blocks are
+history in the viewer's current Fights. A friend round adds both friends by itself,
+so its join lines are left out (the history row stays stored); a friend leaving
+still shows. An invited viewer sees only their own membership history until
+joining. Current access, deleted authors, and blocks are
 rechecked on every page. This is product activity, independent of push permissions
 and delivery; deleting a post also removes its comments/reactions from this list.
 

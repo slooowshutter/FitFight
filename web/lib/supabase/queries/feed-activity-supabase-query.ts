@@ -14,7 +14,7 @@ export async function listFeedActivity(
 ): Promise<FeedActivityResponse> {
     const rows = await database`
         with my_fights as (
-            select f.id, f.name, f.action_text, f.series_id, f.owner_id, m.state
+            select f.id, f.name, f.action_text, f.series_id, f.owner_id, f.friends, m.state
             from public.fights f
             join public.fight_members m on m.fight_id = f.id
             where m.user_id = ${userId} and m.state in ('accepted', 'deferred', 'invited')
@@ -76,6 +76,8 @@ export async function listFeedActivity(
             join my_fights f on f.id = e.fight_id
             join public.profiles member on member.id = e.user_id and member.deleted_at is null
             where (f.state in ('accepted', 'deferred') or e.user_id = ${userId})
+                -- Every friend round joins both friends by itself, so that is not news; a real leave is.
+                and not (f.friends and e.state in ('accepted', 'deferred'))
                 and not exists (
                     select 1 from private.feed_blocks b
                     where (b.blocker_id = ${userId} and b.blocked_id = e.user_id)

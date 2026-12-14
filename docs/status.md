@@ -1,10 +1,73 @@
 # FitFight status: what works, what’s fake, what’s next
 
-Read this before building. Last updated **14 Dec 2026**. App Store Connect shows **1.4.0 (240)** as ready for distribution.
+Read this before building. Last updated **14 Dec 2026**. Apple released **1.5.0 (242)**.
 
 Do **not** restore removed surfaces. Do **not** build Strava, Active Minutes, Workout Count, payments beyond the approved Specials and custom-character purchases, or a broader marketing site unless the [Notion Product Backlog](https://app.notion.com/p/3d38907c7ecf816facdff36cb59f463e) says so. The WHOOP connection (raw data pull) was approved on 18 Oct 2026; WHOOP-based Fights and other WHOOP UI still wait for the backlog. Fight posts, the Feedback tab, challenge-reminder pushes, and feed social notifications are in this build. On the web, the home page, the privacy and support pages, the invite and referral pages, and the signed-in web app at `/app` exist.
 
 ---
+
+## Fight result alerts on staging and version 1.6.0, 14 Dec 2026
+
+[The fix](https://github.com/slooowshutter/FitFight/pull/467) reached
+`develop` at `aa18cba5`. [The staging release](https://github.com/slooowshutter/FitFight/pull/468)
+deployed the same code at `62b3447b`. The [database tests](https://github.com/slooowshutter/FitFight/actions/runs/49346902088)
+closed eight expired rounds and one current round for one person. Only the
+current result queued an alert. Both permission settings passed.
+
+Apple released 1.5.0 on 14 Dec and [rejected the staging upload](https://github.com/slooowshutter/FitFight/actions/runs/49355291407)
+because that version closed. The next build uses 1.6.0. CI assigns the build
+number. No new App Store review submission is planned as part of this fix.
+
+## Alerts for overdue public Fights, fix prepared 14 Dec 2026
+
+**Production.** Migration `20261213160400` applied the 24-hour sync deadline to
+open public rounds, including 12 that ended between 23 Oct and 11 Dec. The
+worker closed them together and gave each result a new 24-hour delivery window.
+Between 08:45 and 08:52 UTC, APNs accepted 36 alerts across four accounts.
+Each was for a distinct account and round. Read-only checks at 17:13 UTC found
+no pending result alerts and no overdue Fights with a deadline.
+
+**Fix.** The server now caps the [result alert window](notifications.md) at
+24 hours after the sync deadline. It still saves every result. A replay with
+the production times and synthetic members closed all 15 rounds in both runs.
+The change suppressed all 36 stale alerts and kept the other five. TypeScript
+and 608 web tests passed. The replay made no external sends.
+
+**Rollout.** Backend only, staging first, then production. No deployment yet.
+The API, database schema and notification routes stay the same. The release
+endpoints listed production builds 240 and 242 and staging builds 201 and 241.
+Both environments kept updates optional. No device test ran.
+
+## App Store 1.5.0 (242), submitted 14 Dec 2026
+
+[Apple confirmed submission](https://github.com/slooowshutter/FitFight/actions/runs/49251749681)
+at 09:17 UTC with `WAITING_FOR_REVIEW` and `AFTER_APPROVAL`. The current public
+version is 1.4.0 (240). The release workflow is back in read-only mode.
+
+- [The app fixes](https://github.com/slooowshutter/FitFight/pull/462) and
+  [version update](https://github.com/slooowshutter/FitFight/pull/463) reached
+  `develop` at `f246bf33`. The [TestFlight merge](https://github.com/slooowshutter/FitFight/pull/464)
+  reached `preview` at `85ba6549`. Apple processed [staging build 241](https://github.com/slooowshutter/FitFight/actions/runs/49240074704).
+- The [production merge](https://github.com/slooowshutter/FitFight/pull/465)
+  reached `main` at `5253b798` with the same source. The [App Store workflow](https://github.com/slooowshutter/FitFight/actions/runs/49246693532)
+  registered production build 242. The first attempt could not get a hosted Mac.
+  The retry passed the iPhone tests, production checks and upload.
+- The [database checks](https://github.com/slooowshutter/FitFight/actions/runs/49246693367)
+  passed, including compatibility with build 113. Both backends reported
+  their release commit and migration `20261213160400`. Verified all four
+  migrations on staging first, then on production after the merge. Both
+  databases have the two post and step access checks and two deadline
+  triggers. Both legacy membership policies on production check the host.
+  Staging no longer has those policies.
+- Staging lists 1.1.1 (201) for friends and 1.5.0 (241) for review and
+  internal tests. Both environments keep updates optional.
+
+[Apple's release metadata](https://github.com/slooowshutter/FitFight/actions/runs/49253360389)
+shows both versions were created on 13 Dec in Pacific time. Fastlane sorted
+by calendar date and returned 1.4.0, so the production review field stayed
+empty. The publisher now compares version numbers. The public release still
+requires Apple's Ready for Distribution state. This change only affects
+release metadata. The submitted binary and the API response shape stay the same.
 
 ## App Store 1.5.0, prepared 14 Dec 2026
 

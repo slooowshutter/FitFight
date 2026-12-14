@@ -190,16 +190,17 @@ test("a founder round completes from his last date, even with his phone in anoth
     `;
     assert.deepEqual(member, { value: 8_000, complete: true });
 
-    await recalculateFight(fight.id, new Date(bounds.endsAt.getTime() + 2 * 86_400_000), database);
+    await recalculateFight(fight.id, new Date(bounds.endsAt.getTime() + 86_400_000), database);
     const [final] = await database<{ state: string; host_intents: number; challenger_intents: number }[]>`
         select fight.state::text as state,
             (select count(*)::int from private.notification_intents where fight_id = fight.id and user_id = ${founder}) as host_intents,
-            (select count(*)::int from private.notification_intents where fight_id = fight.id and user_id = ${challenger}) as challenger_intents
+            (select count(*)::int from private.notification_intents
+                where fight_id = fight.id and user_id = ${challenger} and kind = 'fight_finalized') as challenger_intents
         from public.fights as fight where fight.id = ${fight.id}
     `;
     assert.equal(final.state, "final");
     assert.equal(final.host_intents, 0, "a founder round never queues a push for its host");
-    assert.ok(final.challenger_intents > 0);
+    assert.equal(final.challenger_intents, 1, "the challenger gets one result at the sync deadline");
 });
 
 test(

@@ -1,3 +1,4 @@
+import type { FeedDestination } from "@/lib/types/feed/fight-post";
 import type { FightSnapshot } from "@/lib/types/fights/fight-snapshot";
 
 /**
@@ -76,4 +77,50 @@ export function webFights(
             },
         ];
     });
+}
+
+/**
+ * The fights New post offers, like the iPhone app's postableFights: live fights and recurring series between rounds,
+ * one per series, live first. Ended rounds stay out, so last week's round you were only invited to is never sent.
+ */
+export function postableWebFights(
+    snapshot: FightSnapshot,
+    userId: string,
+    now = new Date(),
+) {
+    return webFights(snapshot, userId, now)
+        .filter(
+            (fight) =>
+                fight.status === "live" ||
+                (fight.status === "pending" &&
+                    fight.series?.recurring === true),
+        )
+        .sort(
+            (left, right) =>
+                Number(right.status === "live") -
+                    Number(left.status === "live") ||
+                left.fight.name.localeCompare(right.fight.name),
+        )
+        .filter(
+            (fight, index, all) =>
+                all.findIndex(
+                    (other) =>
+                        (other.fight.series_id ?? other.fight.id) ===
+                        (fight.fight.series_id ?? fight.fight.id),
+                ) === index,
+        );
+}
+
+export function webPostDestinations(
+    fights: ReturnType<typeof postableWebFights>,
+    selectedIds: string[],
+    all: boolean,
+): FeedDestination[] {
+    const destinations: FeedDestination[] = fights
+        .filter(({ fight }) => selectedIds.includes(fight.id))
+        .map(({ fight }) => ({ type: "fight", fight_id: fight.id }));
+    if (all && destinations.length > 0 && destinations.length === fights.length) {
+        destinations.unshift({ type: "main" });
+    }
+    return destinations;
 }

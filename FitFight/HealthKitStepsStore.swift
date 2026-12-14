@@ -59,6 +59,13 @@ final class HealthKitStepsStore: ObservableObject {
         let count: Int
         let readAt: Date
         let timeZone: TimeZone
+
+        func countToday(in zone: TimeZone, now: Date = .now) -> Int? {
+            guard timeZone == zone else { return nil }
+            var calendar = Calendar(identifier: .gregorian)
+            calendar.timeZone = zone
+            return calendar.isDate(readAt, inSameDayAs: now) ? count : nil
+        }
     }
 
     static let shared = HealthKitStepsStore()
@@ -83,7 +90,6 @@ final class HealthKitStepsStore: ObservableObject {
     private var activeUserId: UUID?
     private static let pendingLocalDeletionKey = "ff.healthkit.pendingLocalDeletion"
     private static let pendingSyncKey = "ff.healthkit.pendingSync"
-    private static let backgroundSyncGap: TimeInterval = 15 * 60
     private static let diagnosticsPrefix = "ff.healthkit.diagnostics."
     private static let logger = Logger(subsystem: "com.fitfight.mvp", category: "HealthKitDiagnostics")
 
@@ -92,13 +98,11 @@ final class HealthKitStepsStore: ObservableObject {
         return UserDefaults.standard.bool(forKey: Self.askedKey(userId: activeUserId))
     }
 
-    private var savedTodaySteps: Int? {
+    var savedTodaySteps: Int? {
         guard let activeUserId,
               let data = UserDefaults.standard.data(forKey: Self.todayStepsKey(userId: activeUserId)),
               let saved = try? JSONDecoder().decode(SavedSteps.self, from: data) else { return nil }
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = saved.timeZone
-        return calendar.isDateInToday(saved.readAt) ? saved.count : nil
+        return saved.countToday(in: session?.profile?.calendarTimeZone ?? .current)
     }
 
     #if DEBUG && targetEnvironment(simulator)
@@ -192,11 +196,10 @@ final class HealthKitStepsStore: ObservableObject {
                             gate.finish()
                             return
                         }
-                        // One upload reads every type, and each changed type calls this handler. While an upload
-                        // runs, or soon after one succeeded, answer HealthKit at once and record nothing.
-                        let lastUpload = [self.diagnostics.lastAutomaticSync, self.diagnostics.lastManualSync]
-                            .compactMap { $0 }.max() ?? .distantPast
-                        if self.inFlightSync != nil || Date().timeIntervalSince(lastUpload) < Self.backgroundSyncGap {
+                        // While an upload runs, answer HealthKit at once and record nothing. Otherwise always
+                        // upload: in the background iOS wakes the app at most hourly, so a skipped wake can hold
+                        // a fight's final Steps back for an hour or more, even right after the app was opened.
+                        if self.inFlightSync != nil {
                             gate.finish()
                             return
                         }

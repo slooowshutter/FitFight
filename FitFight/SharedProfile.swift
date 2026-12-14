@@ -218,6 +218,25 @@ struct SharedProfile: Codable, Equatable {
         case tenKStreak = "ten_k_streak"
         case friendComparison = "friend_comparison"
     }
+
+    /// Your saved streak as it stands at `now`. The copy is from the day after `step_statistics.through`, in your
+    /// time zone. Saved today: as saved. Saved yesterday after reaching the goal: that run, with today still open.
+    /// Anything older may hide a missed day, so nil until the server answers.
+    func savedTenKStreak(now: Date = .now) -> ProfileTenKStreak? {
+        guard let streak = tenKStreak, let statistics = stepStatistics,
+              let zone = TimeZone(identifier: statistics.timeZone) else { return nil }
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = zone
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withFullDate]
+        formatter.timeZone = zone
+        func day(_ offset: Int) -> String? { calendar.date(byAdding: .day, value: offset, to: now).map(formatter.string) }
+        if statistics.through == day(-1) { return streak }
+        guard streak.todayCounted, statistics.through == day(-2), let yesterday = day(-1) else { return nil }
+        let steps = activity?.values.first { $0.day == yesterday }?.steps
+        return ProfileTenKStreak(goal: streak.goal, current: streak.current, todayCounted: false, best: streak.best,
+                                 recent: streak.recent.map { Array($0.dropFirst()) + [ProfileStreakDay(day: yesterday, steps: steps)] })
+    }
 }
 
 struct ProfileHistoryRow: Decodable, Equatable, Identifiable {
@@ -281,7 +300,9 @@ struct ProfileChallengeDraft: Equatable {
 
 struct FightAdministrationCapabilities: Decodable {
     let manageFights: Bool
-    enum CodingKeys: String, CodingKey { case manageFights = "manage_fights" }
+    /// The server's admin check (the account's Apple or Google sign-in email). Older backends omit it.
+    let admin: Bool?
+    enum CodingKeys: String, CodingKey { case manageFights = "manage_fights", admin }
 }
 
 struct AdministerFightRequest: Encodable {

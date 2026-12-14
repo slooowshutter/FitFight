@@ -30,3 +30,6 @@ vendor/bundle/
 
 # OS
 .DS_Store
+
+# Private review notes
+/docs/security-audit.md

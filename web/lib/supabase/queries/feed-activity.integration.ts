@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { after, test } from "node:test";
 import postgres from "postgres";
 import { randomJoinCode } from "@/lib/domain/fights/join-code";
+import { FRIEND_FIGHT_NAME, FRIEND_FIGHT_TIME_ZONE } from "@/lib/types/fights/friend-fight";
 import { databaseTestEnvironmentSchema } from "@/lib/types/testing/database";
 import { listFeedActivityQuerySchema } from "@/lib/types/feed/feed-activity";
 import { createFeedPostsRequestSchema, fightPostResponseSchema } from "@/lib/types/feed/fight-post";
@@ -10,6 +11,9 @@ import { listFeedActivity } from "./feed-activity-supabase-query";
 import { eligibleMentionUserIds } from "./feed-social-notifications-supabase-query";
 import { createFeedPosts, getFightPost, listFeedPeople, listFightPosts } from "./fight-posts-supabase-query";
 import { listFightPostComments } from "./fight-post-engagement-supabase-query";
+import { ensureFriendFights } from "./friend-fights-supabase-query";
+import { departFightMemberships } from "./membership-departure-supabase-query";
+import { mintNextRecurringFight } from "./mint-recurring-fight-supabase-query";
 
 const env = databaseTestEnvironmentSchema.parse(process.env);
 const database = postgres(env.DATABASE_URL, { max: 1 });
@@ -176,4 +180,60 @@ test("a founder fight shares no Main posts, activity, host Feed posts, tags or M
     await database`update public.fights set state = 'final' where id = ${fightId}`;
     assert.deepEqual((await listFeedPeople(challenger, { main: "true", fight_ids: fightId }, database)).people, []);
     assert.deepEqual(await eligibleMentionUserIds(database, challenger, [founder], [], []), []);
+});
+
+test("a new friend round adds no Activity lines; its posts and a real leave still show", async (t) => {
+    const users = Array.from({ length: 3 }, () => randomUUID());
+    const [sam, poster, leaver] = users;
+    const seriesIds = [randomUUID(), randomUUID()];
+    t.after(async () => {
+        await database`delete from public.fights where series_id in ${database(seriesIds)}`;
+        await database`delete from public.fight_series where id in ${database(seriesIds)}`;
+        await database`delete from auth.users where id in ${database(users)}`;
+    });
+    for (const user of users) await database`insert into auth.users (id) values (${user})`;
+    for (const [index, friend] of [poster, leaver].entries()) {
+        const [low, high] = [sam, friend].sort();
+        await database`insert into private.profile_friendships (user_low, user_high, requester_id, state, accepted_at)
+            values (${low}, ${high}, ${sam}, 'accepted', now())`;
+        // Made here so ensureFriendFights needs no join code from the REST API.
+        await database`
+            insert into public.fight_series (id, owner_id, join_code, recurring, duration_seconds, name, time_zone, friend_low, friend_high)
+            values (${seriesIds[index]}, ${sam}, ${randomJoinCode()}, true, 2592000, ${FRIEND_FIGHT_NAME}, ${FRIEND_FIGHT_TIME_ZONE}, ${low}, ${high})
+        `;
+    }
+    await ensureFriendFights(database, sam);
+    const firstRounds = await database<{ id: string; ends_at: Date }[]>`
+        select id, ends_at from public.fights where series_id in ${database(seriesIds)}
+    `;
+    assert.equal(firstRounds.length, 2);
+    for (const round of firstRounds) {
+        assert.ok(await mintNextRecurringFight(round.id, new Date(round.ends_at.getTime() + 1_000), database));
+    }
+    const rounds = await database<{ id: string; series_id: string }[]>`
+        select fight.id, fight.series_id from public.fights fight
+        join public.fight_series series on series.current_fight_id = fight.id
+        where series.id in ${database(seriesIds)}
+    `;
+    const [posterRound, leaverRound] = seriesIds.map((id) => rounds.find((round) => round.series_id === id)!.id);
+    assert.ok(firstRounds.every((round) => round.id !== posterRound && round.id !== leaverRound));
+    const [{ joins }] = await database<{ joins: number }[]>`
+        select count(*)::int as joins from private.fight_membership_events e
+        join public.fights fight on fight.id = e.fight_id
+        where fight.series_id in ${database(seriesIds)} and e.state = 'accepted'
+    `;
+    assert.ok(joins > 0, 'The join history stays stored');
+    for (const viewer of users) {
+        assert.deepEqual((await listFeedActivity(viewer, { limit: 80 }, database)).events, [], 'A friend round joins both friends by itself');
+    }
+
+    const postId = randomUUID();
+    await database`insert into public.fight_posts (id, fight_id, audience, author_id, body)
+        values (${postId}, ${posterRound}, 'fight', ${poster}, 'New month')`;
+    await departFightMemberships(leaver, leaverRound, leaver, database);
+    const activity = await listFeedActivity(sam, { limit: 80 }, database);
+    assert.deepEqual(activity.events.map((e) => [e.kind, e.actor.user_id, e.fight_id, e.post_id]), [
+        ["withdrawn", leaver, leaverRound, null],
+        ["feed_post", poster, posterRound, postId],
+    ]);
 });

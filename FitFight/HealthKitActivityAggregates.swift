@@ -154,7 +154,14 @@ enum HealthKitActivityAggregates {
                 var totals: [String: Double] = [:]
                 collection?.enumerateStatistics(from: start, to: end) { statistics, _ in
                     guard let value = quantityValue(statistics.sumQuantity(), unit: unit) else { return }
-                    totals[HealthKitStepAggregates.dayStamp(statistics.startDate, calendar: calendar)] = value
+                    // HealthKit cuts day slices on the phone's clock. If the phone's zone and `calendar`'s zone
+                    // change their clocks on different dates, slices start about an hour off `calendar`'s
+                    // midnight until both agree again. Named by the day at its middle, no day is named twice
+                    // or skipped. The Steps of that hour count on the day next to it.
+                    let middle = statistics.startDate.addingTimeInterval(
+                        statistics.endDate.timeIntervalSince(statistics.startDate) / 2
+                    )
+                    totals[HealthKitStepAggregates.dayStamp(middle, calendar: calendar)] = value
                 }
                 continuation.resume(returning: totals)
             }

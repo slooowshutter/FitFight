@@ -222,7 +222,8 @@ struct EditFightView: View {
     }
 
     /// Switching moves this round's end, like the server: weekly to the next 7-day mark from its
-    /// start but never later, monthly to the end of this month.
+    /// start but never later, monthly to the end of the month it started in if still ahead, else
+    /// it keeps its end.
     private var friendLengthRow: some View {
         let weekly = friendRoundLength == "week"
         var note = weekly
@@ -233,9 +234,10 @@ struct EditFightView: View {
             let week: TimeInterval = 7 * 86_400
             var calendar = Calendar(identifier: .gregorian)
             calendar.timeZone = timeZone
+            let monthEnd = calendar.dateInterval(of: .month, for: fight.windowStart)?.end ?? fight.windowEnd
             let end = weekly
                 ? min(fight.windowStart.addingTimeInterval(((now.timeIntervalSince(fight.windowStart) / week).rounded(.down) + 1) * week), fight.windowEnd)
-                : calendar.dateInterval(of: .month, for: now)?.end ?? fight.windowEnd
+                : (monthEnd > now ? monthEnd : fight.windowEnd)
             let day = end.formatted(.dateTime.day().month(.wide).locale(AppLocalization.locale))
             note += " " + String(appLocalized: "friends.length-ends", defaultValue: "This round will end on \(day).")
         }
@@ -257,16 +259,19 @@ struct EditFightView: View {
     }
 
     private var deadlineRow: some View {
-        FFGroupedRows {
+        let fixed = visibilityJoinable && fight.friends != true
+        let enabled = fixed || closesAfterGrace
+        return FFGroupedRows {
             FFGroupedRow(
                 title: String(appLocalized: "Results 24 hours after the end"),
-                subtitle: closesAfterGrace
+                subtitle: enabled
                     ? String(appLocalized: "Anyone who hasn’t synced by then keeps the steps they last synced.")
                     : String(appLocalized: "Off: results wait until everyone has synced, however long that takes."),
                 systemImage: "clock",
-                subtitleTone: closesAfterGrace ? .moss : .neutral,
+                subtitleTone: enabled ? .moss : .neutral,
                 trailing: AnyView(
-                    Toggle(String(appLocalized: "Results 24 hours after the end"), isOn: $closesAfterGrace)
+                    Toggle(String(appLocalized: "Results 24 hours after the end"), isOn: fixed ? .constant(true) : $closesAfterGrace)
+                        .disabled(fixed)
                         .labelsHidden()
                         .tint(theme.mossFill)
                 )
@@ -416,7 +421,7 @@ struct EditFightView: View {
                 joinCode: fight.joinCode != nil && joinCode != fight.joinCode ? joinCode : nil,
                 inviteHandles: inviteHandles,
                 removeUserIds: Array(removeUserIds),
-                closesAfterGrace: closesAfterGrace != (fight.graceEndsAt != nil) ? closesAfterGrace : nil,
+                closesAfterGrace: !visibilityJoinable && closesAfterGrace != (fight.graceEndsAt != nil) ? closesAfterGrace : nil,
                 friendRoundLength: friendRoundLength != (fight.friendRoundLength ?? "month") ? friendRoundLength : nil
             )
             if saved {

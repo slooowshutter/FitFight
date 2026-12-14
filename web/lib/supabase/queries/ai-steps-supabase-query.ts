@@ -5,20 +5,35 @@ import type { AiStepRecord } from "@/lib/types/ai/step";
 
 const BUCKET = "ai-images";
 
-/** App-run rows cascade with account deletion; the foreign key also rejects logs from a run that finishes afterward. */
+/**
+ * App-run rows cascade with account deletion; the foreign key also rejects logs from a run that finishes afterward.
+ * A fight image run's row keeps no prompt or answer once no image uses the run: a runner deleted their account while
+ * it ran, which cancelled the image or took it with the fight. The lock waits for a deletion blanking the image's rows.
+ */
 export async function insertAiStep(step: AiStepRecord, database: Sql = createDatabaseClient()) {
     await database`
+        with run as (
+            select ${step.request_id}::uuid is not null or exists (
+                select 1 from private.fight_group_images as image
+                where image.status <> 'cancelled' and (image.run_id = ${step.run_id}
+                    or image.attempt_log @> jsonb_build_array(jsonb_build_object('run_id', ${step.run_id}::text)))
+                for share
+            ) as kept
+        )
         insert into private.ai_steps (
             request_id, run_id, workflow, step, step_id, attempt, kind, provider, model, model_used, upstream, status, error,
             started_at, duration_ms, first_token_ms, input_tokens, output_tokens, reasoning_tokens, cached_tokens,
             cost_usd, cost_source, input, output, code_version
         ) values (
             ${step.request_id}, ${step.run_id}, ${step.workflow}, ${step.step}, ${step.step_id}, ${step.attempt}, ${step.kind},
-            ${step.provider}, ${step.model}, ${step.model_used}, ${step.upstream}, ${step.status}, ${step.error},
+            ${step.provider}, ${step.model}, ${step.model_used}, ${step.upstream}, ${step.status},
+            case when (select kept from run) then ${step.error}::text end,
             ${step.started_at}, ${step.duration_ms}, ${step.first_token_ms}, ${step.input_tokens},
             ${step.output_tokens}, ${step.reasoning_tokens}, ${step.cached_tokens}, ${step.cost_usd},
-            ${step.cost_source}, ${JSON.stringify(step.input)}::text::jsonb,
-            ${step.output === undefined || step.output === null ? null : JSON.stringify(step.output)}::text::jsonb, ${step.code_version}
+            ${step.cost_source}, case when (select kept from run) then ${JSON.stringify(step.input)}::text::jsonb else '{}'::jsonb end,
+            case when (select kept from run)
+                then ${step.output === undefined || step.output === null ? null : JSON.stringify(step.output)}::text::jsonb end,
+            ${step.code_version}
         )
     `;
 }

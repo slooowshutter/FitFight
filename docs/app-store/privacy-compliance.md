@@ -24,16 +24,16 @@ This is a code disclosure update, not a new App Store Connect submission.
 
 ## Paid Specials, prepared 21 Sep 2026
 
-The new purchase flow adds **Purchase History**, linked to the user for App
-Functionality, without tracking. It stores Apple transaction identifiers, a
+The app links **Purchase History** to the user for App Functionality and
+Analytics, without tracking. It stores Apple transaction identifiers, a
 random purchase account token, the selected Special, purchase timestamps,
 price/currency when supplied, and ownership/refund state. Apple handles payment
 credentials; FitFight does not collect card or bank details. Purchase records
 remain after deletion with their profile link removed, for reconciliation,
-recovery and disputes. The English/French privacy pages and native privacy
-manifest include this behavior. Before production submission, add Purchase
-History to the published App Privacy answers and review purchase-record
-retention with the Account Holder. That App Store update is not yet submitted.
+recovery and disputes. Both purchase flows send a completion event and product
+category to PostHog. The published App Privacy answers include both purposes
+as of 14 Dec 2026. The 1.5.0 manifest matches those answers. Review purchase
+record retention with the Account Holder.
 
 ## App Privacy
 
@@ -55,6 +55,7 @@ Declare these collected data types:
 | Other Data Types      | Time zone and limited request metadata such as IP address                                                          |                Yes | App Functionality, Analytics |
 | Other Diagnostic Data | Limited server errors, Health sync timing/failure reports, app version and request sizes                           |                Yes | App Functionality, Analytics |
 | Product Interaction   | App opens from sync reports, plus PostHog app lifecycle, screen views, taps, key Fight/purchase events and masked session replay |                Yes | Analytics         |
+| Purchase History      | Purchase records and completed purchases by product category                                                      |                Yes | App Functionality, Analytics |
 | Crash Data            | Stack traces and related crash diagnostics sent to PostHog                                                         |                Yes | App Functionality |
 
 **Before the next App Store submission (11 Oct 2026, agent task, not Marc):** PostHog now records product analytics and masked session replay (lifecycle, screen views, taps without text, Fight and purchase events, replay with all text and images hidden), linked to the account UUID and username. The submitting agent must update App Store Connect → App Privacy before submitting: Product Interaction linked to the user with Analytics, User ID with Analytics, Crash Data unchanged, no tracking. Verify the answers match `FitFight/PrivacyInfo.xcprivacy` and the published privacy pages, then record it in `docs/status.md`.

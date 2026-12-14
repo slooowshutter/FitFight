@@ -11,6 +11,7 @@ import {
     customCharacterAdvanceRequestSchema,
     customCharacterChooseRequestSchema,
     customCharacterClaimRequestSchema,
+    customCharacterFreeClaimRequestSchema,
     customCharacterLabelRequestSchema,
     customCharacterStoreSchema,
     customCharacterSuggestionsRequestSchema,
@@ -18,7 +19,7 @@ import {
     type CompanionLinesStep,
 } from "@/lib/types/ai/custom-character";
 import { blendWorkflowConfiguration } from "@/lib/blend/workflows";
-import { blendConfiguration, type AiRunResponse, type CreateAiRunRequest } from "@/lib/types/ai/workflow";
+import { blendConfiguration, createAiRunRequestSchema, type AiRunResponse, type CreateAiRunRequest } from "@/lib/types/ai/workflow";
 import { ApiError } from "@/lib/http";
 import { advanceCharacter, advanceCompanionLines, advanceCompanionLinesBestEffort } from "./paid-character";
 
@@ -102,6 +103,29 @@ test("a saved name and line are trimmed single lines within 24 and 60 characters
     assert.ok(customCharacterSuggestionsRequestSchema.safeParse({ attempt_id: purchaseID }).success);
     for (const invalid of [{}, { attempt_id: "again" }, { attempt_id: purchaseID, avoid: [] }])
         assert.equal(customCharacterSuggestionsRequestSchema.safeParse(invalid).success, false);
+});
+
+test("a description the server counts over 1000 is cut at a whole character, so a paid claim is always saved", () => {
+    // The app counted what people see, so 1000 characters with emoji, flags or accents arrive over 1000 UTF-16 units.
+    const family = "👨🏻‍👩🏻‍👧🏻‍👦🏻";
+    const accent = "e\u0301";
+    for (const [sent, saved] of [
+        ["a".repeat(1000), "a".repeat(1000)],
+        [`  ${"a".repeat(999)}😀`, "a".repeat(999)],
+        ["a".repeat(990) + "😀".repeat(10), "a".repeat(990) + "😀".repeat(5)],
+        [`${"a".repeat(999)}🇫🇷`, "a".repeat(999)],
+        [`${"a".repeat(998)}\r\nb`, "a".repeat(998)],
+        [accent.repeat(1000), accent.repeat(500)],
+        [family.repeat(1000), family.repeat(52)],
+        [`a${"\u0301".repeat(1500)}`, `a${"\u0301".repeat(999)}`],
+    ]) {
+        assert.deepEqual([
+            customCharacterClaimRequestSchema.parse({ signed_transaction: "receipt", description: sent }).description,
+            customCharacterFreeClaimRequestSchema.parse({ description: sent }).description,
+            customCharacterAdvanceRequestSchema.parse({ description: sent }).description,
+        ], [saved, saved, saved]);
+        assert.ok(createAiRunRequestSchema.safeParse({ workflow: "avatar", parameters: { description: saved } }).success);
+    }
 });
 
 test("suggestions use the owner's newest installation language: French only when it is French", async () => {

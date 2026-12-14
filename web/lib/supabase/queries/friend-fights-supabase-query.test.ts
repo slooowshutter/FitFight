@@ -65,6 +65,19 @@ test("switching length keeps the round's start and ends it at the next mark stil
     const weekly = { starts_at: "2026-10-29T00:00:00.000Z", ends_at: "2026-11-05T00:00:00.000Z", time_zone: "UTC" };
     assert.equal(switchedFriendRoundEnd("month", weekly, new Date("2026-10-30T10:00:00Z")), "2026-11-01T00:00:00.000Z",
         "back to months: the end of this month");
-    assert.equal(switchedFriendRoundEnd("month", weekly, new Date("2026-11-02T10:00:00Z")), "2026-12-01T00:00:00.000Z",
-        "a weekly round that crossed into November runs to the end of November");
+    assert.equal(switchedFriendRoundEnd("month", weekly, new Date("2026-11-02T10:00:00Z")), "2026-11-05T00:00:00.000Z",
+        "a weekly round that crossed into November keeps its 7-day end, so October's results don't wait for December");
+    assert.equal(switchedFriendRoundEnd("month", weekly, new Date("2026-11-01T00:00:00Z")), "2026-11-05T00:00:00.000Z",
+        "exactly at the end of its month: the round keeps its end, never now");
+});
+
+test("switching back to months ends the round with the month it started in, so that month's results don't wait", () => {
+    const weekly = { starts_at: "2026-09-28T00:00:00.000Z", ends_at: "2026-10-05T00:00:00.000Z", time_zone: "UTC" };
+    assert.equal(switchedFriendRoundEnd("month", weekly, new Date("2026-09-30T10:00:00Z")), "2026-10-01T00:00:00.000Z",
+        "still September: the round ends with September");
+    assert.equal(switchedFriendRoundEnd("month", weekly, new Date("2026-10-02T10:00:00Z")), "2026-10-05T00:00:00.000Z",
+        "already October: the September round keeps its 5 October end, not 1 November");
+    const december = { starts_at: "2026-12-29T00:00:00.000Z", ends_at: "2027-01-05T00:00:00.000Z", time_zone: "UTC" };
+    assert.equal(switchedFriendRoundEnd("month", december, new Date("2027-01-02T10:00:00Z")), "2027-01-05T00:00:00.000Z",
+        "across the new year too");
 });

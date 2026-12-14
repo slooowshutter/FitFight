@@ -79,10 +79,12 @@ import { Textarea } from "@/components/ui/textarea";
 import { PersonAvatar } from "@/components/web-app/person-avatar";
 import { useMe } from "@/components/web-app/web-app-shell";
 import { fitfightApi, useFitFightApi } from "@/hooks/use-fitfight-api";
-import { webFights } from "@/lib/domain/fights/web-fight-view";
+import {
+    postableWebFights,
+    webPostDestinations,
+} from "@/lib/domain/fights/web-fight-view";
 import { timeAgo } from "@/lib/format/time-ago";
 import {
-    type FeedDestination,
     type FightPost,
     type FightPostComment,
     type FightPostListResponse,
@@ -282,8 +284,8 @@ function PostCard({
     const [editError, setEditError] = useState<string | null>(null);
     const [confirmDelete, setConfirmDelete] = useState(false);
     const [reported, setReported] = useState(false);
-    const ranked = post.reactions
-        .toSorted(
+    const ranked = [...post.reactions]
+        .sort(
             (left, right) =>
                 right.count - left.count || (left.emoji < right.emoji ? -1 : 1),
         )
@@ -636,7 +638,7 @@ function PostThread({
     const fail = (failure: Error) => setError(failure.message);
 
     const newestFirst = (items: FightPostComment[]) =>
-        items.toSorted(
+        [...items].sort(
             (left, right) =>
                 Date.parse(right.created_at) - Date.parse(left.created_at) ||
                 right.id.localeCompare(left.id),
@@ -1013,26 +1015,11 @@ function ComposeDialog({
     const [fightIds, setFightIds] = useState<string[]>([]);
     const [saving, setSaving] = useState(false);
     const [error, setError] = useState<string | null>(null);
-    const fights = (snapshot.data ? webFights(snapshot.data, me.user_id) : [])
-        .filter((fight) => fight.status !== "invited")
-        .toSorted(
-            (left, right) =>
-                Number(right.status === "live") -
-                    Number(left.status === "live") ||
-                left.fight.name.localeCompare(right.fight.name),
-        )
-        .filter(
-            (fight, index, all) =>
-                all.findIndex(
-                    (other) =>
-                        (other.fight.series_id ?? other.fight.id) ===
-                        (fight.fight.series_id ?? fight.fight.id),
-                ) === index,
-        );
-    const everything =
-        main &&
-        fights.length > 0 &&
-        fights.every((fight) => fightIds.includes(fight.fight.id));
+    const fights = snapshot.data
+        ? postableWebFights(snapshot.data, me.user_id)
+        : [];
+    const audience = webPostDestinations(fights, fightIds, main);
+    const everything = audience[0]?.type === "main";
 
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
@@ -1055,13 +1042,18 @@ function ComposeDialog({
                         className="flex flex-col gap-4"
                         onSubmit={(event) => {
                             event.preventDefault();
-                            const destinations: FeedDestination[] = [
-                                ...(main ? [{ type: "main" as const }] : []),
-                                ...fightIds.map((id) => ({
-                                    type: "fight" as const,
-                                    fight_id: id,
-                                })),
-                            ];
+                            if (!snapshot.data) return;
+                            // A round can end between the last edit and tapping Post.
+                            const destinations = webPostDestinations(
+                                postableWebFights(snapshot.data, me.user_id),
+                                fightIds,
+                                everything,
+                            );
+                            if (destinations.length === 0) {
+                                setFightIds([]);
+                                setMain(false);
+                                return;
+                            }
                             setSaving(true);
                             fitfightApi(
                                 "feed/posts",
@@ -1192,7 +1184,7 @@ function ComposeDialog({
                                 disabled={
                                     saving ||
                                     !body.trim() ||
-                                    (!main && fightIds.length === 0)
+                                    audience.length === 0
                                 }
                             >
                                 {saving ? "Posting…" : "Post"}

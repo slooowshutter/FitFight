@@ -27,14 +27,18 @@ export function calendarMonthWindow(at: Date, timeZone: string): { startsAt: str
 /**
  * Where a live friend round ends once its pair switches length; its start never moves. Weekly: the
  * first 7-day mark from the start that is still ahead, never later than its current end. Monthly:
- * the end of the current month.
+ * the end of the month the round started in if still ahead, else its current 7-day end, so that
+ * month's results never wait for the next one.
  */
 export function switchedFriendRoundEnd(
     length: FriendRoundLength,
     round: { starts_at: string; ends_at: string; time_zone: string },
     now: Date,
 ): string {
-    if (length === "month") return calendarMonthWindow(now, round.time_zone).endsAt;
+    if (length === "month") {
+        const startMonthEnd = calendarMonthWindow(new Date(round.starts_at), round.time_zone).endsAt;
+        return Date.parse(startMonthEnd) > now.getTime() ? startMonthEnd : round.ends_at;
+    }
     const week = FRIEND_FIGHT_WEEK_SECONDS * 1000;
     const weeks = Math.floor((now.getTime() - Date.parse(round.starts_at)) / week) + 1;
     return new Date(Math.min(Date.parse(round.starts_at) + weeks * week, Date.parse(round.ends_at))).toISOString();
@@ -54,7 +58,9 @@ export async function ensureFriendFights(database: Sql, userId: string, friendId
     const findPairs = async (sql: Sql, friend: string | null) => friendFightPairSchema.array().parse(await sql`
         select friendship.user_low, friendship.user_high, friendship.requester_id,
             series.id as series_id, live.id as live_fight_id, series.duration_seconds,
-            (select max(round.ends_at) from public.fights as round where round.series_id = series.id) as last_ends_at
+            (select max(round.ends_at) from public.fights as round where round.series_id = series.id) as last_ends_at,
+            (select max(round.ends_at) from public.fights as round
+                where round.series_id = series.id and round.state <> 'cancelled' and round.ends_at <= now()) as previous_end
         from private.profile_friendships as friendship
         join public.profiles as low on low.id = friendship.user_low and low.deleted_at is null
         join public.profiles as high on high.id = friendship.user_high and high.deleted_at is null
@@ -123,7 +129,12 @@ export async function ensureFriendFights(database: Sql, userId: string, friendId
             const weekStart = anchor + Math.floor((now.getTime() - anchor) / week) * week;
             const window = current.duration_seconds === FRIEND_FIGHT_WEEK_SECONDS && current.last_ends_at
                 ? { startsAt: new Date(weekStart).toISOString(), endsAt: new Date(weekStart + week).toISOString() }
-                : month;
+                : {
+                    // A week carried into this month owns its dates even if the pair reconnects.
+                    startsAt: current.previous_end && current.previous_end.getTime() > Date.parse(month.startsAt)
+                        ? current.previous_end.toISOString() : month.startsAt,
+                    endsAt: month.endsAt,
+                };
             // A round cancelled by unfriending this month (or week) comes back when the pair refriends.
             const [round] = current.live_fight_id
                 ? [{ id: current.live_fight_id }]

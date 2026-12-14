@@ -17,7 +17,7 @@ export const deferredCharacterStartCodes = ["ai_busy", "ai_unavailable", "ai_rat
 
 /**
  * A purchase keeps one description unless its portraits failed; the same durable action key resumes each paid
- * Blend stage. A finished stage starts the next one in the same call, and each finished milestone pushes once.
+ * drawing stage. A finished stage starts the next one in the same call, and each finished milestone pushes once.
  */
 export async function advancePaidCharacter(
     userId: string,
@@ -182,7 +182,7 @@ export async function readPaidCharacter(userId: string, purchaseId: string) {
     return character;
 }
 
-/** Saves the owner's pick, then starts the five poses at once when Blend has room; otherwise the background workflow does. */
+/** Saves the owner's pick. If the five poses cannot start now, the background workflow starts them later. */
 export async function choosePaidCharacterPortrait(userId: string, purchaseId: string, candidateId: string) {
     await chooseCustomCharacterPortrait(userId, purchaseId, candidateId);
     try {

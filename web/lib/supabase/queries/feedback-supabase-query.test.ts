@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Sql } from "postgres";
-import { createClient } from "@supabase/supabase-js";
 import { DELETE as deleteFeedbackRoute } from "@/app/api/v1/feedback/[postID]/route";
 import { ApiError } from "@/lib/http";
 import {
@@ -60,117 +59,77 @@ test("feedback deletion authenticates before accessing the database", async () =
 });
 
 test("only the author or a trusted admin account can delete feedback", async (t) => {
+    // `emails` are the rows the admin query returns: the Apple and Google sign-in emails that count, or one null when
+    // none does. fitfight-admin.integration.ts proves on a real Supabase that typed emails and usernames never count.
     for (const scenario of [
         {
-            name: "Marc's handle with an Apple relay email",
-            handle: "marc",
-            email: "relay@privaterelay.appleid.com",
-            confirmed: true,
+            name: "Marc's Apple sign-in email",
+            emails: ["marc@marclamy.com"],
             status: 200,
         },
         {
-            name: "case-insensitive admin handle",
-            handle: "MARC",
-            email: "relay@privaterelay.appleid.com",
-            confirmed: true,
-            status: 200,
-        },
-        {
-            name: "confirmed admin email",
-            handle: "owner",
-            email: "marc@marclamy.com",
-            confirmed: true,
+            name: "Rad's sign-in email in another case",
+            emails: ["Radhika.Kanaskar@gmail.com"],
             status: 200,
         },
         {
             name: "post author",
-            handle: "maya_moves",
-            email: "maya@example.com",
-            confirmed: true,
+            emails: [null],
             owns: true,
             status: 200,
         },
         {
             name: "regular account",
-            handle: "maya_moves",
-            email: "maya@example.com",
-            confirmed: true,
+            emails: ["maya@example.com"],
             status: 403,
         },
         {
-            name: "spoofed user metadata email",
-            handle: "maya_moves",
-            email: "maya@example.com",
-            confirmed: true,
-            spoofed: true,
+            name: "Apple relay sign-in email (not on the list)",
+            emails: ["relay@privaterelay.appleid.com"],
             status: 403,
         },
         {
-            name: "unconfirmed admin email",
-            handle: "maya_moves",
-            email: "marc@marclamy.com",
-            confirmed: false,
+            name: "no counted Apple or Google identity",
+            emails: [null],
             status: 403,
         },
         {
             name: "deleted account",
-            handle: null,
-            email: "marc@marclamy.com",
-            confirmed: true,
+            emails: [],
             status: 401,
         },
         {
             name: "already deleted request",
-            handle: "marc",
-            email: "relay@privaterelay.appleid.com",
-            confirmed: true,
+            emails: ["marc@marclamy.com"],
             missing: true,
             status: 404,
         },
     ]) {
         await t.test(scenario.name, async () => {
-            const admin = createClient("https://feedback.example", "test-only-key", {
-                auth: { persistSession: false, autoRefreshToken: false },
-                global: {
-                    fetch: async (input, init) => {
-                        const url = new URL(new Request(input, init).url);
-                        if (url.pathname === "/rest/v1/profiles") {
-                            assert.equal(url.searchParams.get("id"), `eq.${userId}`);
-                            assert.equal(url.searchParams.get("deleted_at"), "is.null");
-                            return Response.json(scenario.handle ? [{ handle: scenario.handle }] : []);
-                        }
-                        assert.equal(url.pathname, `/auth/v1/admin/users/${userId}`);
-                        return Response.json({
-                            id: userId,
-                            email: scenario.email,
-                            email_confirmed_at: scenario.confirmed ? "2026-09-01T00:00:00Z" : null,
-                            user_metadata: scenario.spoofed ? { email: "marc@marclamy.com" } : {},
-                            identities: [],
-                            app_metadata: {},
-                            aud: "authenticated",
-                            created_at: "2026-09-01T00:00:00Z",
-                        });
-                    },
-                },
+            const { database, queries, bound } = createDatabaseStub((sql) => {
+                if (sql.includes("auth.identities")) return scenario.emails.map((email) => ({ email }));
+                return scenario.missing ? [] : [{ author_id: scenario.owns ? userId : authorId }];
             });
-            const { database, queries, bound } = createDatabaseStub(() => scenario.missing ? [] : [{ author_id: scenario.owns ? userId : authorId }]);
             if (scenario.status === 200) {
-                await deleteFeedbackPost(userId, postId, admin, database);
+                await deleteFeedbackPost(userId, postId, database);
             } else {
                 await assert.rejects(
-                    deleteFeedbackPost(userId, postId, admin, database),
+                    deleteFeedbackPost(userId, postId, database),
                     (error: unknown) => error instanceof ApiError && error.status === scenario.status,
                 );
             }
+            assert.match(queries[0], /left join auth\.identities/);
+            assert.deepEqual(bound[0], [userId]);
+            const postQueries = queries.slice(1);
             if (scenario.status === 200 || scenario.status === 404) {
-                assert.match(queries[0], /select author_id .* for update/);
-                if (scenario.status === 200) assert.match(queries[1], /delete from public.feedback_posts/);
-                assert.deepEqual(bound, scenario.status === 200 ? [[postId], [postId]] : [[postId]]);
+                assert.match(postQueries[0], /select author_id .* for update/);
+                if (scenario.status === 200) assert.match(postQueries[1], /delete from public.feedback_posts/);
+                assert.deepEqual(bound.slice(1), scenario.status === 200 ? [[postId], [postId]] : [[postId]]);
             } else if (scenario.status === 401) {
-                assert.deepEqual(queries, []);
+                assert.deepEqual(postQueries, []);
             } else {
-                assert.equal(queries.length, 1);
-                assert.match(queries[0], /select author_id/);
+                assert.equal(postQueries.length, 1);
+                assert.match(postQueries[0], /select author_id/);
             }
         });
     }

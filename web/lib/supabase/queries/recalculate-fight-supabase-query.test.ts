@@ -20,6 +20,8 @@ test("finalizing a fight uses a bounded number of writes as the roster grows", a
             user_id: member.user_id,
             value: String(100 - index),
             cutoff_at: endsAt,
+            created_at: endsAt,
+            stored_days: 0,
         }));
         const queries: Array<{ query: string; values: readonly unknown[] }> =
             [];
@@ -39,6 +41,7 @@ test("finalizing a fight uses a bounded number of writes as the roster grows", a
                             default_goal_value: null,
                             host_id: null,
                             friends: false,
+                            round_days: 7,
                         },
                     ]);
                 if (query.includes("from public.fight_members"))
@@ -128,6 +131,8 @@ test("finalizing a fight uses a bounded number of writes as the roster grows", a
 function mockRecalculateDatabase(input: {
     endsAt: string;
     friends?: boolean;
+    hostId?: string | null;
+    roundDays?: number;
     graceEndsAt?: string | null;
     members: Array<{
         user_id: string;
@@ -139,6 +144,8 @@ function mockRecalculateDatabase(input: {
         user_id: string;
         value: string;
         cutoff_at: string;
+        created_at: string;
+        stored_days: number | null;
     }>;
 }) {
     const queries: Array<{ query: string; values: readonly unknown[] }> = [];
@@ -159,8 +166,9 @@ function mockRecalculateDatabase(input: {
                         outcome_rule: "highest_total",
                         stake_minor: null,
                         default_goal_value: null,
-                        host_id: null,
+                        host_id: input.hostId ?? null,
                         friends: input.friends ?? false,
+                        round_days: input.roundDays ?? 7,
                     },
                 ]);
             if (query.includes("from public.fight_members"))
@@ -200,18 +208,24 @@ function trioSnapshots(missingValue: string) {
             user_id: trio[0].user_id,
             value: missingValue,
             cutoff_at: "2026-09-03T16:00:00.000Z",
+            created_at: endsAt,
+            stored_days: 0,
         },
         {
             id: "c0000000-0000-4000-8000-000000000001",
             user_id: trio[1].user_id,
             value: "100",
             cutoff_at: endsAt,
+            created_at: endsAt,
+            stored_days: 0,
         },
         {
             id: "c0000000-0000-4000-8000-000000000002",
             user_id: trio[2].user_id,
             value: "500",
             cutoff_at: endsAt,
+            created_at: endsAt,
+            stored_days: 0,
         },
     ];
 }
@@ -319,6 +333,8 @@ test("a friend round queues one batched push per person instead of per-fight pus
             user_id: members[0].user_id,
             value: "9000",
             cutoff_at: endsAt,
+            created_at: endsAt,
+            stored_days: 31,
         },
     ];
     const perFightIntent = ({ query }: { query: string }) =>
@@ -328,6 +344,7 @@ test("a friend round queues one batched push per person instead of per-fight pus
     const awaiting = mockRecalculateDatabase({
         endsAt,
         friends: true,
+        roundDays: 31,
         members,
         snapshots,
     });
@@ -353,6 +370,7 @@ test("a friend round queues one batched push per person instead of per-fight pus
     const finalized = mockRecalculateDatabase({
         endsAt,
         friends: true,
+        roundDays: 31,
         members,
         snapshots,
     });
@@ -372,4 +390,69 @@ test("a friend round queues one batched push per person instead of per-fight pus
         "the month lock is taken before checking the other rounds",
     );
     assert.equal(finalized.queries.filter(perFightIntent).length, 0);
+});
+
+test("a friend missing round dates settles only after their score held still for the hold time", async () => {
+    const roundEnd = "2026-12-11T00:00:00.000Z";
+    const lastChange = "2026-12-13T10:00:00.000Z";
+    const [alex, sam] = trio;
+    async function run(
+        alexDays: number | null,
+        now: string,
+        kind: { friends?: boolean; hostId?: string } = { friends: true },
+    ) {
+        const { database, queries } = mockRecalculateDatabase({
+            endsAt: roundEnd,
+            graceEndsAt: null,
+            roundDays: 30,
+            ...kind,
+            members: [alex, sam],
+            snapshots: [
+                {
+                    id: "c0000000-0000-4000-8000-000000000000",
+                    user_id: alex.user_id,
+                    value: "50000",
+                    cutoff_at: roundEnd,
+                    created_at: lastChange,
+                    stored_days: alexDays,
+                },
+                {
+                    id: "c0000000-0000-4000-8000-000000000001",
+                    user_id: sam.user_id,
+                    value: "240000",
+                    cutoff_at: roundEnd,
+                    created_at: "2026-12-11T08:00:00.000Z",
+                    stored_days: 30,
+                },
+            ],
+        });
+        await recalculateFight(fightId, new Date(now), database);
+        return queries;
+    }
+
+    const held = await run(5, "2026-12-13T10:05:00.000Z");
+    assert.ok(movedTo(held, "awaiting_final_sync"), "5 of 30 dates: the older days may still be on their way");
+    assert.ok(!movedTo(held, "final"));
+    assert.deepEqual(
+        memberPayload(held),
+        json([
+            { user_id: sam.user_id, current_value: 240000, rank: 1, outcome_minor: 0, final_steps_complete: true },
+            { user_id: alex.user_id, current_value: 50000, rank: 2, outcome_minor: 0, final_steps_complete: true },
+        ]),
+        "both still show their final Steps as synced",
+    );
+    assert.ok(
+        movedTo(await run(5, "2026-12-13T16:00:00.000Z"), "final"),
+        "unchanged for the hold: the missing dates had no Steps",
+    );
+    assert.ok(movedTo(await run(30, "2026-12-13T10:05:00.000Z"), "final"), "every date stored settles at once");
+    assert.ok(movedTo(await run(null, "2026-12-13T10:05:00.000Z"), "final"), "no checkpoints: no date known missing");
+    assert.ok(
+        !movedTo(await run(5, "2026-12-13T10:05:00.000Z", { hostId: alex.user_id }), "final"),
+        "a founder round's host is scored from daily Steps too",
+    );
+    assert.ok(
+        movedTo(await run(5, "2026-12-13T10:05:00.000Z", {}), "final"),
+        "a phone's window total is not counted in dates",
+    );
 });

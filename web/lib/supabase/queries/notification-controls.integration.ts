@@ -111,6 +111,12 @@ test("notification controls preserve old clients and batch activity without losi
     assert.equal(week.n, 1);
     const [others] = await database`select count(*)::int as n from private.notification_intents where user_id <> ${owner} and fight_id = ${fightId} and kind = 'ending_week'`;
     assert.equal(others.n, 0, "One-week reminder is opt-in");
+    await database`update public.fights set time_zone = 'Legacy/Unknown' where id = ${fightId}`;
+    await enqueueScheduledNotifications(database, at);
+    const reminder = await readNotificationContent({
+        ...delivery, kind: "ending_week", copy_key: "ending_week", time_zone: "Legacy/Unknown",
+    }, "en", database);
+    assert.ok(reminder?.body.includes("17:00"), "the reminder uses UTC for an unknown zone");
 
     await enqueueAwaitingFinalSyncNotifications(database, fightId, at.toISOString(), [
         { user_id: owner, final_steps_complete: false }, { user_id: peer, final_steps_complete: true },

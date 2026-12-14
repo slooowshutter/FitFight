@@ -1,6 +1,6 @@
 # App Review Notes
 
-Prepared 13 Dec 2026 for 1.4.0. `scripts/app-store-release-audit.rb draft` saves this block in App Store Connect. Test the steps on the production candidate before submission.
+Prepared 14 Dec 2026 for 1.5.0. `scripts/app-store-release-audit.rb draft` saves this block in App Store Connect. Test the steps on the production candidate before submission.
 
 ## Paste into App Review Notes
 
@@ -21,6 +21,7 @@ Prepared 13 Dec 2026 for 1.4.0. `scripts/app-store-release-audit.rb draft` saves
 > 5. After the Fight ends, sync both devices. Only steps during the Fight count. The winner can tap the medal on Profile to see the result on the Wall of Honor.
 > 6. Open the Fight's Feed tab, post a note or photo/video, and react or reply from the other account. Its menu offers reporting and hiding an author. The app Feed lists posts across your Fights. Feedback has Bugs, Top, and Report, with optional attachments.
 > 7. Tap Friends at the top of Fights to add each other and start a monthly Steps fight.
+> 8. Open the other player's profile and tap Block to see the confirmation. Cancel to keep testing together.
 >
 > IN-APP PURCHASES
 >

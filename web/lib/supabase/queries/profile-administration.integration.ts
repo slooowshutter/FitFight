@@ -50,6 +50,8 @@ test("suggestions serialize privacy, joining, stopping and recurring roster chan
     await database`insert into public.fight_series_members(series_id, user_id, state) values (${seriesId}, ${owner}, 'accepted')`;
     await assert.rejects(setFightSuggested(owner, fightId, true, database));
     await administerFight(owner, fightId, { visibility: "joinable" }, database);
+    const [publicRound] = await database`select closes_after_grace from public.fights where id = ${fightId}`;
+    assert.equal(publicRound.closes_after_grace, true, "strangers can join, so the round closes 24 hours after the end");
     await setFightSuggested(owner, fightId, true, database);
     await setFightSuggested(owner, fightId, true, database);
     const [suggestedRound] = await database`select closes_after_grace from public.fights where id = ${fightId}`;

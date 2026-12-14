@@ -172,6 +172,44 @@ export async function enqueueFriendsSyncNotifications(
 }
 
 /**
+ * Joined after `member`: `send.not_before` is `at` between 09:00 and 22:00 where the person is, else
+ * the next 09:00 there. Their zone is the one they saved, else the one their phone last synced steps
+ * in, else Paris. Anyone can save any text as their zone and Postgres throws on a name it does not
+ * know, so only known names count.
+ */
+export function daytimeSend(sql: Sql, at: string) {
+    return sql`
+        cross join lateral (
+            select coalesce(
+                (select profile.time_zone from public.profiles profile
+                    where profile.id = member.user_id and profile.time_zone in (select name from pg_timezone_names)),
+                (select day.time_zone from private.activity_metrics day
+                    join public.data_sources source on source.id = day.source_id and source.provider = 'apple_health'
+                    where day.user_id = member.user_id and day.scope = 'day' and day.metric = 'steps'
+                        and day.time_zone in (select name from pg_timezone_names)
+                    order by day.day desc, day.updated_at desc limit 1),
+                (select day.time_zone from public.metric_days day
+                    join public.data_sources source on source.id = day.source_id and source.provider = 'apple_health'
+                    where day.user_id = member.user_id and day.metric = 'steps'
+                        and day.time_zone in (select name from pg_timezone_names)
+                    order by day.day desc, day.updated_at desc limit 1),
+                'Europe/Paris'
+            ) as zone
+            -- Stops Postgres from copying the lookup, and its slow list of zones, into each use below.
+            offset 0
+        ) person
+        cross join lateral (
+            select case when local.at::time >= time '09:00' and local.at::time < time '22:00' then ${at}::timestamptz
+                else ((local.at::date + (local.at::time >= time '22:00')::int) + time '09:00') at time zone person.zone
+            end as not_before,
+                (local.at::date + time '22:00') at time zone person.zone as cutoff_at,
+                ((local.at::date + 1) + time '09:00') at time zone person.zone as tomorrow
+            from (select ${at}::timestamptz at time zone person.zone as at) local
+        ) send
+    `;
+}
+
+/**
  * Each member's results push waits for the month to be over and the last of their friend rounds
  * that started in it to finalize. Weekly rounds finalize inside the month; only the last one counts.
  */
@@ -194,13 +232,14 @@ export async function enqueueFriendsResultsNotifications(
         )
         select member.user_id || ':friends_results:' || month.key,
             member.user_id, fight.id, 'friends_results', 'final',
-            ${now.toISOString()}::timestamptz, ${new Date(now.getTime() + 24 * HOUR_MS).toISOString()}::timestamptz,
+            send.not_before, send.not_before + interval '24 hours',
             '/fights/' || fight.id || '?friends=1', 'friends_results'
         from public.fights fight
         cross join lateral (
             select to_char(fight.starts_at at time zone fight.time_zone, 'YYYY-MM') as key
         ) month
         join public.fight_members member on member.fight_id = fight.id and member.state = 'accepted'
+        ${daytimeSend(sql, now.toISOString())}
         where fight.id = ${fightId} and fight.friends
             and month.key < to_char(${now.toISOString()}::timestamptz at time zone fight.time_zone, 'YYYY-MM')
             and not exists (

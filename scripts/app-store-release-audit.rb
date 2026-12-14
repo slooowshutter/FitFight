@@ -29,7 +29,7 @@ end
 
 release_version = ENV.fetch("FITFIGHT_RELEASE_VERSION")
 versions = read.call("apps/6804230516/appStoreVersions?filter[platform]=IOS&limit=20")
-puts JSON.generate({ versions: versions.map { |version| { id: version["id"], attributes: version["attributes"].slice("versionString", "appStoreState", "appVersionState", "releaseType", "copyright") } } })
+puts JSON.generate({ versions: versions.map { |version| { id: version["id"], attributes: version["attributes"].slice("versionString", "createdDate", "appStoreState", "appVersionState", "releaseType", "copyright") } } })
 version = versions.find { |item| item.dig("attributes", "versionString") == release_version }
 mode, production_build = ARGV
 # Apple reviews a first In-App Purchase only in the same submission as an app version.

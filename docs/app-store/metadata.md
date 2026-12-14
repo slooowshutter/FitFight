@@ -2,7 +2,7 @@
 
 English (U.S.) and French (France) App Store copy. Keep the existing approved app name, contact details, territories, and seller settings unless Marc requests a change.
 
-**1.4.0, prepared 13 Dec 2026.** The new English and French notes cover the Wall of Honor, fight photos and companion referrals. Keep the existing listing and screenshots.
+**1.5.0, prepared 14 Dec 2026.** Keep the existing listing and screenshots.
 
 ## App information
 
@@ -68,20 +68,20 @@ English (U.S.) and French (France) App Store copy. Keep the existing approved ap
 
 `step challenge,walking,fitness,friends,competition,pedometer,health`
 
-## What is new in 1.4.0
+## What is new in 1.5.0
 
-> Tap the medal on your Profile to open your Wall of Honor. Filter by gold, silver or bronze and revisit the fights that earned you a spot on the podium.
+> You can now block someone from their profile, even if they only sent you a friend request or left a comment.
 >
-> Missing from a fight photo? Tap the picture to see who is in it, who will join next and when the next photo is due.
+> Public fights close within 24 hours of the finish, even if someone stops syncing. Your monthly results with friends now arrive during the day in your time zone.
 >
-> When you create a companion, you can now refer a friend right before checkout. Once a new friend joins through your link and syncs their first steps with Apple Health, you each get a free custom companion.
+> We also fixed streaks after midnight, rankings in History and delays when unlocking a companion after a purchase.
 
 ## Screenshot set
 
-Six 1320 x 2868 JPEGs per language for the 6.9-inch iPhone set; App Store Connect scales them down for smaller iPhones. The Screenshots workflow captures them from the running app on an iPhone 17 Pro Max simulator in Companion preview, which uses the website's sample people and fights: Alex (you, Tiger), Leo (Silverback), Nina (Capybara), Sam (Hedgehog) and Theo (Panda), in Walk Wars, Eat it and Step it Up, with 8,432 steps today. The 1.2.0 set is in [2026-10-16](2026-10-16/index.html), from the `app-store-screenshots` and `app-store-screenshots-fr` artifacts.
+Six 1320 x 2868 JPEGs per language for the 6.9-inch iPhone set; App Store Connect scales them down for smaller iPhones. The Screenshots workflow captures them from the running app on an iPhone 17 Pro Max simulator in Companion preview, which uses the website's sample people and fights: Alex (you, Tiger), Leo (Silverback), Nina (Capybara), Sam (Hedgehog) and Theo (Panda), in Walk Wars, Step it Up, Roommate Rumble and Office Showdown, with 8,432 steps today. The 1.2.0 set is in [2026-10-16](2026-10-16/index.html), from the `app-store-screenshots` and `app-store-screenshots-fr` artifacts. That set still shows Roommate Rumble under its old name, Eat it, and has no Office Showdown.
 
-1. Fights with Walk Wars (+860), Step it Up (+2,840) and Eat it (-1,260).
-2. Eat it, a live 1v1 against Theo with totals and standings.
+1. Fights with Walk Wars (+860), Step it Up (+2,840) and Office Showdown (-430), then Roommate Rumble (-1,260) below.
+2. Roommate Rumble, a live 1v1 against Theo with totals and standings.
 3. New with the Tiger: Create, Join or Post, and two suggested fights.
 4. An invitation from Sam with Accept and Decline.
 5. Profile with Alex, the Tiger and statistics.
@@ -145,12 +145,12 @@ Keep English (U.S.) as the primary App Store language and add French (France) as
 
 `défi de pas,marche,fitness,amis,compétition,podomètre,santé`
 
-### Nouveautés de la version 1.4.0
+### Nouveautés de la version 1.5.0
 
-> Touchez la médaille sur votre profil pour ouvrir votre palmarès. Filtrez vos médailles par couleur et retrouvez les défis qui vous ont valu une place sur le podium.
+> Vous pouvez maintenant bloquer une personne depuis son profil, même si elle vous a seulement envoyé une demande d’ami ou laissé un commentaire.
 >
-> Vous ne figurez pas sur la photo du défi ? Touchez-la pour voir qui y est déjà, qui apparaîtra sur la prochaine et quand elle est prévue.
+> Les résultats des défis publics sont définitifs dans les 24 heures suivant la fin du défi, même si une personne ne synchronise plus ses pas. Le bilan mensuel de vos défis entre amis arrive désormais en journée, à votre heure locale.
 >
-> Quand vous créez un compagnon, vous pouvez désormais parrainer un ami juste avant de payer. Dès qu’il s’inscrit avec votre lien et synchronise ses premiers pas avec Santé d’Apple, vous recevez chacun un compagnon personnalisé gratuit.
+> Nous avons aussi corrigé le calcul des séries après minuit, les classements dans l’historique et les retards de déblocage des compagnons après un achat.
 
 Use the same six screenshot subjects as English, from the `app-store-screenshots-fr` artifact.

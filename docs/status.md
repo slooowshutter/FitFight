@@ -6,6 +6,30 @@ Do **not** restore removed surfaces. Do **not** build Strava, Active Minutes, Wo
 
 ---
 
+## App Store 1.5.0 (242), submitted 14 Dec 2026
+
+[Apple confirmed submission](https://github.com/slooowshutter/FitFight/actions/runs/49251749681)
+at 09:17 UTC with `WAITING_FOR_REVIEW` and `AFTER_APPROVAL`. The current public
+version is 1.4.0 (240). The release workflow is back in read-only mode.
+
+- [The app fixes](https://github.com/slooowshutter/FitFight/pull/462) and
+  [version update](https://github.com/slooowshutter/FitFight/pull/463) reached
+  `develop` at `f246bf33`. The [TestFlight merge](https://github.com/slooowshutter/FitFight/pull/464)
+  reached `preview` at `85ba6549`. Apple processed [staging build 241](https://github.com/slooowshutter/FitFight/actions/runs/49240074704).
+- The [production merge](https://github.com/slooowshutter/FitFight/pull/465)
+  reached `main` at `5253b798` with the same source. The [App Store workflow](https://github.com/slooowshutter/FitFight/actions/runs/49246693532)
+  registered production build 242. The first attempt could not get a hosted Mac.
+  The retry passed the iPhone tests, production checks and upload.
+- The [database checks](https://github.com/slooowshutter/FitFight/actions/runs/49246693367)
+  passed, including compatibility with build 113. Both backends reported
+  their release commit and migration `20261213160400`. Verified all four
+  migrations on staging first, then on production after the merge. Both
+  databases have the two post and step access checks and two deadline
+  triggers. Both legacy membership policies on production check the host.
+  Staging no longer has those policies.
+- Staging lists 1.1.1 (201) for friends and 1.5.0 (241) for review and
+  internal tests. Both environments keep updates optional.
+
 ## App Store 1.5.0 draft, 14 Dec 2026
 
 Apple lists 1.4.0 (240) as Ready for Distribution. The

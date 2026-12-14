@@ -14,6 +14,14 @@ The production release endpoint still listed 1.3.0 (238) as latest and 1.4.0
 (240) for review. Staging listed 1.1.1 (201) as latest and 1.4.0 (239) for
 review and internal testing. Both had enforcement off.
 
+On 14 Dec, the [published App Privacy label](https://apps.apple.com/us/app/id6804230516)
+already linked Product Interaction and User ID to Analytics. It listed Crash
+Data for App Functionality and no tracking. The English and French policies
+describe PostHog and masked sessions. The label also listed Purchase History
+for App Functionality and Analytics. The 1.5.0 manifest now matches both
+purposes because both purchase flows send `purchase_completed` with the product
+category. No data collection changed.
+
 The [database run](https://github.com/slooowshutter/FitFight/actions/runs/49235671545)
 on `dfaae899` found two test issues. The purchase route test now records the
 after-response drawing task. The Feed test checks that a blocked person still

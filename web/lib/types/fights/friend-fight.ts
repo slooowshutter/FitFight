@@ -18,6 +18,7 @@ export const friendFightPairSchema = z.object({
     live_fight_id: z.string().uuid().nullable(),
     duration_seconds: z.number().int().nullable(),
     last_ends_at: z.coerce.date().nullable(),
+    previous_end: z.coerce.date().nullable(),
 });
 
 export const friendFightMemberSchema = z.object({

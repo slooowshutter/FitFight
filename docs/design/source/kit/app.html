@@ -328,7 +328,7 @@
         <script>
             "use strict";
             // Which app this page matches. Update both lines whenever a Swift change is mirrored here.
-            const MIRROR = { matches: "Fight photo details by roster · Wall of Honor · Refer a friend on New companion · 1.4.0", updated: "13 Dec 2026" };
+            const MIRROR = { matches: "Streak dates · Purchase recovery · Fight photo privacy · Profile blocking · Fight deadlines · History results · Character purchases · 1.4.0", updated: "13 Dec 2026" };
             const STORE_KEY = "fitfight-app-mirror";
             // Bump when the fake data shape changes, so saved data from an older page is replaced.
             const DATA_VERSION = 5;
@@ -3752,9 +3752,12 @@
             if (final && leaders.length === 1) byId.get(leaders[0].person).wins++;
             const mine = racers.find((s) => isYou(s.person));
             if (final && mine?.rank != null) st.yourPlaces.push({ rank: mine.rank, round });
-            // A racer who never sent final steps forfeits, so their stale score is not a finish.
+            // The runner-up is the server's second place, like the results screen, so a late syncer still counts.
+            // Before 16 Oct 2026 the server ranked a missing sync below the people who finished: when only the
+            // winner finished, that racer is the runner-up, and one with more steps than the winner is no finish.
             if (final && leaders.length === 1) {
-                const second = racers.filter((s) => s.person !== leaders[0].person && s.finalStepsComplete !== false).reduce((best, s) => (!best || s.score > best.score ? s : best), null);
+                const place = (s) => s.rank ?? Infinity;
+                const second = racers.filter((s) => s.person !== leaders[0].person).reduce((best, s) => (!best || place(s) < place(best) || (place(s) === place(best) && s.score > best.score) ? s : best), null);
                 if (second && second.score <= leaders[0].score) finishes.push({ winner: leaders[0].person, runnerUp: second.person, margin: leaders[0].score - second.score, start, end });
             }
             for (const day of round.days || []) {
@@ -4517,7 +4520,7 @@
     const changeText = () => `<span class="t-caption c-moss">Change</span>`;
     const emberNotice = (text, glyph = "exclamationmark.triangle") => FF.notice(text, { tone: "ember", icon: glyph });
     // SwiftUI Toggle tinted moss (the composer and Edit fight use the system switch, not FFSwitch): white pill knob.
-    const sysToggle = (isOn, spec, label) => `<button type="button" class="nf-systoggle" role="switch" aria-checked="${!!isOn}" aria-label="${esc(label)}" data-on="${esc(spec)}"></button>`;
+    const sysToggle = (isOn, spec, label, disabled = false) => `<button type="button"${disabled ? " disabled" : ""} class="nf-systoggle" role="switch" aria-checked="${!!isOn}" aria-label="${esc(label)}" data-on="${esc(spec)}"></button>`;
 
     // FightComposerMetricPage
     function metricPage() {
@@ -4890,6 +4893,7 @@
                 serverState: d.custom ? "scheduled" : "live", timeZone: tz,
                 flags: Object.fromEntries(cast.slice(1).map((pid) => [pid, { invited: true }])),
             });
+            if (d.joinable) fight.graceEndsAt = iso(end + DAY);
             if (d.custom) fight.days = [];
             D().fights.unshift(fight);
             if (d.joinable) D().discovery.public.unshift({ ...summaryOfFight(fight), ownerHandle: handleOf(D().you), alreadyMember: true, membershipState: "accepted" });
@@ -4989,7 +4993,7 @@
         const preset = [3, 7, 14, 30].includes(days);
         const stored = (fight.name || "").trim();
         return {
-            fight, upcomingPreview: p.upcoming === "1",
+            fight, friendRoundLength: fight.friendRoundLength || "month", upcomingPreview: p.upcoming === "1",
             title: stored === "Steps Fight" || stored === "Défi de pas" ? "" : stored,
             action: fight.actionText || "", joinable: fight.visibility === "joinable", recurring: !!fight.recurring,
             days: preset ? days : 7, custom: !preset, start, end, tz: fight.timeZone || localZone(),
@@ -5010,10 +5014,24 @@
         else if (endsAt <= Date.now()) error = "The end must be in the future.";
         return { startsAt, endsAt, error };
     }
-    const deadlineRow = (d) => FF.grouped([FF.groupedRow({
-        title: "Close 24 hours after the end", subtitle: d.closesAfterGrace ? "Anyone not synced by then keeps their last sync" : "Waits for everyone’s final steps",
-        icon: "clock", subtitleTone: d.closesAfterGrace ? "moss" : "neutral", trailing: sysToggle(d.closesAfterGrace, "toggle:closesAfterGrace", "Close 24 hours after the end"),
-    })]);
+    function deadlineRow(d) {
+        const fixed = d.joinable && !d.fight.friends;
+        const on = fixed || d.closesAfterGrace;
+        const title = "Results 24 hours after the end";
+        return FF.grouped([FF.groupedRow({
+            title, subtitle: on ? "Anyone who hasn’t synced by then keeps the steps they last synced." : "Off: results wait until everyone has synced, however long that takes.",
+            icon: "clock", subtitleTone: on ? "moss" : "neutral", trailing: sysToggle(on, "toggle:closesAfterGrace", title, fixed),
+        })]);
+    }
+    function friendRoundEnd(d) {
+        const start = Date.parse(d.fight.windowStart), end = Date.parse(d.fight.windowEnd);
+        if (d.friendRoundLength === (d.fight.friendRoundLength || "month")) return end;
+        const now = Date.now(), week = 7 * DAY;
+        if (d.friendRoundLength === "week") return Math.min(start + (Math.floor((now - start) / week) + 1) * week, end);
+        const w = wall(start, d.tz);
+        const monthEnd = zoned(w.y, w.mo + 1, 1, 0, 0, 0, d.tz);
+        return monthEnd > now ? monthEnd : end;
+    }
 
     screen("editFight", {
         kind: "sheet", title: "Edit fight",
@@ -5041,7 +5059,14 @@
             const header = `<div class="ef-head"><span class="t-rowTitle">Edit fight</span>${FF.navGlyph("xmark", { on: "close", label: "Close" })}${step !== "review" ? '<button type="button" class="ef-done t-label c-moss" data-on="efDone">Done</button>' : ""}</div>`;
             const parts = [];
             if (friends) {
-                parts.push(limitedField("Loser action", "Cook dinner", "action", d.action, "nfBlur", 240), deadlineRow(d));
+                let note = d.friendRoundLength === "week" ? "Each round lasts 7 days." : "Each round runs to the end of the month.";
+                if (d.friendRoundLength !== (fight.friendRoundLength || "month")) {
+                    const day = new Date(friendRoundEnd(d)).toLocaleDateString("en-US", { month: "long", day: "numeric" });
+                    note += ` This round will end on ${day}.`;
+                }
+                const length = FF.segmented([["month", "1 month"], ["week", "1 week"]], d.friendRoundLength, { on: "set:friendRoundLength" });
+                parts.push(limitedField("Loser action", "Cook dinner", "action", d.action, "nfBlur", 240),
+                    `<div class="vstack" style="gap:8px"><div class="hstack"><span class="t-rowTitle grow">Length</span>${length}</div><p class="t-caption c-2">${esc(note)}</p></div>`, deadlineRow(d));
             } else if (step === "metric") parts.push(metricPage());
             else if (step === "duration") parts.push(durationPage({ d, tz: d.tz, canEditStart: d.canEditStart, startsImmediately: false, constrainEnd: true, scheduleError: sched.error, tzSpec: `nfTzOpen:for=edit&id=${p.id}` }));
             else if (step === "people") parts.push(peoplePage({ d, people: d.people.map((x) => ({ ...x, link: x.pendingAdd ? null : x.id === D().you ? "tab:you" : `present:profileSheet?id=${x.id}` })), createMode: false, addSpec: "efAdd", removeSpec: "efRemove" }));
@@ -5137,6 +5162,10 @@
                     if (!fight.standings.some((s) => s.person === pid)) fight.standings.push({ person: pid, score: 0, rank: fight.standings.length + 1, invited: true });
                 }
             }
+            if (d.fight.friends) {
+                fight.windowEnd = iso(friendRoundEnd(d));
+                fight.friendRoundLength = d.friendRoundLength;
+            } else if (d.joinable) d.closesAfterGrace = true;
             if (d.closesAfterGrace) fight.graceEndsAt = iso(Date.parse(fight.windowEnd) + DAY);
             else delete fight.graceEndsAt;
             fight.closesAfterGrace = d.closesAfterGrace;
@@ -5279,7 +5308,7 @@
         ["Edit error: couldn’t delete", "#fights/fight?id=group/~editFight?id=group&error=deleteFailed"],
         ["Edit: upcoming fight (start editable)", "#fights/fight?id=group/~editFight?id=group&upcoming=1&step=duration"],
         ["Edit: upcoming, time zone", "#fights/fight?id=group/~editFight?id=group&upcoming=1&step=duration/~newTimeZone?for=edit&id=group"],
-        ["Edit: friend round (action only)", `#fights/fight?id=friend-leo-${new Date().getMonth() + 1}/~editFight?id=friend-leo-${new Date().getMonth() + 1}`, { note: "Friends can both edit; no Delete" }],
+        ["Edit: friend round (length and action)", `#fights/fight?id=friend-leo-${new Date().getMonth() + 1}/~editFight?id=friend-leo-${new Date().getMonth() + 1}`, { note: "Friends can both edit; no Delete" }],
         ["Delete fight? dialog", "#fights/fight?id=group/~editFight?id=group/~editFightDelete?id=group"],
     ]);
 }
@@ -5490,7 +5519,7 @@
 
     // ─── FightPostEngagement ───
     function displayedComments(postID) {
-        const list = D().comments.filter((c) => c.postId === postID);
+        const list = D().comments.filter((c) => c.postId === postID && !D().feedHidden.includes(c.author));
         const ids = new Set(list.map((c) => c.id));
         const ordered = (items) => [...items].sort((a, b) => b.createdAt.localeCompare(a.createdAt) || (b.id > a.id ? 1 : -1));
         const rows = [];
@@ -5508,15 +5537,16 @@
             const r = post.reactions.find((x) => x.emoji === emoji);
             return `<button type="button" class="fd-chip ${r?.mine ? "mine" : r ? "has" : ""}" aria-label="${emoji}"${on(`feedReactTo:${post.id}|${emoji}`)}><span><span class="e">${emoji}</span>${r ? `<span>${r.count}</span>` : ""}</span></button>`;
         }).join("");
-        const count = post.commentCount;
+        const comments = displayedComments(post.id);
+        const count = comments.length;
         const open = ui.open ?? (count > 0 || !!o.target);
         const actions = `<div class="fd-actions">${FF.divider(0)}
             <div class="fd-chips"><div class="fd-chiprow">${chips}</div><button type="button" class="fd-iconbtn fd-plus" aria-label="Other emoji…"${on(`feedOpenReact:${post.id}`)}>${icon("plus")}</button></div>
             <div class="fd-row2"><button type="button" class="t-caption c-moss fd-toggle"${on(`feedToggleThread:${post.id}`)}>${count === 0 ? "Comment" : count === 1 ? "1 comment" : `${count} comments`}</button><span class="grow"></span>${post.reactions.length ? `<button type="button" class="t-micro c-2 fd-toggle"${on(`present:feedReactions?id=${post.id}`)}>View reactions</button>` : ""}</div>
         </div>`;
         if (!open) return `<div class="fd-engage">${actions}</div>`;
-        const rows = displayedComments(post.id).map(([c, depth]) => commentRow(post, c, depth, o)).join("");
-        const reply = ui.replyTo && D().comments.find((c) => c.id === ui.replyTo);
+        const rows = comments.map(([c, depth]) => commentRow(post, c, depth, o)).join("");
+        const reply = ui.replyTo && comments.find(([c]) => c.id === ui.replyTo)?.[0];
         const draft = ui.draft || "";
         const canSend = !ui.sending && draft.trim().length > 0;
         const composer = `<div class="fd-mention-field">${mentionList(draft, directory(postIsMain(post), postFightIDs(post)), "draft")}
@@ -5605,7 +5635,10 @@
             }
             const error = D().feedError && !ui.retried;
             const loading = S.scenario === "loading" || ui.loading;
-            const all = error || ui.loading ? [] : D().activity;
+            const hidden = D().feedHidden;
+            const all = error || ui.loading ? [] : D().activity.filter((e) =>
+                !hidden.includes(e.actor) && !hidden.includes(e.subject) &&
+                (!e.postId || !hidden.includes(postById(e.postId)?.author)));
             const events = all.slice(0, ui.shown || ACTIVITY_PAGE);
             let html = `<p class="t-body c-2">Posts, comments, reactions and membership history from your fights.</p>`;
             if (error) html += FF.notice(D().feedError, { tone: "ember", icon: "exclamationmark.triangle" }) + FF.button("Try again", { kind: "ghost", full: true, on: "feedRetry" });
@@ -5858,9 +5891,9 @@
         if (post && emoji) react(post, emoji);
     });
     action("feedToggleThread", (id, ctx) => {
-        const post = postById(id);
-        ctx.ui.open = !(ctx.ui.open ?? post.commentCount > 0);
-        if (ctx.ui.open && post.commentCount === 0) ctx.ui.focus = true;
+        const count = displayedComments(id).length;
+        ctx.ui.open = !(ctx.ui.open ?? count > 0);
+        if (ctx.ui.open && count === 0) ctx.ui.focus = true;
         render();
     });
     action("feedReply", (commentID, ctx) => { Object.assign(ctx.ui, { replyTo: commentID, focus: true }); render(); });
@@ -6411,7 +6444,7 @@
         render: (p, ui) => {
             const fb = FB();
             const post = postOf(p.id);
-            const comments = post ? fb.comments.filter((c) => c.postId === post.id) : [];
+            const comments = post ? fb.comments.filter((c) => c.postId === post.id && !fb.hidden.includes(c.author)) : [];
             const trimmed = (ui.comment || "").trim();
             const canComment = trimmed.length >= 2 && trimmed.length <= 500 && post?.archived !== true;
             const lines = Math.min(4, Math.max(1, (ui.comment || "").split("\n").reduce((n, line) => n + Math.max(1, Math.ceil(line.length / 34)), 0)));
@@ -6822,6 +6855,10 @@
 
     // Changelog.swift, the 12 newest rows verbatim (newest first). Changelog.current is the first row of this marketing version.
     const CHANGELOG = [
+        ["1.4.0", "2026-12-13", "Your 10K streak now checks the date of your steps after midnight. We also fixed a mix-up when a purchase arrives late."],
+        ["1.4.0", "2026-12-13", "You can block someone from their profile, even if they only sent a friend request or left a comment."],
+        ["1.4.0", "2026-12-13", "Public fights now close within 24 hours of the end. We fixed late step updates, streaks at launch and second place in History."],
+        ["1.4.0", "2026-12-13", "You can buy again after a failed payment. If we cannot finish drawing your character, you can contact support from the character screen."],
         ["1.4.0", "2026-12-13", "Tap the picture at the top of a fight to see who is on it, when the next one comes and why it takes a while."],
         ["1.4.0", "2026-12-13", "New companion: when you are about to pay, Refer a friend sends your link, and you each get one for free."],
         ["1.4.0", "2026-12-13", "Tap the medal on Profile to open your Wall of Honor. See your wins and podium finishes, filter by medal, and revisit each fight."],
@@ -7076,9 +7113,10 @@
         return { played, wins: r.wins, draws: r.draws, losses: r.losses + GROUP_PODIUMS.length, winRate: r.wins / played, categories: {}, excluded: 0 };
     };
     // SharedProfile for anyone: yourself, a preview of yourself for an audience, or another person.
+    // Someone you blocked is "Profile unavailable", as the server answers 404.
     function profileOf(id, preview) {
         const who = person(id);
-        if (!who) return null;
+        if (!who || PD().blocked?.includes(id)) return null;
         const settings = PD().settings;
         const identity = { id, name: who.name, handle: who.handle.replace(/^@/, ""), who };
         if (id === D().you && !preview) {
@@ -8014,7 +8052,7 @@
         }
         if (!preview) {
             html += historySection(profile, ui);
-            if (profile.friendship !== "self") html += left(`<button type="button" class="pf-report" data-on="present:profileReport?id=${profile.identity.id}">Report profile</button>`);
+            if (profile.friendship !== "self") html += `<div class="hstack"><button type="button" class="pf-report" data-on="present:profileReport?id=${profile.identity.id}">Report profile</button><span class="grow"></span><button type="button" class="pf-report pf-block" data-on="present:profileBlock?id=${profile.identity.id}">Block</button></div>`;
         }
         return html;
     }
@@ -8029,7 +8067,8 @@
             if (ui.all == null && p.all === "1") ui.all = true;
             const profile = profileOf(p.id, preview);
             let body;
-            if (p.state === "loading" || ui.busy) body = progress();
+            if (ui.blocking) body = "";
+            else if (p.state === "loading" || ui.busy) body = progress();
             else if (p.state === "error" || !profile) body = FF.notice(profile ? "The Internet connection appears to be offline." : "Profile unavailable", { tone: "ember", icon: "exclamationmark.triangle" }) + left(FF.button("Retry", { kind: "secondary", on: "pfProfileRetry" }));
             else body = profileContent(profile, ui, preview);
             return FF.screen(body, {
@@ -8055,6 +8094,27 @@
         ui.busy = true;
         render();
         later(650, () => { ui.busy = false; });
+    });
+    screen("profileBlock", {
+        kind: "actions",
+        alert: (p) => ({ title: "Block this person?", message: "You won't see their profile, posts or comments, and they can't see your profile or add you. The friendship ends. Fights together and your record stay. You can't undo this in the app.", buttons: [{ title: "Block", role: "destructive", on: `close ; pfBlock:${p.id}` }, { title: "Cancel", role: "cancel" }] }),
+    });
+    // act("block"): POST profiles/:id/block ends the friendship or request, hides their posts and makes their
+    // profile unavailable. The card goes blank (store.clear()), then closes once the server answers.
+    action("pfBlock", (id) => {
+        const d = D();
+        changeFriendship("remove", id);
+        PD().requests.incoming = PD().requests.incoming.filter((x) => x !== id);
+        if (d.friendsGroup) d.friendsGroup.requests = d.friendsGroup.requests.filter((x) => x !== id);
+        PD().blocked = [...(PD().blocked || []), id];
+        d.feedHidden = [...(d.feedHidden || []), id];
+        if (d.feedback && !d.feedback.hidden.includes(id)) d.feedback.hidden.push(id);
+        const entry = modalEntry("profileSheet");
+        if (!entry) return render();
+        const ui = uiOf(keyOf(entry));
+        ui.blocking = true;
+        render();
+        later(650, () => { ui.blocking = false; S.modals = S.modals.filter((m) => m !== entry); });
     });
     screen("profileRemoveFriend", {
         kind: "actions",
@@ -8691,6 +8751,7 @@
         .pf-dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
         .pf-more { display: block; width: 100%; min-height: 48px; border-top: 1px solid var(--hairline); font-size: 13px; font-weight: 800; color: var(--mossText); text-align: center; }
         .pf-report { min-height: 44px; font-size: 13px; font-weight: 800; color: var(--textSecondary); }
+        .pf-report.pf-block { color: var(--emberText); }
         .pf-bar { height: 4px; border-radius: 999px; background: var(--track); overflow: hidden; }
         .pf-bar i { display: block; height: 100%; border-radius: 999px; background: var(--gold); }
 
@@ -8772,6 +8833,7 @@
         ["Remove friend?", "#you/~profileSheet?id=leo/~profileRemoveFriend?id=leo"],
         ["Cancel your friend request?", "#you/~profileSheet?id=jules/~profileCancelRequest?id=jules"],
         ["Report profile", "#you/~profileSheet?id=leo/~profileReport?id=leo"],
+        ["Block this person?", "#you/~profileSheet?id=leo/~profileBlock?id=leo"],
     ]);
     links("Profile sheets", [
         ["Edit profile", "#you/~editProfile"],
@@ -9713,7 +9775,7 @@
             : c.portrait ? `<div class="cpc-hero" style="height:220px"><img src="${PIG}" alt=""></div>` : "";
         return `<div class="vstack" style="gap:16px">${art}${labelEditor(c, ui)}</div>`;
     }
-    const problemHTML = (c) => `<p class="t-body c-ember">${c.phase === "needsSupport" ? "We could not confirm whether this drawing started. Contact support and we will finish your character at no cost." : "The images could not be completed. Retry this character without another purchase."}</p>`;
+    const problemHTML = (c) => `<p class="t-body c-ember">${c.phase === "needsSupport" ? "We could not finish this drawing. Contact support and we will finish your character at no cost." : "The images could not be completed. Retry this character without another purchase."}</p>`;
 
     // CompanionLabelEditor: the written ideas as cards, then Name and Line fields to save either one or your own.
     function labelEditor(c, ui) {

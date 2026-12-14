@@ -37,6 +37,7 @@ import {
 } from "@/lib/types/healthkit/healthkit-aggregate-database";
 import { skipGraceNotificationsForMember } from "./notification-intents-supabase-query";
 import { SETTLED_FINAL_SYNC_DAYS } from "./provider-uploads-supabase-query";
+import { GAP_SETTLE_HOURS } from "./recalculate-fight-supabase-query";
 
 const MAX_PROCESSING_ATTEMPTS = 5;
 
@@ -591,7 +592,13 @@ export async function publishCivilDayScores(
                 and member.selected_source_id = ${sourceId}
                 and (${fightId}::uuid is null or fight.id = ${fightId}::uuid)
                 and not (fight.state = 'awaiting_final_sync' and member.final_steps_complete
-                    and fight.ends_at < now() - make_interval(days => ${SETTLED_FINAL_SYNC_DAYS}))
+                    and fight.ends_at < now() - make_interval(days => ${SETTLED_FINAL_SYNC_DAYS})
+                    -- Within the hold, a history import may still be sending the rest of the round.
+                    and not exists (
+                        select 1 from private.fight_score_snapshots as recent
+                        where recent.fight_id = fight.id and recent.user_id = member.user_id
+                            and recent.created_at > now() - make_interval(hours => ${GAP_SETTLE_HOURS})
+                    ))
         )
         select fight.id as fight_id, fight.starts_at::text as starts_at, fight.ends_at::text as ends_at,
             -- Only a fully observed last date completes the round. A phone west of the round's zone

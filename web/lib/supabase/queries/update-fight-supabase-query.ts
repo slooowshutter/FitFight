@@ -52,7 +52,28 @@ export async function updateFight(
         case "scheduled":
         case "live":
             break;
-        case "awaiting_final_sync":
+        case "awaiting_final_sync": {
+            // A public fight waiting for a stranger who stopped syncing can still be set to close 24 hours
+            // after the end. Nothing else changes, and a private fight keeps waiting for everyone.
+            const series = input.closesAfterGrace === true && Object.keys(input).length === 1 && fight.series_id
+                ? await loadSeries(fight.series_id, admin)
+                : null;
+            if (series?.visibility !== "joinable") {
+                throw new ApiError(
+                    409,
+                    ERROR_CODES.conflict,
+                    "This fight can no longer be edited",
+                );
+            }
+            const { error } = await admin
+                .from("fights")
+                .update({ closes_after_grace: true })
+                .eq("id", fightId);
+            if (error) {
+                throw new ApiError(500, ERROR_CODES.db_error, "Could not update fight");
+            }
+            return fightSummary(fight);
+        }
         case "final":
         case "cancelled":
             throw new ApiError(
@@ -79,10 +100,11 @@ export async function updateFight(
         );
     }
     if (input.closesAfterGrace === false && fight.series_id) {
-        // Everyone is invited to these, so one person who never syncs would hold the whole fight.
+        // Everyone is invited to these, or strangers can join them, so one person who never syncs
+        // would hold the whole fight.
         const { data: series, error } = await admin
             .from("fight_series")
-            .select("suggested, join_code")
+            .select("suggested, join_code, visibility")
             .eq("id", fight.series_id)
             .maybeSingle();
         if (error) {
@@ -93,6 +115,14 @@ export async function updateFight(
                 403,
                 ERROR_CODES.forbidden,
                 "Fights everyone is invited to always close 24 hours after the end",
+            );
+        }
+        // Whether it is public after this save: Edit fight sends the switch with the privacy it shows.
+        if ((input.visibility ?? series?.visibility) === "joinable") {
+            throw new ApiError(
+                403,
+                ERROR_CODES.forbidden,
+                "Public fights always close 24 hours after the end",
             );
         }
     }
@@ -123,6 +153,11 @@ export async function updateFight(
             friendRoundSeconds = length === "week" ? FRIEND_FIGHT_WEEK_SECONDS : 30 * 86_400;
             input.endsAt = switchedFriendRoundEnd(length, fight, now);
         }
+    }
+    if (input.visibility === "joinable") {
+        // A public fight always closes 24 hours after the end. Edit fight sends the privacy on every
+        // save, so a save also repairs a public fight that still waits for everyone.
+        input = { ...input, closesAfterGrace: true };
     }
 
     const removeIds = [...new Set(input.removeUserIds ?? [])];
@@ -254,7 +289,8 @@ export async function updateFight(
     if (input.closesAfterGrace !== undefined) {
         fightPatch.closes_after_grace = input.closesAfterGrace;
     }
-    if (Object.keys(fightPatch).length > 0) {
+    const updateRound = async () => {
+        if (Object.keys(fightPatch).length === 0) return;
         const { error } = await admin
             .from("fights")
             .update(fightPatch)
@@ -266,7 +302,10 @@ export async function updateFight(
                 "Could not update fight",
             );
         }
-    }
+    };
+    // A public series enforces the deadline on every open round until it becomes private.
+    const disableAfterPrivacyChange = input.visibility === "invite_only" && input.closesAfterGrace === false;
+    if (!disableAfterPrivacyChange) await updateRound();
 
     if (fight.series_id) {
         const seriesPatch: Record<string, unknown> = {};
@@ -306,6 +345,8 @@ export async function updateFight(
             }
         }
     }
+
+    if (disableAfterPrivacyChange) await updateRound();
 
     const changedMemberships = new Set<string>();
     for (const removeId of removeIds) {

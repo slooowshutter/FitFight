@@ -66,7 +66,10 @@ import {
     showsProduction,
     signOut,
 } from "@/lib/supabase/browser-client";
-import { productionAccountByStagingAccount } from "@/lib/types/admin/fitfight-admin";
+import {
+    capabilitiesResponseSchema,
+    productionAccountByStagingAccount,
+} from "@/lib/types/admin/fitfight-admin";
 import { signInTokenResponseSchema } from "@/lib/types/auth/dev-sign-in";
 import { apiErrorResponseSchema } from "@/lib/types/http/error";
 import { profileSchema, type Profile } from "@/lib/types/profiles/profile";
@@ -96,8 +99,6 @@ const tabs = [
     { href: "/app/feedback", label: "Feedback", icon: MessageSquareIcon },
     { href: "/app/profile", label: "Profile", icon: UserIcon },
 ];
-// The iPhone app's admin usernames (SessionStore.adminHandles). The dashboard API checks the real admin itself.
-const adminHandles = ["marc", "rad"];
 
 /** Production mode: trades this deployment's login for the admin's production one. Returns why it failed, or null. */
 async function signInToProduction(): Promise<string | null> {
@@ -131,17 +132,6 @@ export function WebAppShell({ children }: { children: ReactNode }) {
     const [productionFailure, setProductionFailure] = useState<string | null>(
         null,
     );
-    const me = useFitFightApi(session ? "me" : null, profileSchema);
-    const pathname = usePathname();
-    const admin = me.data
-        ? adminHandles.includes(me.data.handle.toLowerCase())
-        : false;
-    // Both sides of the server's list: the staging account picks Production, the production one picks Staging.
-    const switches =
-        canShowProduction &&
-        Object.entries(productionAccountByStagingAccount)
-            .flat()
-            .some((id) => id === me.data?.user_id);
 
     useEffect(() => {
         ownSupabase.auth.getSession().then(async ({ data }) => {
@@ -171,11 +161,6 @@ export function WebAppShell({ children }: { children: ReactNode }) {
         return () => data.subscription.unsubscribe();
     }, []);
 
-    // Production is always the admin's default; Staging lasts for the tab.
-    useEffect(() => {
-        if (switches && !productionIsDefault) showProduction(true);
-    }, [switches]);
-
     if (showsProduction && productionFailure) {
         return (
             <div className="flex min-h-svh items-center justify-center p-6">
@@ -200,7 +185,7 @@ export function WebAppShell({ children }: { children: ReactNode }) {
         );
     }
 
-    if (session === undefined || (session && !me.data && !me.error)) {
+    if (session === undefined) {
         return (
             <div className="flex min-h-svh items-center justify-center">
                 <Spinner />
@@ -253,6 +238,34 @@ export function WebAppShell({ children }: { children: ReactNode }) {
                         ) : null}
                     </CardContent>
                 </Card>
+            </div>
+        );
+    }
+
+    // Keyed by account: the next person gets a fresh shell, never the last person's saved profile.
+    return <SignedInShell key={session.user.id}>{children}</SignedInShell>;
+}
+
+function SignedInShell({ children }: { children: ReactNode }) {
+    const me = useFitFightApi("me", profileSchema);
+    const pathname = usePathname();
+    const capabilities = useFitFightApi("me/capabilities", capabilitiesResponseSchema);
+    // Both sides of the server's list: the staging account picks Production, the production one picks Staging.
+    const switches =
+        canShowProduction &&
+        Object.entries(productionAccountByStagingAccount)
+            .flat()
+            .some((id) => id === me.data?.user_id);
+
+    // Production is always the admin's default; Staging lasts for the tab.
+    useEffect(() => {
+        if (switches && !productionIsDefault) showProduction(true);
+    }, [switches]);
+
+    if (!me.data && !me.error) {
+        return (
+            <div className="flex min-h-svh items-center justify-center">
+                <Spinner />
             </div>
         );
     }
@@ -313,7 +326,7 @@ export function WebAppShell({ children }: { children: ReactNode }) {
                                 <SidebarMenu>
                                     {[
                                         ...tabs,
-                                        ...(admin
+                                        ...(capabilities.data?.admin
                                             ? [
                                                   {
                                                       href: "/app/admin",

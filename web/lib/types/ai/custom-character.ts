@@ -75,13 +75,35 @@ export const customCharacterStoreSchema = z.object({
     characters: z.array(customCharacterProgressSchema),
 });
 
+/**
+ * Older apps count characters as people see them, so 1000 of them with an emoji, a flag or an accent can pass the
+ * 1000 UTF-16 units the database and every AI input allow. A paid claim arrives after Apple charged, so a long
+ * description is cut at a whole character instead of refused. The request body cap is the only other limit.
+ */
+export const characterDescriptionSchema = z.string().trim().min(1).transform((text) => {
+    if (text.length <= 1000) return text;
+    let fitted = "";
+    for (const { segment } of new Intl.Segmenter("en", { granularity: "grapheme" }).segment(text)) {
+        if (fitted.length + segment.length > 1000) break;
+        fitted += segment;
+    }
+    // NOTE: one character can itself be over 1000 units (stacked accent marks); cut it by code point so text remains.
+    if (!fitted) {
+        for (const point of text) {
+            if (fitted.length + point.length > 1000) break;
+            fitted += point;
+        }
+    }
+    return fitted.trimEnd();
+});
+
 export const customCharacterClaimRequestSchema = z.object({
     signed_transaction: z.string().min(1).max(30_000),
-    description: z.string().trim().min(1).max(1000).optional(),
+    description: characterDescriptionSchema.optional(),
 }).strict();
 
 export const customCharacterFreeClaimRequestSchema = z.object({
-    description: z.string().trim().min(1).max(1000),
+    description: characterDescriptionSchema,
 }).strict();
 
 /** The Idempotency-Key header of a free claim or a gift. */
@@ -114,7 +136,7 @@ export const freeCharacterReferralGrantsSchema = z.object({
 });
 
 export const customCharacterAdvanceRequestSchema = z.object({
-    description: z.string().trim().min(1).max(1000).optional(),
+    description: characterDescriptionSchema.optional(),
     retry: z.boolean().optional(),
     choose_portrait: z.boolean().optional(),
 }).strict();
@@ -161,6 +183,7 @@ export const customCharacterClaimResultSchema = z.object({
     refunded: z.boolean(),
 });
 
+export type CharacterDescription = z.infer<typeof characterDescriptionSchema>;
 export type CustomCharacterPurchaseRow = z.infer<typeof customCharacterPurchaseRowSchema>;
 export type CustomCharacterProgress = z.infer<typeof customCharacterProgressSchema>;
 export type CustomCharacterStore = z.infer<typeof customCharacterStoreSchema>;

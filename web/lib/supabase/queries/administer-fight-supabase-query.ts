@@ -27,6 +27,10 @@ export async function administerFight(userId: string, fightId: string, input: Ad
         if (input.visibility !== undefined) {
             await sql`update public.fight_series set visibility = ${input.visibility} where id = ${series.id}`;
         }
+        if (input.visibility === "joinable") {
+            // Strangers can join now, so one who stops syncing must not hold the result forever.
+            await sql`update public.fights set closes_after_grace = true where id = ${fightId} and state not in ('final', 'cancelled')`;
+        }
         if (input.recurring !== undefined) {
             await sql`update public.fight_series set recurring = ${input.recurring} where id = ${series.id}`;
         }

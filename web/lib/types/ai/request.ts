@@ -20,6 +20,7 @@ export const aiRequestStateValues = [
 
 export const aiAdmissionLimitsSchema = z.object({
     globalDailyStarts: z.number().int().positive(),
+    globalDailyChecks: z.number().int().positive(),
     globalConcurrentRuns: z.number().int().positive(),
     providerRequestsPerMinute: z.number().int().positive(),
 });
@@ -100,6 +101,7 @@ export const aiAdmissionCountsSchema = z.object({
     unresolved_count: z.number().int(),
     user_unresolved_id: z.string().uuid().nullable(),
     user_checks_unresolved: z.number().int(),
+    checks_today: z.number().int(),
 });
 
 export const aiCallerWindowSchema = z.object({

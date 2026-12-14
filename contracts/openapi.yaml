@@ -1338,7 +1338,7 @@ paths:
                             additionalProperties: false
                             required: [description]
                             properties:
-                                description: { type: string, minLength: 1, maxLength: 1000 }
+                                description: { type: string, minLength: 1, description: "Trimmed. Text over 1000 UTF-16 units is cut at a whole character, not refused." }
             responses:
                 "200":
                     description: The free character. A repeated key returns the same one.
@@ -1357,7 +1357,8 @@ paths:
     "/me/capabilities": {
         "get": {
             "operationId": "readFightCapabilities",
-            "summary": "Server-configured immutable Auth identity determines administration.",
+            "summary": "What the signed-in account may administer.",
+            "description": "manage_fights follows the server-configured immutable Auth user ID. admin is true when the email of the account's Apple or Google sign-in is on the committed admin list; the account's own email field and its username never count. admin is additive: older apps ignore it and older backends omit it, so apps read a missing admin as false.",
             "security": [
                 {
                     "bearerAuth": []
@@ -1379,10 +1380,14 @@ paths:
                             "schema": {
                                 "type": "object",
                                 "required": [
-                                    "manage_fights"
+                                    "manage_fights",
+                                    "admin"
                                 ],
                                 "properties": {
                                     "manage_fights": {
+                                        "type": "boolean"
+                                    },
+                                    "admin": {
                                         "type": "boolean"
                                     }
                                 }
@@ -3723,7 +3728,7 @@ components:
                             grace_ends_at:
                                 type: [string, "null"]
                                 format: date-time
-                                description: Final-sync deadline. Null when the Fight waits for everyone's final Steps (Fights people make). Every installed iOS build decodes it as optional.
+                                description: Final-sync deadline. Null when the Fight waits for everyone's final Steps (private Fights people make and friend rounds). Every installed iOS build decodes it as optional.
                             action_text: { type: [string, "null"] }
                             series_id: { type: [string, "null"], format: uuid }
                             friends:
@@ -3732,7 +3737,7 @@ components:
                             group_image_url:
                                 type: [string, "null"]
                                 format: uri
-                                description: The fight's newest group image, a transparent PNG of every runner's companion on supabase.tryblend.ai. Null until one is ready; absent from older responses.
+                                description: The newest ready image, excluding pictures of deleted accounts. Null when none qualify. Older responses can omit this field.
                             group_image:
                                 type: [object, "null"]
                                 description: The same newest ready group image with who is drawn on it and what comes next. Null without roster access or a ready image. Older responses omit this field. Older builds still receive group_image_url.

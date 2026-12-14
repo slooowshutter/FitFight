@@ -29,6 +29,37 @@ The app shows its environment strip only from this answer, never from its build
 settings: everyone sees it on `beta`, and the admin also sees it on `production`.
 It caches the last answer per API address and keeps it when the call fails.
 
+## FitFight admin (prepared 18 Oct 2026)
+
+Admin is decided by email, and only by the email Apple or Google gave when the
+person signed in: Marc (`marc@marclamy.com`) and Rad
+(`radhika.kanaskar@gmail.com`), listed in
+`web/lib/types/admin/fitfight-admin.ts`. The check (`readAdminViewer` plus
+`isFitFightAdmin`) reads `identity_data.email` of the account's `auth.identities`
+rows with provider `apple` or `google`, lowercased. The account's own email
+field never counts, because staging accepts email and password sign-ups without
+confirming the address. Those emails count only on an account with no password
+and no identity of another provider: with confirmation off, Supabase Auth joins a
+later Apple or Google sign-in to an earlier typed sign-up with the same email, and
+that joined account keeps its password. A Google email counts only with
+`email_verified` true; Supabase records every Apple email as verified, so the flag
+says nothing for Apple. Usernames and account IDs do not grant dashboard
+access. This code no longer reads `FITFIGHT_ADMIN_EMAILS` or
+`FITFIGHT_ADMIN_HANDLES`. The current deployment still needs its settings.
+Both environments use the same list. Adding an admin requires a code change.
+
+It guards the admin routes (dashboard, recent syncs, founder fights, free
+characters), feedback archive, delete-any and the Cursor fix agent, and
+Broadcast posts. `GET /api/v1/me/capabilities` returns
+`{ "manage_fights": bool, "admin": bool }`; the iPhone app and the web app show
+admin screens from `admin` (additive: older apps ignore it, and apps read a
+missing `admin` from an older backend as false). The server checks again on
+every admin action, so a modified app gains nothing.
+
+`FITFIGHT_ADMIN_USER_ID` is a separate, Marc-only level and is unchanged: Fight
+administration (`canAdministerFights`, also `manage_fights`), the AI operator
+check, and the founder account for Fight Marc.
+
 ## Admin dashboard (prepared 29 Sep 2026)
 
 `GET /api/v1/admin/dashboard?section=<section>&days=<1-3650>[&bucket=day|week|month]` feeds the Admin tab
@@ -197,28 +228,25 @@ query only marks its own tile with `Query failed: ...`.
   retention cards need 10 people (the comparison needs both groups), churn chart
   points 10, onboarding and retention-by-signup points 5 signups, and user growth
   a base of 20 users. The time zone chart leaves out people without a saved zone.
-- **Access:** only the FitFight admin (`isFitFightAdmin`: username `marc` or `rad`, or the
-  admin email). The app always sends `X-FitFight-Auth-Project` with its own
-  Supabase project ref. When it names the other FitFight project, the backend
-  verifies the token with that project's public Auth endpoint and accepts it only
-  if the same Apple or Google identity (`auth.identities` provider and subject)
-  owns an admin profile here. The preview server therefore also accepts an App
-  Store build's production login. This is a read-only exception to environment
-  isolation; tokens are never exchanged or stored.
+- **Access:** only the [FitFight admin](#fitfight-admin-prepared-18-oct-2026). The app always sends
+  `X-FitFight-Auth-Project` with its own Supabase project ref. The preview
+  server also accepts a production login for the dashboard. It verifies the
+  token with production Auth, requires only Apple or Google identities and
+  checks their provider emails against the same list. Google must verify the
+  address. The production server rejects staging logins. Neither server stores
+  or exchanges the incoming token.
 - **Production data:** both of the app's buttons call the preview server
   (`fit-fight-git-preview-blendai.vercel.app`) with `environment=production` or
   `staging`; without the parameter a server reads its own database. The preview
   server reads production through `PRODUCTION_ANALYTICS_DATABASE_URL`, a
   read-only `fitfight_analytics` user (SELECT only, BYPASSRLS, 20 s statement
   timeout, read-only transactions), scoped in Vercel to Preview on branch
-  `preview`. A production read requires the admin check on the server's own
-  project plus one more proof (`verifyProductionDashboardAdmin`): the account is
-  this server's `FITFIGHT_ADMIN_USER_ID` (on Preview, Marc's staging account
-  `87434630-dd64-4465-b79b-fd99e35368be`; his production account is
-  `854ed9b9-5de9-4d85-b10e-e201deb999de`), or an admin profile in production has
-  the same account ID or the same Apple ID in `private.apple_sign_in_tokens`.
+  `preview`. A production read needs only the admin check above: the same Apple
+  and Google email list decides admin in both projects, so there is no second,
+  account-ID proof (`verifyProductionDashboardAdmin` is gone, 18 Oct 2026).
   Supabase does not let the analytics user into the `auth` schema, so production
-  reads use only `public` and `private`. `createProductionAnalyticsClient` refuses a
+  reads use only `public` and `private`. A broken production connection answers
+  502 with the driver's message. `createProductionAnalyticsClient` refuses a
   `postgres.` user and any user outside the production project, and answers 503
   while the variable is missing. New charts reach production data with a
   `preview` merge; `main` is not needed.
@@ -258,7 +286,7 @@ Staging choice are the dashboard's (`openAdminDatabase`). Builds before 19 Oct 2
 Health upload reached this server's database in the last 7 days, newest first.
 It reads `public.data_sources.last_success_at` (provider `apple_health`), which
 every Steps and activity upload sets, and leaves out deleted accounts. Only the
-FitFight admin (`isFitFightAdmin`) can read it; anyone else gets 403. The staging
+[FitFight admin](#fitfight-admin-prepared-18-oct-2026) can read it; anyone else gets 403. The staging
 app shows it to the admin on Fights, through the preview server, to find testers
 who still sync to staging instead of using the App Store version.
 
@@ -390,14 +418,18 @@ is the older one Feed (Main and fight posts). `GET /api/v1/feed?scope=main`
 is Main-only. `POST /api/v1/feed/posts` creates one copy per selected destination
 (Main still accepted for old clients; current compose sends fights only) and applies tags only where that person can already see the copy.
 `{ "type": "friends" }` sets `fight_posts.to_friends`: the author's accepted friends see the post on `GET /api/v1/feed`
-(never in a fight's own list), next to any fight destinations. A friends-only post keeps the Main shape (no fight)
+(never in a fight's own list), next to any fight destinations. A friend hidden by either person, with a Feed hide,
+"Hide this person" in Bugs & requests, or a profile block, does not see or comment on friends posts. The server and
+`private.current_user_can_see_fight_post` check all three. A friends-only post keeps the Main shape (no fight)
 and skips the old shared-fight Main rule. Posts return `to_friends`.
 `GET /api/v1/feed/people` lists tag candidates. `GET/POST /api/v1/fights/{id}/posts`
 remain the single-fight list and the old one-fight compose. Comments, reactions,
 delete, and report for any post use `/api/v1/posts/{id}/...`.
 Listing a fight includes posts from other windows in the same recurring series.
 Roster members (`accepted` or `deferred`) can read and post. Invited-only
-members cannot. Delete own posts; report or hide another author.
+members cannot. `POST /api/v1/feed/posts` quietly skips fight destinations the author has not joined, because
+builds before 1.3.0 also send ended rounds the author was only invited to. It refuses with 403 only when no other
+destination is left. `GET /api/v1/feed/people` ignores those fights the same way. Delete own posts; report or hide another author.
 `GET/PATCH /api/v1/notifications/preferences` reads and partially updates a master
 switch and individual invitation, ending reminder, final-sync, result, daily,
 post, comment, reply, reaction, and mention switches. New-account feed posts,
@@ -515,9 +547,12 @@ three rewrites. The owner buys with their own words or a rewrite.
 - **Free, no character needed.** `creditPrice` is 0 and `resource_id` is null.
   The row stays in `private.ai_requests`, like every AI request.
 - **Own limits.** Checks count separately from drawing: 3 a minute, 30 a day and
-  2 running at once per person, and their own 20 running at once overall, so
-  checking ideas never uses up drawings or their concurrency. Like name
-  suggestions, a check neither waits for nor blocks the owner's other runs.
+  2 running at once per person, their own 20 running at once overall, and their
+  own 150 a day for everyone together (`limits.globalDailyChecks`, 13 Dec 2026).
+  So checking ideas never uses up drawings, their 500 daily starts or their
+  concurrency. Past 150, a check gets 503 `ai_busy` until midnight UTC, and the
+  app lets the owner buy with their own words. Like name suggestions, a check
+  neither waits for nor blocks the owner's other runs.
 - **Fast since 20 Oct 2026.** A run takes about 3 to 5 seconds (on Blend it took
   45 s to 3 minutes). Reads wait 3 s. The app never blocks on it: "Your idea"
   opens at once with the owner's words, and the rewrites appear when the run ends.
@@ -653,6 +688,8 @@ upload, and in the 15-minute `close-fights` sweep. See
 
 A cloud agent writes SQL in `supabase/migrations` and tests in `supabase/tests`, then opens a PR **into `develop` only when Marc explicitly asks for a PR**. Marc merges that. The persistent Supabase branch `develop` picks it up. TestFlight is a later merge to `preview`. Production only changes when Marc merges `preview` → `main`. Agents do not get the database password or `sb_secret_...` key, and they do not merge unless Marc asked.
 
+A new migration also sets `REQUIRED_MIGRATION` in `web/lib/supabase/queries/production-readiness-supabase-query.ts` to its version. Then `/api/health` stays unready until Supabase has applied it, and it reports the newest applied migration and the deployed `commit`. The App Store job waits for both to match its own checkout. The readiness unit test and database test fail while the constant is older than the newest file.
+
 GitHub-hosted **Ubuntu** starts disposable Supabase Postgres, Auth, Realtime, and the Data API, lints the schema, runs pgTAP and TypeScript transaction tests, and rejects `DROP TABLE` / `TRUNCATE` / `DROP COLUMN` unless the **first line** of the file is exactly `-- allow-destructive`. The same backend tests run again after applying the deferred client-permission cutoff, including real signed-in Data API denials and signup. Agents never run it against a hosted project. On Marc's Mac, `scripts/run-simulator.sh local-db` runs one stack per workspace for Simulator testing (Marc approved this on 17 Oct 2026); see [shipping](shipping.md).
 
 iOS TestFlight is unchanged and still ignores this folder. iOS simulator and screenshot jobs skip when the PR does not touch the app.
@@ -727,10 +764,10 @@ Posts include additive `archived` and nullable `archive_reason` fields.
 
 `GET /api/v1/feedback/{postID}` includes `can_launch_fix`, `can_delete`, and
 `can_archive` for the signed-in viewer. Authors can delete their own posts.
-The launch and archive flags require the existing FitFight admin allowlist:
-confirmed account email `marc@marclamy.com`, username `marc` or `rad`, or extras in
-`FITFIGHT_ADMIN_EMAILS` / `FITFIGHT_ADMIN_HANDLES`. User-editable metadata and
-identity email copies never grant admin access.
+The launch and archive flags require the
+[FitFight admin](#fitfight-admin-prepared-18-oct-2026): the email of an Apple or Google
+sign-in on the admin list. The account's own email field, usernames and
+user-editable metadata never grant admin access.
 
 Author-or-admin `DELETE /api/v1/feedback/{postID}` returns `{ deleted: true }`
 and removes the post, comments, votes, reports, and attachment links through
@@ -817,21 +854,32 @@ their last synced total and is ranked with it, marked incomplete (decided by Mar
 15 Oct 2026). Steps only go up, so the Fight finalizes as soon as no missing final
 sync can change a rank: everyone has an end-cutoff snapshot, or the only member
 without one is already strictly ahead of every other racer. Otherwise it waits.
+A member scored from daily Steps (friend rounds, a founder round's host) gets an
+end-cutoff snapshot as soon as any later date is stored, but a first Apple Health
+import sends the last 7 days before the older history. While that snapshot is missing
+some of the round's dates, the member counts as settled only once it has stayed
+unchanged for 6 hours (`GAP_SETTLE_HOURS`, 13 Dec 2026); a date that never
+arrives then counts as no Steps. `final_steps_complete` keeps its meaning, so the app
+still shows their final Steps as synced during the hold.
 
 The deadline is the per-fight setting `fights.closes_after_grace`: on, the Fight also
 finalizes at `ends_at + final_sync_grace_seconds` (24 hours); off, it waits for
-everyone. It starts on for the Everybody fight (`PGG7`), founder rounds and a round
-when Marc suggests it, and off for fights people make and friend rounds (Marc,
-16 Oct 2026). Every new round copies it. The owner, or either friend for a friend
+everyone. It starts on for the Everybody fight (`PGG7`), founder rounds, a round
+when Marc suggests it and public fights, and off for private fights people make and friend
+rounds (Marc, 16 Oct 2026; public fights since 13 Dec 2026, because strangers join them and one
+who stops syncing held the result forever). Making a fight public, in Edit fight or the admin
+dashboard, turns it on. Every new round copies it. The owner, or either friend for a friend
 round, changes it with `closesAfterGrace` on `PATCH /api/v1/fights/{id}` while the
-fight is still editable; founder rounds, the Everybody fight and Suggested fights refuse `false` (`403`). The snapshot's
+fight is still editable; founder rounds, the Everybody fight, Suggested fights and public fights
+refuse `false` (`403`). While a public fight waits for final Steps, its owner can still send
+`{ "closesAfterGrace": true }` alone; every other edit of a waiting fight stays `409`. The snapshot's
 `grace_ends_at` and the final-sync push deadline are null when it is off. The
 closer and app refresh recalculate an awaiting Fight only once it is settled or past
-its deadline (`awaitingDueAt`, mirroring `recalculateFight`), so a Fight still
+its deadline (`awaitingDueAt`, mirroring `recalculateFight` and its 6-hour hold), so a Fight still
 waiting for someone costs nothing per tick. A member who already sent final Steps stops
 re-reading a still-awaiting Fight 7 days after its end (`SETTLED_FINAL_SYNC_DAYS`, also
-for friend and founder rounds scored from daily Steps), so waiting rounds leave active
-members' uploads. Profile results count every first place;
+for friend and founder rounds scored from daily Steps, which keep re-reading for 6 hours
+after their score last changed), so waiting rounds leave active members' uploads. Profile results count every first place;
 summaries frozen before this change keep their forfeits and all-missing draws.
 
 The snapshot fingerprint includes the read's `complete_through` timestamp. Replaying
@@ -856,8 +904,10 @@ Post and comment pagination also preserves microseconds so equal timestamps do
 not repeat or skip rows while resolving a notification. Existing opaque cursors
 remain accepted, using the anchor row's exact timestamp when it still exists.
 Events include available posts, comments, replies, reactions, and membership state
-history in the viewer's current Fights. An invited viewer sees only their own
-membership history until joining. Current access, deleted authors, and blocks are
+history in the viewer's current Fights. A friend round adds both friends by itself,
+so its join lines are left out (the history row stays stored); a friend leaving
+still shows. An invited viewer sees only their own membership history until
+joining. Current access, deleted authors, and blocks are
 rechecked on every page. This is product activity, independent of push permissions
 and delivery; deleting a post also removes its comments/reactions from this list.
 
@@ -947,7 +997,7 @@ verification are recorded separately in [status.md](status.md).
 
 An aggregate upload uses at most eight SQL statements, excluding BEGIN/COMMIT, independent of Fight/member count. Finalizing one Fight uses at most six. TypeScript still owns scoring; batched writes preserve the existing transaction and lock boundaries. Snapshot inserts remain separate from reads of the latest snapshot, preserving corrections that return to an earlier total.
 
-Each foreground/manual refresh and each observer call that starts an upload owns a trace. One upload reads every HealthKit type, but every changed type calls its own observer. So an observer call answers HealthKit at once and records nothing while another upload runs, or for 15 minutes after a successful Steps upload (12 Oct 2026). Native `ContinuousClock` measures permission prompts separately, today's HealthKit read, context retrieval, merged-day and each exact-window HealthKit query, upload, and final Fights refresh. The total ends after the final requested app work and mapping/cache updates. Observers omit the screen refresh they do not perform; expiry records a cancelled attempt once. Routine token retrieval uses the SDK's valid session accessor; account deletion still explicitly renews its session.
+Each foreground/manual refresh and each observer call that starts an upload owns a trace. In the background only Steps wake the app, at most hourly. An observer call answers HealthKit at once and records nothing while another upload runs. Otherwise it always uploads (13 Dec 2026): the 15-minute pause after a successful upload, added 12 Oct 2026, could hold a fight's final Steps back for an hour or more after someone opened the app. Native `ContinuousClock` measures permission prompts separately, today's HealthKit read, context retrieval, merged-day and each exact-window HealthKit query, upload, and final Fights refresh. The total ends after the final requested app work and mapping/cache updates. Observers omit the screen refresh they do not perform; expiry records a cancelled attempt once. Routine token retrieval uses the SDK's valid session accessor; account deletion still explicitly renews its session.
 
 The native API sends `X-FitFight-Trace-ID` for context, upload, and Fights refresh. Their responses include `Server-Timing` for `auth`, `db`, optional `maintenance`, and `total`, including failures. Structured `fitfight_request` Vercel logs contain the same trace ID, fixed operation name, status and durations only. Server `db` includes pool acquisition, locks, and the whole database operation; it is not an isolated query execution time. Server `total` starts at handler entry and excludes earlier cold-start time. Compare each stage's client duration with its server timing; never subtract phone and server wall-clock timestamps.
 

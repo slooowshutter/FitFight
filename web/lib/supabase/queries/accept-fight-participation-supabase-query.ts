@@ -19,7 +19,7 @@ export async function acceptFightParticipation(
     const source = await ensureAppleHealthSource(userId, { admin });
     await database.begin(async (sql) => {
         await lockFightSeries(sql, fightId);
-        const [row] = await sql`select id, state::text, starts_at, ends_at, time_zone, series_id from public.fights where id = ${fightId} for update`;
+        const [row] = await sql`select id, state::text, starts_at, ends_at, time_zone, series_id, friends, host_id from public.fights where id = ${fightId} for update`;
         if (!row) throw new ApiError(404, "not_found", "Fight not found");
         const fight = acceptingFightSchema.parse(row);
         const [seriesRow] = fight.series_id ? await sql`select id, visibility::text, recurring, paused_at, current_fight_id, join_code from public.fight_series where id = ${fight.series_id}` : [];
@@ -38,6 +38,7 @@ export async function acceptFightParticipation(
         }
         if (["final", "cancelled", "awaiting_final_sync"].includes(fight.state) || fight.ends_at <= now) throw new ApiError(409, "conflict", "Fight is no longer joinable");
         if (member?.state === "accepted" || member?.state === "deferred") return;
+        if (fight.friends || fight.host_id) throw new ApiError(403, "forbidden", "This fight does not accept invitations");
         if (!tokenHash && member?.state !== "invited") throw new ApiError(409, "conflict", "This membership cannot be accepted");
         if (series && (series.paused_at || series.current_fight_id !== fightId)) throw new ApiError(409, "conflict", "Fight is no longer joinable");
         const state = fightJoinMemberState(start, canDeferFightJoin({

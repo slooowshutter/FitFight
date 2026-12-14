@@ -1,5 +1,6 @@
 import type { Fragment, JSONValue, Sql } from "postgres";
 import { z } from "zod";
+import { fightImageRunners } from "@/lib/domain/fight-images/plan";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createDatabaseClient } from "@/lib/supabase/postgres";
 import {
@@ -212,10 +213,12 @@ export async function claimFightImage(
             `;
             return { status: "cancelled" };
         }
+        // A runner can leave and delete their account before the workflow resolves custom names.
+        const runners = fightImageRunners(cast, new Map());
         const [job] = await sql`
             update private.fight_group_images
             set status = 'running', attempts = 1, started_at = now(), run_id = null,
-                cast_key = ${castKey(sql, image.fight_id)}
+                runners = ${sql.json(runners)}, cast_key = ${castKey(sql, image.fight_id)}
             where id = ${id}
             returning id, fight_id, status, attempts, layout, workflow_id, run_id, inputs, runners, due_at, updated_at
         `;
@@ -223,7 +226,10 @@ export async function claimFightImage(
     });
 }
 
-/** Records the reference sheets and inputs of an image and the Blend run of its current attempt. */
+/**
+ * Records the reference sheets and inputs of an image and the Blend run of its current attempt. An image cancelled
+ * meanwhile, because a runner deleted their account, keeps none of it.
+ */
 export async function saveFightImageRun(
     id: string,
     run: {
@@ -239,15 +245,12 @@ export async function saveFightImageRun(
         update private.fight_group_images
         set layout = ${run.layout}, runners = ${database.json(run.runners)},
             workflow_id = ${run.workflowId}, inputs = ${database.json(run.inputs)}, run_id = ${run.runId}
-        where id = ${id}
+        where id = ${id} and status = 'running'
     `;
 }
 
 /**
- * Closes the attempt of run runId. A pass makes the image ready; otherwise another attempt continues with
- * nextRunId, or the image fails and the fight keeps its previous image. A failure that never reached a judged
- * run (requeue) forgets its runners so the next enqueue queues the fight again. Only the caller that still sees
- * runId as the current run wins, so a repeated step cannot close one attempt twice.
+ * Only the current run can finish an image. An interrupted start clears the cast key so the fight can queue again.
  */
 export async function finishFightImageAttempt(
     id: string,
@@ -257,7 +260,6 @@ export async function finishFightImageAttempt(
         check: string | null;
         problems: string[];
         pass: boolean;
-        nextRunId?: string | null;
         requeue?: boolean;
     },
     database: Sql = createDatabaseClient(),
@@ -267,13 +269,6 @@ export async function finishFightImageAttempt(
         await database`
             update private.fight_group_images
             set status = 'ready', image_url = ${attempt.imageUrl}, finished_at = now(),
-                attempt_log = attempt_log || ${database.json([log])}::jsonb
-            where id = ${id} and status = 'running' and run_id is not distinct from ${attempt.runId}
-        `;
-    } else if (attempt.nextRunId) {
-        await database`
-            update private.fight_group_images
-            set attempts = attempts + 1, run_id = ${attempt.nextRunId},
                 attempt_log = attempt_log || ${database.json([log])}::jsonb
             where id = ${id} and status = 'running' and run_id is not distinct from ${attempt.runId}
         `;
@@ -288,6 +283,34 @@ export async function finishFightImageAttempt(
     }
 }
 
+/**
+ * Closes the failed attempt of run runId and opens the next one, before its run is paid for. Returns true only
+ * to the step that still sees runId as the current run, so overlapping steps start one retry. run_id stays null
+ * until recordFightImageRetry; if the step stops in between, the timeout fails the image as an interrupted start.
+ */
+export async function claimFightImageRetry(
+    id: string,
+    attempt: { runId: string; imageUrl: string | null; check: string | null; problems: string[] },
+    database: Sql = createDatabaseClient(),
+) {
+    const log = { run_id: attempt.runId, image_url: attempt.imageUrl, check: attempt.check, problems: attempt.problems };
+    const rows = await database`
+        update private.fight_group_images
+        set attempts = attempts + 1, run_id = null, attempt_log = attempt_log || ${database.json([log])}::jsonb
+        where id = ${id} and status = 'running' and run_id = ${attempt.runId}
+        returning id
+    `;
+    return rows.length === 1;
+}
+
+/** Saves the run of the retry claimFightImageRetry opened. */
+export async function recordFightImageRetry(id: string, runId: string, database: Sql = createDatabaseClient()) {
+    await database`
+        update private.fight_group_images set run_id = ${runId}
+        where id = ${id} and status = 'running' and run_id is null
+    `;
+}
+
 /** Stores one reference sheet privately and returns a week-long signed link Blend can read. */
 export async function uploadFightReferenceSheet(imageId: string, index: number, png: Buffer) {
     const storage = createAdminClient().storage.from(BUCKET);
@@ -299,14 +322,29 @@ export async function uploadFightReferenceSheet(imageId: string, index: number, 
     return signed.data.signedUrl;
 }
 
-/** Ready images still served as Blend's PNG, newest first so a fresh image converts before old ones. */
+/**
+ * Ready images still served as their PNG, newest first so a fresh image converts before old ones. An image whose
+ * copy failed webpAttempts times keeps its PNG and is skipped, so a dead link stops costing every pass time.
+ */
 export async function readUnconvertedFightImages(database: Sql = createDatabaseClient()): Promise<FightImageWebpSourceRow[]> {
     const rows = await database`
         select id, image_url from private.fight_group_images
         where status = 'ready' and image_url is not null and webp_url is null
+            and (
+                select count(*) from jsonb_array_elements(attempt_log) as entry where entry ? 'webp_failed'
+            ) < ${fightImageConfiguration.webpAttempts}
         order by finished_at desc, id
     `;
     return rows.map((row) => fightImageWebpSourceRowSchema.parse(row));
+}
+
+/** Logs a failed WebP copy in the image's attempt log, which readUnconvertedFightImages counts. */
+export async function recordFightImageWebpFailure(imageId: string, message: string, database: Sql = createDatabaseClient()) {
+    await database`
+        update private.fight_group_images
+        set attempt_log = attempt_log || jsonb_build_array(jsonb_build_object('webp_failed', ${message.slice(0, 500)}::text, 'at', now()))
+        where id = ${imageId} and webp_url is null
+    `;
 }
 
 /** Stores an image's WebP copy publicly, cached for a year (its path never changes), and serves it from then on. */

@@ -73,12 +73,27 @@ import Foundation
         let short = SeriesStats(rounds: [rounds[1], rounds[3]])
         precondition(short.biggestWin == nil && short.closestFinish?.margin == 100,
                      "With one decided round, only the closest finish is shown")
-        var forfeit = round(4, [ana: [5_000, 5_000, 5_000], ben: [9_000, 9_000, 9_000]], ranks: [ana: 1, ben: 2])
-        forfeit.standings = forfeit.standings.map { var row = $0; row.finalStepsComplete = row.person == ana; return row }
+        func lateSync(_ round: Fight, _ late: Person) -> Fight {
+            var round = round
+            round.standings = round.standings.map { var row = $0; row.finalStepsComplete = row.person != late; return row }
+            return round
+        }
+        // Before 16 Oct 2026 the server ranked a racer without final steps last, even with more steps than the winner.
+        let forfeit = lateSync(round(4, [ana: [5_000, 5_000, 5_000], ben: [9_000, 9_000, 9_000]], ranks: [ana: 1, ben: 2]), ben)
         let walkover = SeriesStats(rounds: [forfeit, rounds[3]])
         precondition(walkover.entries.first { $0.person == ana }?.wins == 1, "A forfeit still gives the winner the round")
         precondition(walkover.closestFinish?.margin == 100 && walkover.biggestWin == nil,
-                     "A forfeited runner-up's stale score is not a finish margin")
+                     "An old forfeited runner-up ranked below the winner with more steps is not a finish margin")
+        // Since then a late syncer is ranked by their last synced total, like the results screen.
+        let late = lateSync(round(5, [ana: [4_000, 4_000, 4_000], ben: [4_000, 4_000, 3_500], you: [2_000, 2_000, 2_000]],
+                                  ranks: [ana: 1, ben: 2, you: 3]), ben)
+        let lateStats = SeriesStats(rounds: [late, rounds[3]])
+        precondition(lateStats.closestFinish?.margin == 100 && lateStats.biggestWin?.runnerUp.name == "Ben"
+                     && lateStats.biggestWin?.margin == 500, "A runner-up who synced late is still second, not third place")
+        let lateDuel = SeriesStats(rounds: [lateSync(round(6, [ana: [4_000, 4_000, 4_000], ben: [4_000, 4_000, 3_500]],
+                                                         ranks: [ana: 1, ben: 2]), ben)])
+        precondition(lateDuel.closestFinish?.runnerUp.name == "Ben" && lateDuel.closestFinish?.margin == 500,
+                     "A two-person round with a late runner-up keeps its finish")
         print("PASS: series leaderboard and records count final results, every synced day, and skip ties and cancelled rounds")
     }
 }

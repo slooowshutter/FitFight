@@ -22,6 +22,7 @@ import type {
 } from "@/lib/types/feed/fight-post";
 import { companionIdSchema } from "@/lib/types/companions/companion";
 import type { AvatarMediaColumns } from "@/lib/types/media/media";
+import { readAdminViewer } from "./auth-supabase-query";
 import {
     eligibleMentionUserIds,
     enqueueFightFeedPostNotifications,
@@ -130,6 +131,28 @@ async function requireRosterMember(
     }
 }
 
+/**
+ * The asked fights the user plays in, in the asked order. Builds before 1.3.0 also send ended rounds the user was
+ * only invited to, so callers skip the rest instead of refusing the whole request.
+ */
+async function joinedFightIds(
+    userId: string,
+    fightIds: string[],
+    database: Sql,
+): Promise<string[]> {
+    if (fightIds.length === 0) return [];
+    const rows = await database<{ fight_id: string }[]>`
+        select fight_id
+        from public.fight_members
+        where user_id = ${userId}
+            and state in ('accepted', 'deferred')
+            and fight_id in ${database(fightIds)}
+    `;
+    // Postgres answers in lowercase; the iPhone app sends uppercase UUIDs.
+    const joined = new Set(rows.map((row) => row.fight_id.toLowerCase()));
+    return fightIds.filter((fightId) => joined.has(fightId.toLowerCase()));
+}
+
 export async function loadVisiblePost(
     userId: string,
     postId: string,
@@ -156,8 +179,13 @@ export async function loadVisiblePost(
                     and friendship.user_high = greatest(${userId}::uuid, ${post.author_id}::uuid)
                     and friendship.state = 'accepted'
             )
+            -- A Bugs & requests hide keeps the friendship, so it has to hide friends posts here.
             and not exists (
-                select 1 from private.feed_blocks as blocked
+                select 1 from (
+                    select blocker_id, blocked_id from private.profile_blocks
+                    union all select blocker_id, blocked_id from private.feed_blocks
+                    union all select blocker_id, blocked_id from private.feedback_blocks
+                ) as blocked
                 where (blocked.blocker_id = ${post.author_id} and blocked.blocked_id = ${userId})
                     or (blocked.blocker_id = ${userId} and blocked.blocked_id = ${post.author_id})
             ) as ok
@@ -575,8 +603,13 @@ export async function listFightPosts(
                                             and friendship.state = 'accepted'
                                     )
                                     and not exists (
-                                        select 1 from private.feed_blocks as blocked
-                                        where blocked.blocker_id = post.author_id and blocked.blocked_id = ${userId}
+                                        select 1 from (
+                                            select blocker_id, blocked_id from private.profile_blocks
+                                            union all select blocker_id, blocked_id from private.feed_blocks
+                                            union all select blocker_id, blocked_id from private.feedback_blocks
+                                        ) as blocked
+                                        where (blocked.blocker_id = post.author_id and blocked.blocked_id = ${userId})
+                                            or (blocked.blocker_id = ${userId} and blocked.blocked_id = post.author_id)
                                     )
                                 )
                             )
@@ -730,8 +763,13 @@ export async function listFightPosts(
                                             and friendship.state = 'accepted'
                                     )
                                     and not exists (
-                                        select 1 from private.feed_blocks as blocked
-                                        where blocked.blocker_id = post.author_id and blocked.blocked_id = ${userId}
+                                        select 1 from (
+                                            select blocker_id, blocked_id from private.profile_blocks
+                                            union all select blocker_id, blocked_id from private.feed_blocks
+                                            union all select blocker_id, blocked_id from private.feedback_blocks
+                                        ) as blocked
+                                        where (blocked.blocker_id = post.author_id and blocked.blocked_id = ${userId})
+                                            or (blocked.blocker_id = ${userId} and blocked.blocked_id = post.author_id)
                                     )
                                 )
                             )
@@ -982,7 +1020,7 @@ export async function createFeedPosts(
     let includeMain = false;
     let includeBroadcast = false;
     let includeFriends = false;
-    const fightIds: string[] = [];
+    const askedFightIds: string[] = [];
     for (const destination of input.destinations) {
         switch (destination.type) {
             case "main":
@@ -995,8 +1033,8 @@ export async function createFeedPosts(
                 includeFriends = true;
                 break;
             case "fight":
-                if (!fightIds.includes(destination.fight_id)) {
-                    fightIds.push(destination.fight_id);
+                if (!askedFightIds.includes(destination.fight_id)) {
+                    askedFightIds.push(destination.fight_id);
                 }
                 break;
             default: {
@@ -1009,7 +1047,7 @@ export async function createFeedPosts(
             }
         }
     }
-    if (includeBroadcast && (includeMain || includeFriends || fightIds.length > 0)) {
+    if (includeBroadcast && (includeMain || includeFriends || askedFightIds.length > 0)) {
         throw new ApiError(
             400,
             ERROR_CODES.validation,
@@ -1020,7 +1058,7 @@ export async function createFeedPosts(
         !includeBroadcast &&
         !includeMain &&
         !includeFriends &&
-        fightIds.length === 0
+        askedFightIds.length === 0
     ) {
         throw new ApiError(
             400,
@@ -1028,26 +1066,28 @@ export async function createFeedPosts(
             "Pick at least one place to post",
         );
     }
-    if (includeBroadcast) {
-        const [profile] = await database<{ handle: string }[]>`
-            select handle
-            from public.profiles
-            where id = ${userId}
-                and deleted_at is null
-        `;
-        if (
-            !profile ||
-            !isFitFightAdmin({ handle: profile.handle, emails: [] })
-        ) {
-            throw new ApiError(
-                403,
-                ERROR_CODES.forbidden,
-                "Only Marc can broadcast",
-            );
-        }
+    if (
+        includeBroadcast &&
+        !isFitFightAdmin(await readAdminViewer(userId, database))
+    ) {
+        throw new ApiError(
+            403,
+            ERROR_CODES.forbidden,
+            "Only a FitFight admin can broadcast",
+        );
     }
-    for (const fightId of fightIds) {
-        await requireRosterMember(userId, fightId, database);
+    const fightIds = await joinedFightIds(userId, askedFightIds, database);
+    if (
+        fightIds.length === 0 &&
+        !includeMain &&
+        !includeFriends &&
+        !includeBroadcast
+    ) {
+        throw new ApiError(
+            403,
+            ERROR_CODES.forbidden,
+            "Join this fight to see its posts",
+        );
     }
     if (includeMain) {
         const [circle] = await database<{ n: number }[]>`
@@ -1167,11 +1207,11 @@ export async function listFeedPeople(
     query: ListFeedPeopleQuery,
     database: Sql = createDatabaseClient(),
 ): Promise<FeedPeopleResponse> {
-    const fightIds = (query.fight_ids ?? "")
+    const askedFightIds = (query.fight_ids ?? "")
         .split(",")
         .map((value) => value.trim())
         .filter((value) => value.length > 0);
-    for (const fightId of fightIds) {
+    for (const fightId of askedFightIds) {
         if (
             !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
                 fightId,
@@ -1183,8 +1223,8 @@ export async function listFeedPeople(
                 "fight_ids must be UUID v4 values",
             );
         }
-        await requireRosterMember(userId, fightId, database);
     }
+    const fightIds = await joinedFightIds(userId, askedFightIds, database);
     const includeMain = query.main === "true" || query.main === "1";
     if (!includeMain && fightIds.length === 0) {
         return { people: [] };

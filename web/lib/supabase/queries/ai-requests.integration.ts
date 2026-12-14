@@ -46,6 +46,7 @@ after(() => database.end());
 const version = { workflowId: "test-avatar", versionId: "test-version" };
 const limits = {
     globalDailyStarts: 100,
+    globalDailyChecks: 100,
     globalConcurrentRuns: 10,
     providerRequestsPerMinute: 100,
 };
@@ -356,6 +357,41 @@ test("durable Blend admission and poll leases", async (t) => {
         );
         await database`update private.ai_provider_budget set requests = 0 where provider = 'blend'`;
     });
+
+    await t.test(
+        "free description checks have their own daily share and never use up drawings",
+        async () => {
+            const capped = {
+                ...limits,
+                globalDailyStarts: 2,
+                globalDailyChecks: 2,
+            };
+            const check = (): AiRequestReservation => ({
+                ...reservation(),
+                workflow: "prompt_check",
+                creditPrice: 0,
+            });
+            for (const user of [owner, other])
+                await failRequest(
+                    (await reserveAiRequest(user, check(), capped, database))
+                        .request,
+                );
+            await assert.rejects(
+                reserveAiRequest(users[2], check(), capped, database),
+                (error: unknown) =>
+                    error instanceof ApiError &&
+                    error.code === "ai_busy" &&
+                    !!error.clientContext.retry_after_seconds,
+            );
+            const drawing = await reserveAiRequest(
+                owner,
+                reservation(),
+                capped,
+                database,
+            );
+            assert.equal(drawing.shouldStart, true);
+        },
+    );
 
     await t.test("provider cooldown blocks both starts and polls", async () => {
         const { request } = await reserveAiRequest(
@@ -1021,6 +1057,7 @@ test("durable Blend admission and poll leases", async (t) => {
             Object.assign(blendConfiguration, {
                 limits: {
                     globalDailyStarts: 100,
+                    globalDailyChecks: 100,
                     globalConcurrentRuns: 10,
                     providerRequestsPerMinute: 100,
                 },

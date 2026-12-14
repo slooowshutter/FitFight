@@ -52,9 +52,13 @@ export default function FightsPage() {
     const leading = current.filter(
         (fight) => fight.standings[0]?.you && fight.standings[0].steps > 0,
     );
-    const shown = (
-        filter === "current" ? current : filter === "invited" ? invited : past
-    ).toSorted((left, right) =>
+    const shown = [
+        ...(filter === "current"
+            ? current
+            : filter === "invited"
+              ? invited
+              : past),
+    ].sort((left, right) =>
         filter === "past"
             ? right.fight.ends_at.localeCompare(left.fight.ends_at)
             : left.fight.ends_at.localeCompare(right.fight.ends_at),

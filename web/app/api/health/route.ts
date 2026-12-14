@@ -28,8 +28,16 @@ export const GET = apiRoute(async () => {
     }
 
     verifyAppleSignInConfiguration();
-    await verifyBackendReadiness();
-    return json({ ok: true, backend, schema: "ready", profile_api: true });
+    const migration = await verifyBackendReadiness();
+    // The App Store job waits until these match its own commit, so the old server cannot answer for a new release.
+    return json({
+        ok: true,
+        backend,
+        schema: "ready",
+        profile_api: true,
+        commit: process.env.VERCEL_GIT_COMMIT_SHA ?? null,
+        migration,
+    });
 });
 
 export const OPTIONS = corsPreflight;

@@ -25,31 +25,31 @@ enum Changelog {
     /// Newest first. Add a row here whenever we ship a user-facing change.
     static let releases: [ReleaseNote] = [
         ReleaseNote(
-            version: "1.4.0",
+            version: "1.5.0",
             year: 2026,
             month: 12,
-            day: 13,
+            day: 14,
             notes: "Your 10K streak now checks the date of your steps after midnight. We also fixed a mix-up when a purchase arrives late."
         ),
         ReleaseNote(
-            version: "1.4.0",
+            version: "1.5.0",
             year: 2026,
             month: 12,
-            day: 13,
+            day: 14,
             notes: "You can block someone from their profile, even if they only sent a friend request or left a comment."
         ),
         ReleaseNote(
-            version: "1.4.0",
+            version: "1.5.0",
             year: 2026,
             month: 12,
-            day: 13,
+            day: 14,
             notes: "Public fights now close within 24 hours of the end. We fixed late step updates, streaks at launch and second place in History."
         ),
         ReleaseNote(
-            version: "1.4.0",
+            version: "1.5.0",
             year: 2026,
             month: 12,
-            day: 13,
+            day: 14,
             notes: "You can buy again after a failed payment. If we cannot finish drawing your character, you can contact support from the character screen."
         ),
         ReleaseNote(

@@ -328,7 +328,7 @@
         <script>
             "use strict";
             // Which app this page matches. Update both lines whenever a Swift change is mirrored here.
-            const MIRROR = { matches: "Streak dates · Purchase recovery · Fight photo privacy · Profile blocking · Fight deadlines · History results · Character purchases · 1.4.0", updated: "13 Dec 2026" };
+            const MIRROR = { matches: "Streak dates · Purchase recovery · Fight photo privacy · Profile blocking · Fight deadlines · History results · Character purchases · 1.5.0", updated: "14 Dec 2026" };
             const STORE_KEY = "fitfight-app-mirror";
             // Bump when the fake data shape changes, so saved data from an older page is replaced.
             const DATA_VERSION = 5;
@@ -620,7 +620,7 @@
                     todaySteps: scenario === "empty" ? 0 : 8432,
                     record: { played: 18, wins: 12, draws: 1, losses: 5 },
                     companion: "limited-tiger",
-                    app: { marketing: "1.4.0", build: 239, environment: "staging", date: "13 Dec" },
+                    app: { marketing: "1.5.0", build: 241, environment: "staging", date: "14 Dec" },
                 };
                 for (const hook of DATA_HOOKS) hook(data, scenario);
                 return data;
@@ -6855,10 +6855,10 @@
 
     // Changelog.swift, the 12 newest rows verbatim (newest first). Changelog.current is the first row of this marketing version.
     const CHANGELOG = [
-        ["1.4.0", "2026-12-13", "Your 10K streak now checks the date of your steps after midnight. We also fixed a mix-up when a purchase arrives late."],
-        ["1.4.0", "2026-12-13", "You can block someone from their profile, even if they only sent a friend request or left a comment."],
-        ["1.4.0", "2026-12-13", "Public fights now close within 24 hours of the end. We fixed late step updates, streaks at launch and second place in History."],
-        ["1.4.0", "2026-12-13", "You can buy again after a failed payment. If we cannot finish drawing your character, you can contact support from the character screen."],
+        ["1.5.0", "2026-12-14", "Your 10K streak now checks the date of your steps after midnight. We also fixed a mix-up when a purchase arrives late."],
+        ["1.5.0", "2026-12-14", "You can block someone from their profile, even if they only sent a friend request or left a comment."],
+        ["1.5.0", "2026-12-14", "Public fights now close within 24 hours of the end. We fixed late step updates, streaks at launch and second place in History."],
+        ["1.5.0", "2026-12-14", "You can buy again after a failed payment. If we cannot finish drawing your character, you can contact support from the character screen."],
         ["1.4.0", "2026-12-13", "Tap the picture at the top of a fight to see who is on it, when the next one comes and why it takes a while."],
         ["1.4.0", "2026-12-13", "New companion: when you are about to pay, Refer a friend sends your link, and you each get one for free."],
         ["1.4.0", "2026-12-13", "Tap the medal on Profile to open your Wall of Honor. See your wins and podium finishes, filter by medal, and revisit each fight."],

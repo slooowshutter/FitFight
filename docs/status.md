@@ -1,10 +1,25 @@
 # FitFight status: what works, what’s fake, what’s next
 
-Read this before building. Last updated **13 Dec 2026**. Production runs **1.3.0 (238)**.
+Read this before building. Last updated **14 Dec 2026**. App Store Connect shows **1.4.0 (240)** as ready for distribution.
 
 Do **not** restore removed surfaces. Do **not** build Strava, Active Minutes, Workout Count, payments beyond the approved Specials and custom-character purchases, or a broader marketing site unless the [Notion Product Backlog](https://app.notion.com/p/3d38907c7ecf816facdff36cb59f463e) says so. The WHOOP connection (raw data pull) was approved on 18 Oct 2026; WHOOP-based Fights and other WHOOP UI still wait for the backlog. Fight posts, the Feedback tab, challenge-reminder pushes, and feed social notifications are in this build. On the web, the home page, the privacy and support pages, the invite and referral pages, and the signed-in web app at `/app` exist.
 
 ---
+
+## App Store 1.5.0, prepared 14 Dec 2026
+
+App Store Connect lists 1.5.0 as Prepare for Submission with automatic release
+to all users after approval. The first four unshipped entries now use 1.5.0.
+The production release endpoint still listed 1.3.0 (238) as latest and 1.4.0
+(240) for review. Staging listed 1.1.1 (201) as latest and 1.4.0 (239) for
+review and internal testing. Both had enforcement off.
+
+The [database run](https://github.com/slooowshutter/FitFight/actions/runs/49235671545)
+on `dfaae899` found two test issues. The purchase route test now records the
+after-response drawing task. The Feed test checks that a blocked person still
+sees their own post. Neither fix changes the API or data. Check both environments
+for migration `20261213160400` and the matching backend before distributing
+their builds. The production migration waits for the merge to `main`.
 
 ## Privacy, scoring and release checks, prepared 13 Dec 2026
 

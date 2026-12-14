@@ -1,8 +1,10 @@
+import "next/dist/server/node-environment-baseline";
 import assert from "node:assert/strict";
 import { generateKeyPairSync, randomUUID } from "node:crypto";
 import { after, test } from "node:test";
 import { AppStoreServerAPIClient, SignedDataVerifier, type JWSTransactionDecodedPayload } from "@apple/app-store-server-library";
 import { createClient } from "@supabase/supabase-js";
+import { workAsyncStorage } from "next/dist/server/app-render/work-async-storage.external";
 import postgres from "postgres";
 import { POST as claim } from "@/app/api/v1/me/custom-characters/purchases/route";
 import { closeDatabaseClientForTests } from "@/lib/supabase/postgres";
@@ -46,6 +48,9 @@ test("Apple's charge is saved even when the app sent a description the server co
     let receipt: JWSTransactionDecodedPayload = {};
     context.mock.method(SignedDataVerifier.prototype, "verifyAndDecodeTransaction", async () => receipt);
     context.mock.method(AppStoreServerAPIClient.prototype, "getTransactionInfo", async () => ({ signedTransactionInfo: "current" }));
+    // The test calls the route directly. Record the after-response task without starting a paid drawing.
+    const schedule = context.mock.fn();
+    context.mock.method(workAsyncStorage, "getStore", () => ({ afterContext: { after: schedule } }));
 
     // One emoji in 1000 characters, and 1000 skin-tone families: 41 KB of text plus Apple's signed receipt.
     const family = "👨🏻‍👩🏻‍👧🏻‍👦🏻";
@@ -64,4 +69,5 @@ test("Apple's charge is saved even when the app sent a description the server co
         const [row] = await database`select description from private.custom_character_purchases where id = ${purchaseId}`;
         assert.equal(row.description, saved);
     }
+    assert.equal(schedule.mock.callCount(), 2);
 });

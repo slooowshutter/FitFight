@@ -131,7 +131,7 @@ test("hiding a friend in Bugs & requests hides friends posts both ways", async (
     await blockFeedbackAuthor(author, friend, database);
     const feedIds = async (viewer: string) =>
         (await listFightPosts(viewer, undefined, { limit: 30 }, database)).posts.map((item) => item.id);
-    assert.deepEqual(await feedIds(friend), [everyone.id], "Only the copy in the shared fight stays");
+    assert.deepEqual(await feedIds(friend), [friendsPost.id, everyone.id], "The friend keeps their own post and the shared fight post");
     await assert.rejects(getFightPost(friend, friendsOnly.id, database), { status: 403 });
     await assert.rejects(createFightPostComment(friend, friendsOnly.id, { body: "Nice walk" }, database), { status: 403 });
     assert.equal((await getFightPost(friend, everyone.id, database)).post.fight_id, fightId);

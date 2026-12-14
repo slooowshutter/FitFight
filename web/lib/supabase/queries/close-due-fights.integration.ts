@@ -101,6 +101,29 @@ test("the worker finalizes at the 24-hour grace deadline", async (t) => {
     assert.equal(fight.state, "final");
 });
 
+test("closing eight overdue rounds and one current round queues only the current result", async (t) => {
+    const current = await seedBacklog(t, 8);
+    const rounds = await database<{ fight_id: string }[]>`
+        insert into public.fight_members (fight_id, user_id, state)
+        select id, owner_id, 'accepted' from public.fights
+        where owner_id = (select owner_id from public.fights where id = ${current})
+            and state = 'awaiting_final_sync'
+        returning fight_id
+    `;
+    assert.equal(rounds.length, 8);
+    const ids = [...rounds.map((row) => row.fight_id), current];
+    // The backlog ended 23 hours earlier. Its alert window closes exactly at this tick.
+    await closeDueFights(admin, new Date(end.getTime() + 25 * hour), database);
+    const closed = await database`
+        select id from public.fights where id in ${database(ids)} and state = 'final'
+    `;
+    assert.equal(closed.length, 9);
+    const results = await database`
+        select fight_id from private.notification_intents where fight_id in ${database(ids)} and kind = 'fight_finalized'
+    `;
+    assert.deepEqual(results.map((row) => row.fight_id), [current]);
+});
+
 test("rounds that all end at one moment close in one run, not 25 per tick", async (t) => {
     const owner = randomUUID();
     t.after(async () => {

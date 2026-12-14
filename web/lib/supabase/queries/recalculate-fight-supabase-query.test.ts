@@ -130,6 +130,7 @@ test("finalizing a fight uses a bounded number of writes as the roster grows", a
 
 function mockRecalculateDatabase(input: {
     endsAt: string;
+    state?: "live" | "awaiting_final_sync";
     friends?: boolean;
     hostId?: string | null;
     roundDays?: number;
@@ -156,7 +157,7 @@ function mockRecalculateDatabase(input: {
             if (query.includes("from public.fights"))
                 return Promise.resolve([
                     {
-                        state: "live",
+                        state: input.state ?? "live",
                         starts_at: "2026-08-27T16:06:36.729Z",
                         ends_at: input.endsAt,
                         grace_ends_at:
@@ -292,6 +293,35 @@ test("a missing member who could still catch up keeps the fight open until its d
     });
     await recalculateFight(fightId, new Date("2027-09-03T16:06:35.093Z"), noDeadline.database);
     assert.ok(!movedTo(noDeadline.queries, "final"), "a Fight someone made waits for everyone");
+});
+
+test("closing overdue rounds does not restart the 24-hour results window", async () => {
+    const deadline = "2026-09-04T16:06:35.093Z";
+    const expiry = "2026-09-05T16:06:35.093Z";
+    for (const [now, graceEndsAt, expectedExpiry] of [
+        [expiry, deadline, null],
+        ["2026-12-14T08:45:00.000Z", deadline, null],
+        ["2026-09-04T16:15:00.000Z", deadline, expiry],
+        ["2026-09-03T17:00:00.000Z", deadline, "2026-09-04T17:00:00.000Z"],
+        ["2026-12-14T08:45:00.000Z", null, "2026-12-15T08:45:00.000Z"],
+    ] as const) {
+        const { database, queries } = mockRecalculateDatabase({
+            state: "awaiting_final_sync",
+            endsAt,
+            graceEndsAt,
+            members: trio,
+            snapshots: trioSnapshots(graceEndsAt && now >= graceEndsAt ? "300" : "9000"),
+        });
+        await recalculateFight(fightId, new Date(now), database);
+        assert.ok(movedTo(queries, "final"), now);
+        const insert = queries.find(({ query }) => query.includes("insert into private.notification_intents"));
+        if (expectedExpiry === null) {
+            assert.equal(insert, undefined, `stale round closed at ${now} must stay silent`);
+        } else {
+            assert.ok(insert, now);
+            assert.ok(JSON.stringify(insert.values).includes(`"expires_at":"${expectedExpiry}"`), now);
+        }
+    }
 });
 
 test("finalizing with every member incomplete ranks them by last synced totals", async () => {

@@ -102,12 +102,13 @@ export async function recalculateFight(
         // NOTE: awaitingDueAt in the closer mirrors this rule to pick which Fights to recalculate,
         // except that it waits out a held lone leader's hold too.
         const missing = scoreInput.members.filter((member) => !member.complete);
+        const graceEndsMs = fight.grace_ends_at === null ? null : Date.parse(fight.grace_ends_at);
         const nextState = nextFightState({
             state: fight.state,
             nowMs: now.getTime(),
             startsAtMs: Date.parse(fight.starts_at),
             endsAtMs,
-            graceEndsMs: fight.grace_ends_at === null ? null : Date.parse(fight.grace_ends_at),
+            graceEndsMs,
             resultSettled:
                 members.length > 0 &&
                 (missing.length === 0 ||
@@ -188,6 +189,7 @@ export async function recalculateFight(
                         sql,
                         fightId,
                         now,
+                        graceEndsMs,
                         notificationMembers,
                     );
                 }

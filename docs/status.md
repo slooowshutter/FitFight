@@ -6,6 +6,26 @@ Do **not** restore removed surfaces. Do **not** build Strava, Active Minutes, Wo
 
 ---
 
+## Alerts for overdue public Fights, fix prepared 14 Dec 2026
+
+**Production.** Migration `20261213160400` applied the 24-hour sync deadline to
+open public rounds, including 12 that ended between 23 Oct and 11 Dec. The
+worker closed them together and gave each result a new 24-hour delivery window.
+Between 08:45 and 08:52 UTC, APNs accepted 36 alerts across four accounts.
+Each was for a distinct account and round. Read-only checks at 17:13 UTC found
+no pending result alerts and no overdue Fights with a deadline.
+
+**Fix.** The server now caps the [result alert window](notifications.md) at
+24 hours after the sync deadline. It still saves every result. A replay with
+the production times and synthetic members closed all 15 rounds in both runs.
+The change suppressed all 36 stale alerts and kept the other five. TypeScript
+and 608 web tests passed. The replay made no external sends.
+
+**Rollout.** Backend only, staging first, then production. No deployment yet.
+The API, database schema and notification routes stay the same. The release
+endpoints listed production builds 240 and 242 and staging builds 201 and 241.
+Both environments kept updates optional. No device test ran.
+
 ## App Store 1.5.0 (242), submitted 14 Dec 2026
 
 [Apple confirmed submission](https://github.com/slooowshutter/FitFight/actions/runs/49251749681)

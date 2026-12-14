@@ -26,12 +26,13 @@ class ReleaseAvailabilityTest < Minitest::Test
         def id = "1234"
         def get_beta_groups = groups
         def get_app_store_versions(filter:, includes:)
+            return [candidate, live].compact if filter == { platform: "IOS" } && includes == "build"
+
             raise "Only installable App Store builds may become mandatory" unless filter == {
                 platform: "IOS", appVersionState: "READY_FOR_DISTRIBUTION"
             } && includes == "build"
             live ? [live] : []
         end
-        def get_latest_app_store_version(**) = candidate
     end
 
     def setup
@@ -145,6 +146,15 @@ class ReleaseAvailabilityTest < Minitest::Test
         end.fetch("staging")
         assert_equal 160, policy.fetch("latest").fetch("build")
         assert_nil policy.fetch("review")
+    end
+
+    def test_same_day_app_store_versions_use_version_order_for_review
+        @app.live = OpenStruct.new(version_string: "1.9.0", created_date: "2026-12-13T07:50:30-08:00", build: OpenStruct.new(version: "240"))
+        @app.candidate = OpenStruct.new(version_string: "1.10.0", created_date: "2026-12-13T23:32:34-08:00", build: OpenStruct.new(version: "242"))
+        @registered << { "channel" => "prod", "version" => "1.10.0", "build" => 242 }
+        policy = manifest.fetch("prod")
+        assert_equal 240, policy.dig("latest", "build")
+        assert_equal 242, policy.dig("review", "build")
     end
 
     def test_production_review_does_not_replace_the_public_release

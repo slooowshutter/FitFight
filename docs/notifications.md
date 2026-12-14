@@ -14,13 +14,19 @@ visibility. iPhone notification permission is also required.
 | One-week ending reminder | Off | Once, only for 30-calendar-day fights |
 | Fight ended | Off | At the end |
 | Final sync needed | On | Once after the end, only while final steps are missing |
-| Final results | On | When results are confirmed |
+| Final results | On | When results are confirmed, within the delivery window below |
 | Daily status | Off | Existing daily update per live fight |
 | New feed posts | Off | Included in the evening summary when enabled |
 | Comments | On | Promptly |
 | Replies | On | Promptly |
 | Reactions | On | One evening summary |
 | Mentions | On | Promptly |
+
+Each Fight result alert expires 24 hours after confirmation or 24 hours after
+the final sync deadline, whichever comes first. If the worker closes an old
+round after that window, it saves the result without sending an alert. Fights
+without a deadline keep the full 24 hours after confirmation. Friend rounds
+use the separate monthly summary.
 
 Ending reminders are separate from final sync. A pre-end sync does not contain
 the entire fight. A fight that closes 24 hours after the end (the default for the

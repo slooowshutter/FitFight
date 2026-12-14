@@ -23,7 +23,11 @@
       "build": 240,
       "update_url": "https://apps.apple.com/app/id6804230516"
     },
-    "review": null,
+    "review": {
+      "version": "1.5.0",
+      "build": 242,
+      "update_url": "https://apps.apple.com/app/id6804230516"
+    },
     "internal": null,
     "enforced": true
   }

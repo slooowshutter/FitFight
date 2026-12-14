@@ -119,10 +119,16 @@ export async function enqueueFightFinalizedNotifications(
     sql: Sql,
     fightId: string,
     now: Date,
+    graceEndsMs: number | null,
     members: MemberCompletion[],
 ): Promise<void> {
+    // Closing overdue rounds together must not give old results a fresh delivery window.
+    const nowMs = now.getTime();
+    const expiresAtMs = Math.min(nowMs, graceEndsMs ?? nowMs) + 24 * HOUR_MS;
+    if (expiresAtMs <= nowMs) return;
+
     const notBefore = now.toISOString();
-    const expiresAt = new Date(now.getTime() + 24 * HOUR_MS).toISOString();
+    const expiresAt = new Date(expiresAtMs).toISOString();
     const rows = members.map((member) => ({
         idempotency_key: idempotencyKey(
             fightId,

@@ -64,6 +64,9 @@ function completed(check: string) {
 
 function harness(job: FightImageJobRow | null, overrides: Partial<typeof fightImageDependencies> = {}) {
     const finished: Parameters<typeof fightImageDependencies.finish>[1][] = [];
+    const claims: Parameters<typeof fightImageDependencies.claimRetry>[1][] = [];
+    const retries: string[] = [];
+    const failedCopies: string[] = [];
     const saved: Parameters<typeof fightImageDependencies.save>[1][] = [];
     const starts: { workflowId: string; inputs: Record<string, unknown> }[] = [];
     const enqueued: FightImageScope[] = [];
@@ -84,6 +87,12 @@ function harness(job: FightImageJobRow | null, overrides: Partial<typeof fightIm
         blockedUntil: async () => null,
         save: async (_id, run) => void saved.push(run),
         finish: async (_id, attempt) => void finished.push(attempt),
+        claimRetry: async (_id, attempt) => {
+            claims.push(attempt);
+            return true;
+        },
+        recordRetry: async (_id, runId) => void retries.push(runId),
+        webpFailed: async (id) => void failedCopies.push(id),
         upload: async () => "https://example.supabase.co/storage/v1/object/sign/fight-group-references/sheet-1.png?token=t",
         render: async () => Buffer.from("png"),
         label: async () => ({}),
@@ -102,7 +111,7 @@ function harness(job: FightImageJobRow | null, overrides: Partial<typeof fightIm
         now: () => now,
         ...overrides,
     };
-    return { deps, finished, saved, starts, enqueued, scheduled, calls };
+    return { deps, finished, claims, retries, failedCopies, saved, starts, enqueued, scheduled, calls };
 }
 
 async function withImagesDisabled(run: () => Promise<void>) {
@@ -186,6 +195,7 @@ test("a passing check makes the image ready, serves it as WebP and checks its fi
     const unconvertible = harness(running(1), { toWebp: async () => Promise.reject(new Error("image 404")) });
     assert.deepEqual(await advanceFightImage(jobId, unconvertible.deps), { next: null }, "the PNG stays served");
     assert.equal(unconvertible.finished[0].pass, true);
+    assert.deepEqual(unconvertible.failedCopies, [jobId]);
 });
 
 test("a FitFight run returns its picture and count check, judged like a Blend run's", async () => {
@@ -201,18 +211,18 @@ test("a FitFight run returns its picture and count check, judged like a Blend ru
 
     const left = harness(running(1), { read: async () => output(leftCheck) });
     assert.deepEqual(await advanceFightImage(jobId, left.deps), { wakeAt: readAgain });
-    assert.equal(left.finished[0].nextRunId, "run-new-1");
+    assert.equal(left.retries[0], "run-new-1");
 
     const elsewhere = harness(running(1), { read: async () => output(passCheck, "https://example.com/a.png") });
     await advanceFightImage(jobId, elsewhere.deps);
-    assert.deepEqual(elsewhere.finished[0].problems, ["no image in the result"]);
+    assert.deepEqual(elsewhere.claims[0].problems, ["no image in the result"]);
 });
 
 test("a runner facing left retries with the same inputs until the third attempt fails", async () => {
     const retry = harness(running(1), { read: async () => completed(leftCheck) });
     assert.deepEqual(await advanceFightImage(jobId, retry.deps), { wakeAt: readAgain });
     assert.deepEqual(retry.starts[0].inputs, { cast_roster: "Total characters: 2" });
-    assert.equal(retry.finished[0].nextRunId, "run-new-1");
+    assert.equal(retry.retries[0], "run-new-1");
     assert.deepEqual(retry.enqueued, []);
 
     const last = harness(running(fightImageConfiguration.maxAttempts), { read: async () => completed(leftCheck) });
@@ -228,8 +238,8 @@ test("an unfinished run is read every minute, then counts as a failed attempt af
 
     const stale = harness(running(1, new Date(now - timeoutMs - 1)), { read: async () => pending });
     assert.deepEqual(await advanceFightImage(jobId, stale.deps), { wakeAt: readAgain });
-    assert.deepEqual(stale.finished[0].problems, ["run timed out"]);
-    assert.equal(stale.finished[0].nextRunId, "run-new-1");
+    assert.deepEqual(stale.claims[0].problems, ["run timed out"]);
+    assert.equal(stale.retries[0], "run-new-1");
 });
 
 test("an unreadable run waits like an unfinished one", async () => {
@@ -239,7 +249,7 @@ test("an unreadable run waits like an unfinished one", async () => {
 
     const stale = harness(running(1, new Date(now - timeoutMs - 1)), { read: () => Promise.reject(new Error("Blend 502")) });
     await advanceFightImage(jobId, stale.deps);
-    assert.deepEqual(stale.finished[0].problems, ["run unreadable"]);
+    assert.deepEqual(stale.claims[0].problems, ["run unreadable"]);
 });
 
 test("Blend is not read while it blocks every caller", async () => {
@@ -309,7 +319,7 @@ test("the sweep queues every fight and starts a workflow for every open image, e
 test("the sweep gives older ready images a WebP copy, and one that cannot convert does not stop the others", async () => {
     const broken = { id: "66666666-6666-4666-8666-666666666666", image_url: "https://supabase.tryblend.ai/gone.png" };
     const saved: string[] = [];
-    const { deps } = harness(null, {
+    const { deps, failedCopies } = harness(null, {
         unconverted: async () => [broken, { id: jobId, image_url: image }],
         toWebp: async (url) => {
             if (url === broken.image_url) throw new Error("image 404");
@@ -320,4 +330,39 @@ test("the sweep gives older ready images a WebP copy, and one that cannot conver
     const summary = await sweepFightImages(deps);
     assert.equal(summary.converted, 1);
     assert.deepEqual(saved, [jobId]);
+    assert.deepEqual(failedCopies, [broken.id]);
+});
+
+test("two steps retrying the same rejected picture start one paid redraw", async () => {
+    let claimed = false;
+    const { deps, starts, retries } = harness(running(1), {
+        read: async () => completed(leftCheck),
+        claimRetry: async () => {
+            if (claimed) return false;
+            claimed = true;
+            return true;
+        },
+    });
+    await Promise.all([advanceFightImage(jobId, deps), advanceFightImage(jobId, deps)]);
+    assert.equal(starts.length, 1);
+    assert.deepEqual(retries, ["run-new-1"]);
+});
+
+test("a failed retry start queues a fresh image only when the previous run never answered", async () => {
+    const start = async () => { throw new Error("service unavailable"); };
+    const stale = running(1, new Date(now - timeoutMs - 1));
+    for (const read of [async () => pending, async () => Promise.reject(new Error("offline"))]) {
+        const { deps, finished } = harness(stale, { read, start, enqueue: async () => [nextId] });
+        assert.deepEqual(await advanceFightImage(jobId, deps), { next: nextId });
+        assert.equal(finished[0].runId, null);
+        assert.equal(finished[0].requeue, true);
+    }
+    const judged = harness(stale, { read: async () => completed(leftCheck), start });
+    await advanceFightImage(jobId, judged.deps);
+    assert.equal(judged.finished[0].requeue, false);
+
+    const last = harness({ ...stale, attempts: fightImageConfiguration.maxAttempts }, { read: async () => pending });
+    await advanceFightImage(jobId, last.deps);
+    assert.equal(last.claims.length, 0);
+    assert.equal(last.finished[0].requeue, undefined);
 });

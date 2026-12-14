@@ -13,7 +13,7 @@ export const maxDuration = 60;
 const recent = new Map<string, { at: number; dashboard: Promise<AdminDashboard> }>();
 
 export const GET = apiRoute(async (request) => {
-    const admin = await verifyDashboardAdmin(request);
+    await verifyDashboardAdmin(request);
     const search = new URL(request.url).searchParams;
     const query = adminDashboardQuerySchema.safeParse({
         section: search.get("section") ?? undefined,
@@ -23,7 +23,7 @@ export const GET = apiRoute(async (request) => {
     });
     if (!query.success) throw query.error;
     const { section, days, bucket } = query.data;
-    const { environment, database } = await openAdminDatabase(admin, query.data.environment);
+    const { environment, database } = openAdminDatabase(query.data.environment);
     const key = `${environment}:${section}:${days}:${bucket ?? "auto"}`;
     const cached = recent.get(key);
     if (cached && Date.now() - cached.at < 5 * 60_000) return json(await cached.dashboard);

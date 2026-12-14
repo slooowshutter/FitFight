@@ -15,23 +15,35 @@ on:
             - "Gemfile.lock"
             - ".github/workflows/ios-app-store.yml"
 
+# Keep a slower test run from uploading an older commit after a newer one.
 concurrency:
-    group: ios-distribution
+    group: ios-release-${{ github.ref }}
     cancel-in-progress: false
 
 jobs:
+    tests:
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: ./.github/workflows/ios-tests.yml
+        permissions:
+            contents: read
+
     candidate:
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        needs: tests
         name: Upload production candidate
         runs-on: macos-26
         timeout-minutes: 60
+        # Only the upload holds the release lock, so the tests do not delay other release jobs.
+        concurrency:
+            group: ios-distribution
+            cancel-in-progress: false
         permissions:
             contents: write
         env:
             SUPABASE_PRODUCTION_URL: ${{ vars.SUPABASE_PRODUCTION_URL || 'https://pvqntpteehdvhqyctwum.supabase.co' }}
             SUPABASE_PRODUCTION_PUBLISHABLE_KEY: ${{ vars.SUPABASE_PRODUCTION_PUBLISHABLE_KEY || 'sb_publishable_6wP1KNFvJwIE_hX1U2aTfg_u3sk40Li' }}
             FITFIGHT_PRODUCTION_API_URL: https://fitfight.app
-            FITFIGHT_RELEASE_VERSION: "1.4.0"
+            FITFIGHT_RELEASE_VERSION: "1.5.0"
         steps:
             - uses: actions/checkout@v4
 
@@ -70,6 +82,8 @@ jobs:
                   python3 <<'PY'
                   import json
                   import os
+                  import re
+                  import subprocess
                   import time
                   import urllib.error
                   import urllib.request
@@ -107,6 +121,31 @@ jobs:
                       if json.load(response).get("external", {}).get("apple") is not True:
                           raise SystemExit("Sign in with Apple is not enabled on production Supabase")
 
+                  # Right after the push, the previous release's server still answers "ready".
+                  # Wait until production runs this commit's web/ and has its newest migration.
+                  release_web = subprocess.run(
+                      ["git", "rev-parse", "HEAD:web"], check=True, capture_output=True, text=True
+                  ).stdout.strip()
+                  release_migration = max(path.name[:14] for path in Path("supabase/migrations").glob("*.sql"))
+
+                  def runs_this_release(health: dict) -> bool:
+                      commit = str(health.get("commit"))
+                      migration = str(health.get("migration"))
+                      deployed_web = ""
+                      if re.fullmatch(r"[0-9a-f]{40}", commit):
+                          # Vercel skips builds that leave web/ unchanged, so an older commit with the same web/ counts.
+                          subprocess.run(["git", "fetch", "--quiet", "--no-tags", "--depth=1", "origin", commit], capture_output=True)
+                          deployed_web = subprocess.run(
+                              ["git", "rev-parse", commit + ":web"], capture_output=True, text=True
+                          ).stdout.strip()
+                      if deployed_web == release_web and re.fullmatch(r"[0-9]{14}", migration) and migration >= release_migration:
+                          return True
+                      print(
+                          f"Production runs commit {commit} with migration {migration}; "
+                          f"waiting for the web/ of {os.environ['GITHUB_SHA']} and migration {release_migration}"
+                      )
+                      return False
+
                   checks = {
                       "/api/app-release": lambda body: {"latest", "review", "enforced"}.issubset(json.loads(body)),
                       "/api/health": lambda body: (
@@ -114,6 +153,7 @@ jobs:
                           and json.loads(body).get("backend") == "prod"
                           and json.loads(body).get("schema") == "ready"
                           and json.loads(body).get("profile_api") is True
+                          and runs_this_release(json.loads(body))
                       ),
                       "/privacy": lambda body: "Privacy Policy" in body,
                       "/support": lambda body: "FitFight Support" in body or "FITFIGHT SUPPORT" in body,

@@ -30,6 +30,7 @@ const input = createAiRunRequestSchema.parse({
 const testConfiguration: typeof blendConfiguration = {
     limits: {
         globalDailyStarts: 100,
+        globalDailyChecks: 100,
         globalConcurrentRuns: 2,
         providerRequestsPerMinute: 30,
     },

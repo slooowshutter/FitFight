@@ -9,7 +9,7 @@ export const dynamic = "force-dynamic";
 
 /** "Show more" on a dashboard table: the next rows of the table the dashboard sent. */
 export const GET = apiRoute(async (request) => {
-    const admin = await verifyDashboardAdmin(request);
+    await verifyDashboardAdmin(request);
     const search = new URL(request.url).searchParams;
     const query = adminTableQuerySchema.safeParse({
         id: search.get("id") ?? undefined,
@@ -18,10 +18,7 @@ export const GET = apiRoute(async (request) => {
         offset: search.get("offset") ?? undefined,
     });
     if (!query.success) throw query.error;
-    const { environment, database } = await openAdminDatabase(
-        admin,
-        query.data.environment,
-    );
+    const { environment, database } = openAdminDatabase(query.data.environment);
     return json(
         await readAdminTablePage(
             query.data.id,

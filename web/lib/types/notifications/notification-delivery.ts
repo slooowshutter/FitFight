@@ -4,6 +4,9 @@ import { notificationPreferencesSchema } from "./notification-preferences";
 
 export const notificationDeliveryRowSchema = pendingNotificationIntentSchema.extend({
     expires_at: z.coerce.date(),
+    recap_start: z.coerce.date().nullish(),
+    recap_end: z.coerce.date().nullish(),
+    recap_tomorrow: z.coerce.date().nullish(),
     alert_body: z.string().nullable(),
     fight_state: z.string().nullable(),
     fight_host_id: z.string().uuid().nullable(),
@@ -16,6 +19,9 @@ export const notificationDeliveryRowSchema = pendingNotificationIntentSchema.ext
     member_state: z.string().nullable(),
     final_steps_complete: z.boolean().nullable(),
     preferences: notificationPreferencesSchema.partial().nullable(),
+    // The app the person last synced Apple Health from; null when they never did.
+    app_version: z.string().nullable().optional(),
+    app_build: z.string().nullable().optional(),
 });
 export const notificationPostContextSchema = z.object({
     kind: z.string(),

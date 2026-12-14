@@ -6,12 +6,15 @@ import { renderReferenceSheet } from "@/lib/domain/fight-images/reference-sheet"
 import { readCompanionLabel } from "@/lib/supabase/queries/custom-characters-supabase-query";
 import {
     claimFightImage,
+    claimFightImageRetry,
     enqueueChangedFightImages,
     finishFightImageAttempt,
     readBlendBlockedUntil,
     readFightImage,
     readOpenFightImageIds,
     readUnconvertedFightImages,
+    recordFightImageRetry,
+    recordFightImageWebpFailure,
     saveFightImageRun,
     saveFightImageWebp,
     uploadFightReferenceSheet,
@@ -40,11 +43,14 @@ export const fightImageDependencies = {
     blockedUntil: readBlendBlockedUntil,
     save: saveFightImageRun,
     finish: finishFightImageAttempt,
+    claimRetry: claimFightImageRetry,
+    recordRetry: recordFightImageRetry,
     upload: uploadFightReferenceSheet,
     render: renderReferenceSheet,
     label: readCompanionLabel,
     unconverted: readUnconvertedFightImages,
     saveWebp: saveFightImageWebp,
+    webpFailed: recordFightImageWebpFailure,
     toWebp: async (pngUrl: string) => {
         const response = await fetch(pngUrl, { signal: AbortSignal.timeout(15_000) });
         if (!response.ok) throw new Error(`image ${response.status}`);
@@ -151,14 +157,22 @@ export async function sweepFightImages(deps = fightImageDependencies) {
     }
     let converted = 0;
     for (const source of await deps.unconverted()) {
-        try {
-            await deps.saveWebp(source.id, await deps.toWebp(source.image_url));
-            converted++;
-        } catch (error) {
-            console.error("fight image webp failed", source.id, error);
-        }
+        if (await convertImage(source.id, source.image_url, deps)) converted++;
     }
     return { queued, started: open.length - failed, failed, converted };
+}
+
+async function convertImage(id: string, url: string, deps: typeof fightImageDependencies) {
+    try {
+        await deps.saveWebp(id, await deps.toWebp(url));
+        return true;
+    } catch (error) {
+        // Keep serving the PNG. The sweep skips images after three failed copies.
+        console.error("fight image webp failed", id, error);
+        await deps.webpFailed(id, error instanceof Error ? error.message : String(error))
+            .catch((recordError) => console.error("fight image webp failure not recorded", id, recordError));
+        return false;
+    }
 }
 
 /**
@@ -169,7 +183,7 @@ async function settleRun(job: FightImageJobRow, now: number, deps: typeof fightI
     const timeoutAt = job.updated_at.getTime() + fightImageConfiguration.runTimeoutMinutes * 60_000;
     if (!job.run_id || !job.workflow_id || !job.inputs || !job.layout || !job.runners) {
         // The start was interrupted before a run was confirmed; give it the timeout to finish recording.
-        if (now <= timeoutAt) return new Date(timeoutAt);
+        if (now < timeoutAt) return new Date(timeoutAt);
         await deps.finish(job.id, {
             runId: null,
             imageUrl: null,
@@ -208,23 +222,30 @@ async function settleRun(job: FightImageJobRow, now: number, deps: typeof fightI
         problems = imageUrl ? judgeFightImage(job.layout, expected, check ?? "").problems : ["no image in the result"];
     }
     const pass = problems.length === 0;
-    let nextRunId: string | null = null;
-    if (!pass && job.attempts < fightImageConfiguration.maxAttempts) {
-        try {
-            nextRunId = (await deps.start(job.workflow_id, job.inputs)).data.runId;
-        } catch {
-            // Without a confirmed new run the image fails; the next change of runners opens a fresh one.
-            nextRunId = null;
-        }
+    if (pass || job.attempts >= fightImageConfiguration.maxAttempts) {
+        await deps.finish(job.id, { runId: job.run_id, imageUrl, check, problems, pass });
+        if (pass && imageUrl) await convertImage(job.id, imageUrl, deps);
+        return null;
     }
-    await deps.finish(job.id, { runId: job.run_id, imageUrl, check, problems, pass, nextRunId });
-    if (pass && imageUrl) {
-        try {
-            await deps.saveWebp(job.id, await deps.toWebp(imageUrl));
-        } catch (error) {
-            // The PNG stays the served image; the hourly sweep converts it later.
-            console.error("fight image webp failed", job.id, error);
-        }
+    // NOTE: overlapping steps read the same run; only the one that claims the attempt pays for the retry.
+    if (!(await deps.claimRetry(job.id, { runId: job.run_id, imageUrl, check, problems }))) return null;
+    let nextRunId: string;
+    try {
+        nextRunId = (await deps.start(job.workflow_id, job.inputs)).data.runId;
+    } catch (error) {
+        // Without a confirmed new run the image fails. If the AI service also never answered the last run, the fight
+        // queues again; a run it judged or failed waits for the next change of runners.
+        const answered = run !== null && run.status !== "pending" && run.status !== "running";
+        await deps.finish(job.id, {
+            runId: null,
+            imageUrl: null,
+            check: null,
+            problems: [`retry start failed: ${error instanceof Error ? error.message : String(error)}`.slice(0, 500)],
+            pass: false,
+            requeue: !answered,
+        });
+        return null;
     }
-    return nextRunId ? new Date(now + READ_INTERVAL_MS) : null;
+    await deps.recordRetry(job.id, nextRunId);
+    return new Date(now + READ_INTERVAL_MS);
 }

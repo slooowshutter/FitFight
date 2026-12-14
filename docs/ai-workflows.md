@@ -75,7 +75,11 @@ requests, success rate, median portrait and fitness times, wait before the first
 per character, four charts, and tables by model, step, person and every model call.
 App-run logs carry the reserved request ID before the workflow starts. They are removed through
 that request when its owner deletes their account. The foreign key rejects later logs from a
-workflow that finishes after deletion. Shared fight-image logs have no app request.
+workflow that finishes after deletion. Shared fight-image logs have no app request. When a
+runner deletes their account, their id, character name, description and portrait link are
+blanked from every image that drew them and from its logs. A fight-image run that no image
+uses any more (the image was withdrawn, or went with the deleted account's fight) logs no
+prompt or answer.
 Fight-image timings require a saved `ready` image for the same run ID. Rejected, unreadable,
 unjudged and partial runs remain in run counts but do not lower completed-run times.
 

@@ -15,6 +15,15 @@ import {
     supersedeGraceNotifications,
 } from "./notification-intents-supabase-query";
 
+/**
+ * A member scored from daily Steps (friend rounds, a founder round's host) has final Steps once any
+ * later date is stored, but a first Apple Health import sends the last 7 days before the older ones.
+ * With some round dates missing, they settle only after their score stays unchanged this long; a
+ * date with no Steps then counts as none.
+ * NOTE: awaitingDueAt in the closer waits for the same hold.
+ */
+export const GAP_SETTLE_HOURS = 6;
+
 /** Serialize score reads and finalization with the aggregate upload transaction. */
 export async function recalculateFight(
     fightId: string,
@@ -27,7 +36,10 @@ export async function recalculateFight(
             select state::text, starts_at::text, ends_at::text,
                 (case when closes_after_grace
                     then ends_at + final_sync_grace_seconds * interval '1 second' end)::text as grace_ends_at,
-                outcome_rule::text, stake_minor, default_goal_value::text, host_id, friends
+                outcome_rule::text, stake_minor, default_goal_value::text, host_id, friends,
+                case when friends or host_id is not null then
+                    (ends_at at time zone time_zone)::date - (starts_at at time zone time_zone)::date
+                    else 0 end as round_days
             from public.fights where id = ${fightId}
             for update
         `;
@@ -48,7 +60,10 @@ export async function recalculateFight(
         const snapshots = fightCalculationSnapshotSchema.array().parse(
             await sql`
             select distinct on (snapshot.user_id)
-                snapshot.id, snapshot.user_id, snapshot.value::text, snapshot.cutoff_at::text
+                snapshot.id, snapshot.user_id, snapshot.value::text, snapshot.cutoff_at::text,
+                snapshot.created_at::text,
+                -- publishCivilDayScores writes one checkpoint per stored round date.
+                jsonb_array_length(snapshot.step_checkpoints) as stored_days
             from private.fight_score_snapshots as snapshot
             join public.fight_members as member
                 on member.fight_id = snapshot.fight_id and member.user_id = snapshot.user_id
@@ -73,13 +88,19 @@ export async function recalculateFight(
                     personalTarget: member.personal_target,
                     complete:
                         snapshot !== undefined &&
-                        Date.parse(snapshot.cutoff_at) === endsAtMs,
+                        Date.parse(snapshot.cutoff_at) === endsAtMs &&
+                        (!(fight.friends || member.user_id === fight.host_id) ||
+                            snapshot.stored_days === null ||
+                            snapshot.stored_days >= fight.round_days ||
+                            now.getTime() - Date.parse(snapshot.created_at) >=
+                                GAP_SETTLE_HOURS * 3_600_000),
                 };
             }),
         };
         // Members without final Steps keep their last synced total. Steps only go up, so a lone
         // missing member already ahead of everyone else cannot change any rank.
-        // NOTE: awaitingDueAt in the closer mirrors this rule to pick which Fights to recalculate.
+        // NOTE: awaitingDueAt in the closer mirrors this rule to pick which Fights to recalculate,
+        // except that it waits out a held lone leader's hold too.
         const missing = scoreInput.members.filter((member) => !member.complete);
         const nextState = nextFightState({
             state: fight.state,

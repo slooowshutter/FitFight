@@ -110,6 +110,7 @@ export const legacyAvatarVersionId = "bbf425cb-1c8a-4dfa-9f0d-637f22e8f4e1";
 export const blendConfiguration: {
     limits: {
         globalDailyStarts: number;
+        globalDailyChecks: number;
         globalConcurrentRuns: number;
         providerRequestsPerMinute: number;
     };
@@ -120,6 +121,8 @@ export const blendConfiguration: {
 } = {
     limits: {
         globalDailyStarts: 500,
+        // Free description checks for everyone together. They do not count toward the 500 starts.
+        globalDailyChecks: 150,
         globalConcurrentRuns: 20,
         // Status reads. Blend allowed 60 a minute; FitFight runs are read from Vercel, so the app's polls fit.
         providerRequestsPerMinute: 600,

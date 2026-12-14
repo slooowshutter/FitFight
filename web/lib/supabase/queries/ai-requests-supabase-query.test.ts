@@ -8,7 +8,7 @@ import { claimAiRequestPoll, finishAiRequestAttempt } from "./ai-requests-supaba
 const userId = "11111111-1111-4111-8111-111111111111";
 const requestId = "22222222-2222-4222-8222-222222222222";
 const lease = "33333333-3333-4333-8333-333333333333";
-const limits = { globalDailyStarts: 500, globalConcurrentRuns: 10, providerRequestsPerMinute: 60 };
+const limits = { globalDailyStarts: 500, globalDailyChecks: 150, globalConcurrentRuns: 10, providerRequestsPerMinute: 60 };
 const run = { workflowId: "lines-publication", runId: "lines-run" };
 
 function record(workflow: AiRequestRecord["workflow"], status: AiRequestRecord["status"]) {

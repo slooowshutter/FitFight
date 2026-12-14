@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Sql } from "postgres";
+import { fightImageRunnerSchema } from "@/lib/types/fight-images/fight-image";
 import { deleteAccount } from "./delete-account-supabase-query";
 
 process.env.NEXT_PUBLIC_SUPABASE_URL = "https://example.supabase.co";
@@ -9,11 +10,15 @@ process.env.SUPABASE_SECRET_KEY = "test-secret-key";
 function createDatabaseStub(options: {
     profileExists: boolean;
     mediaPaths?: string[];
+    pictures?: Record<string, unknown>[];
+    steps?: Record<string, unknown>[];
 }) {
     const queries: string[] = [];
-    const query = ((first: TemplateStringsArray, ..._values: unknown[]) => {
+    const calls: { sql: string; values: unknown[] }[] = [];
+    const query = ((first: TemplateStringsArray, ...values: unknown[]) => {
         const sql = first.join("?").replace(/\s+/g, " ").trim();
         queries.push(sql);
+        calls.push({ sql, values });
         if (sql.includes("select id as user_id from public.profiles")) {
             return Promise.resolve(
                 options.profileExists ? [{ user_id: "user-id" }] : [],
@@ -26,10 +31,25 @@ function createDatabaseStub(options: {
                 })),
             );
         }
+        if (
+            sql.startsWith(
+                "select id, runners, inputs, attempt_log, error from private.fight_group_images",
+            )
+        ) {
+            return Promise.resolve(options.pictures ?? []);
+        }
+        if (
+            sql.startsWith(
+                "select step.id, step.input, step.output, step.error, runs.owned from private.ai_steps",
+            )
+        ) {
+            return Promise.resolve(options.steps ?? []);
+        }
         return Promise.resolve([]);
     }) as unknown as Sql;
     Object.assign(query, {
         array: (values: readonly unknown[]) => values,
+        json: (value: unknown) => value,
     });
     const database = Object.assign(query, {
         begin: async (
@@ -37,7 +57,7 @@ function createDatabaseStub(options: {
             callback: (sql: Sql) => Promise<unknown>,
         ) => callback(query),
     });
-    return { database, queries };
+    return { database, queries, calls };
 }
 
 test("account deletion removes owned Fights and every user-owned row before the auth user", async () => {
@@ -96,6 +116,15 @@ test("account deletion removes owned Fights and every user-owned row before the 
         queries.some((query) => query.includes("update public.fight_series")),
     );
     assert.ok(
+        queries.some(
+            (query) =>
+                query.startsWith("update private.custom_character_purchases") &&
+                query.includes("name = null") &&
+                query.includes("line = null"),
+        ),
+        "the custom character's name and line go with its description",
+    );
+    assert.ok(
         queries.some((query) =>
             query.includes("public.fights where owner_id = ?"),
         ),
@@ -114,6 +143,128 @@ test("account deletion removes owned Fights and every user-owned row before the 
         false,
     );
     assert.equal(queries.at(-1), "delete from auth.users where id = ?");
+});
+
+test("account deletion blanks its character in every fight picture record and model log, before its own fights go", async () => {
+    const sam = "5a1d3c6e-1111-4aaa-8bbb-000000000001";
+    const art =
+        "https://supabase.tryblend.ai/storage/v1/object/public/generated/sam/fit.png";
+    const roster =
+        "Total characters: 2\nCaptain \"Sam\": A tall otter in a red cape\nFox: A small orange fox";
+    const runners = [
+        {
+            userId: sam,
+            isOwner: false,
+            acceptedAt: "2026-12-01T10:00:00.000Z",
+            kind: "custom",
+            companionKey: `custom:${art}`,
+            rosterName: 'Captain "Sam"',
+            description: "A tall otter in a red cape",
+            artUrl: art,
+        },
+        {
+            userId: "5a1d3c6e-1111-4aaa-8bbb-000000000002",
+            isOwner: true,
+            acceptedAt: "2026-12-01T09:00:00.000Z",
+            kind: "stock",
+            companionKey: "fox",
+            rosterName: "Fox",
+            description: "A small orange fox",
+            artUrl: "https://supabase.tryblend.ai/storage/v1/object/public/generated/fox.png",
+        },
+    ];
+    const { database, calls } = createDatabaseStub({
+        profileExists: true,
+        pictures: [
+            {
+                id: "ready",
+                status: "ready",
+                runners,
+                inputs: { cast_roster: roster },
+                attempt_log: [
+                    {
+                        run_id: "run-1",
+                        check: JSON.stringify({ counts: [{ name: runners[0].rosterName, count: 1 }, { name: "Fox", count: 1 }] }),
+                        problems: [],
+                    },
+                ],
+                error: null,
+            },
+            {
+                id: "failed",
+                status: "failed",
+                runners,
+                inputs: { cast_roster: roster },
+                attempt_log: [
+                    {
+                        run_id: "run-0",
+                        check: "{}",
+                        problems: ['captain "sam": expected 1, saw 0'],
+                    },
+                ],
+                error: 'captain "sam": expected 1, saw 0',
+            },
+            {
+                id: "claimed",
+                status: "running",
+                runners: null,
+                inputs: null,
+                attempt_log: [],
+                error: null,
+            },
+        ],
+        steps: [
+            {
+                id: "step",
+                owned: false,
+                input: { prompt: `Draw these runners.\n${roster}`, images: [] },
+                output: JSON.stringify({ counts: [{ name: runners[0].rosterName.toUpperCase(), count: 1 }] }),
+                error: null,
+            },
+        ],
+    });
+
+    await deleteAccount(sam, database);
+
+    const position = (fragment: string) =>
+        calls.findIndex((call) => call.sql.includes(fragment));
+    const lock = position("pg_advisory_xact_lock(hashtext('fitfight:fight-images'))");
+    assert.ok(lock >= 0 && lock < position("from private.fight_group_images"));
+    assert.ok(
+        position("from private.fight_group_images") <
+            position("delete from public.fights where owner_id"),
+        "its own fights take their pictures with them, so the pictures are read first",
+    );
+    const written = calls.filter(
+        (call) =>
+            call.sql.startsWith("update private.fight_group_images") ||
+            call.sql.startsWith("update private.ai_steps"),
+    );
+    assert.equal(written.length, 4, "three pictures and one model log");
+    const ready = written.find((call) => call.values.at(-1) === "ready");
+    assert.deepEqual(
+        fightImageRunnerSchema.array().parse(ready?.values[1]),
+        [runners[1]],
+        "the remaining roster still decodes after the account leaves",
+    );
+    const step = written.find((call) => call.values.at(-1) === "step");
+    const countCheck = JSON.parse(String(step?.values[1]));
+    assert.equal(JSON.parse(countCheck).counts[0].name, "");
+    const text = JSON.stringify(
+        written.map((call) => call.values),
+    ).toLowerCase();
+    for (const detail of [
+        "captain",
+        "a tall otter in a red cape",
+        art,
+        sam,
+    ]) {
+        assert.equal(text.includes(detail.toLowerCase()), false, detail);
+    }
+    assert.ok(
+        text.includes("fox: a small orange fox"),
+        "the other runners keep their details",
+    );
 });
 
 test("account deletion stops before destructive SQL when the profile is missing", async () => {

@@ -4,6 +4,7 @@ gem "minitest", "~> 5.0"
 require "minitest/autorun"
 require "minitest/mock"
 require "ostruct"
+require "yaml"
 
 # Exercise the real lane without signing, uploading, or contacting Apple.
 $LOADED_FEATURES << "spaceship.rb"
@@ -349,5 +350,40 @@ class TestFlightTest < Minitest::Test
         assert_empty @lane.uploads
     ensure
         ENV.delete("FITFIGHT_RELEASE_VERSION")
+    end
+end
+
+class ReleaseGateTest < Minitest::Test
+    IPHONE_TESTS = "./.github/workflows/ios-tests.yml"
+
+    def jobs(workflow)
+        YAML.safe_load_file(File.join(__dir__, "../.github/workflows", workflow)).fetch("jobs")
+    end
+
+    def assert_upload_waits_for_iphone_tests(workflow, upload)
+        release = YAML.safe_load_file(File.join(__dir__, "../.github/workflows", workflow))
+        assert_equal 'ios-release-${{ github.ref }}', release.dig("concurrency", "group")
+        assert_equal false, release.dig("concurrency", "cancel-in-progress")
+        all = release.fetch("jobs")
+        assert_equal "ios-distribution", all.dig(upload, "concurrency", "group")
+        needs = Array(all.fetch(upload)["needs"])
+        assert needs.any? { |name| all.dig(name, "uses") == IPHONE_TESTS }, "#{workflow} #{upload} must need the iPhone tests"
+        # Each of these lets a job start after a job it needs failed.
+        refute_match(/always\(\)|failure\(\)|cancelled\(\)/, all.fetch(upload)["if"].to_s)
+    end
+
+    def test_testflight_upload_waits_for_iphone_tests
+        assert_upload_waits_for_iphone_tests("ios-testflight.yml", "beta")
+    end
+
+    def test_app_store_upload_waits_for_iphone_tests
+        assert_upload_waits_for_iphone_tests("ios-app-store.yml", "candidate")
+    end
+
+    def test_simulator_workflow_runs_the_same_iphone_tests
+        assert jobs("ios-build.yml").values.any? { |job| job["uses"] == IPHONE_TESTS }
+        steps = jobs("ios-tests.yml").fetch("tests").fetch("steps")
+        assert steps.any? { |step| step["run"] == "python3 scripts/check_localizations.py" }
+        assert steps.none? { |step| step["continue-on-error"] }
     end
 end

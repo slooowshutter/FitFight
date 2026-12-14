@@ -5,12 +5,14 @@ on:
         paths:
             - "web/**"
             - "contracts/**"
+            - "supabase/migrations/**"
             - ".github/workflows/web.yml"
     push:
         branches: [main, develop, preview, profiles-friends-and-stats, exclusive-animal-avatars]
         paths:
             - "web/**"
             - "contracts/**"
+            - "supabase/migrations/**"
             - ".github/workflows/web.yml"
 
 concurrency:

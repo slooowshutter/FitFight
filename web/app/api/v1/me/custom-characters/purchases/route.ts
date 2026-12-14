@@ -10,7 +10,8 @@ import { characterWorkflow } from "@/lib/workflows/ai";
 export const runtime = "nodejs";
 export const POST = apiRoute(async (request) => {
     const { userId } = await verifyUser(request);
-    const input = customCharacterClaimRequestSchema.parse(await readJson(request, 32_768));
+    // NOTE: Apple has already charged, so the default 1 MB cap leaves room for 1000 long emoji and the signed receipt.
+    const input = customCharacterClaimRequestSchema.parse(await readJson(request));
     const store = await readCustomCharacterStore(userId, undefined, claimsSandbox(input.signed_transaction) ? "Sandbox" : "Production");
     const transaction = await verifyCustomCharacterPurchase(input.signed_transaction, {
         environment: store.environment,

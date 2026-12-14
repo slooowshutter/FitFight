@@ -24,12 +24,18 @@ visibility. iPhone notification permission is also required.
 
 Ending reminders are separate from final sync. A pre-end sync does not contain
 the entire fight. A fight that closes 24 hours after the end (the default for the
-Everybody fight, Suggested Fights and Fight Marc) names that deadline in its
-final-sync push. One that waits for everyone (the default for fights people make
+Everybody fight, Suggested Fights, Fight Marc and public fights) names that deadline in its
+final-sync push. One that waits for everyone (the default for private fights people make
 and friend rounds) only asks for the final steps. The monthly friends results push goes
 out when a person's last friend round finalizes, or a day after the month to anyone with
 a finished friend round, so a round waiting on someone who stopped syncing holds nobody's
-push back.
+push back. Either way it rings between 09:00 and 22:00 where the person is, else at the
+next 09:00 there. The worker checks the time again before sending and limits delivery
+to 22:00. It uses the first valid zone from the profile, Apple Health daily steps in
+`activity_metrics`, or legacy `metric_days`. If none is valid, it uses Paris. App Store 1.1.3 (build 226)
+and older cannot open friend rounds. Going by the app the person last synced Apple Health
+from, those builds get no results push, and their friends sync push carries the route
+`/fights`, which they ignore, so a tap only opens the app, which syncs.
 This change removes the repeated 12-hour, 6-hour, and 1-hour pushes. When both
 Fight ended and Final sync needed are enabled, a missing final sync produces one
 request instead of two alerts. Completion or finalization cancels that request.

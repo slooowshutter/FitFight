@@ -253,7 +253,9 @@ export async function reserveAiRequest(
                     and workflow not in ('companion_lines', 'prompt_check')
                     and (${input.resourceId}::uuid is null or resource_id is distinct from ${input.resourceId}::uuid)))[1] as user_unresolved_id,
                 count(*) filter (where user_id = ${userId} and workflow = 'prompt_check'
-                    and status in ('starting', 'pending', 'running', 'start_unconfirmed'))::int as user_checks_unresolved
+                    and status in ('starting', 'pending', 'running', 'start_unconfirmed'))::int as user_checks_unresolved,
+                count(*) filter (where workflow = 'prompt_check'
+                    and created_at >= date_trunc('day', clock_timestamp() at time zone 'UTC') at time zone 'UTC')::int as checks_today
             from private.ai_requests
             where created_at >= least(date_trunc('day', clock_timestamp() at time zone 'UTC') at time zone 'UTC', clock_timestamp() - interval '1 minute')
                 or status in ('starting', 'pending', 'running', 'start_unconfirmed')
@@ -295,23 +297,36 @@ export async function reserveAiRequest(
                     },
                 );
             }
+            const now = counts.observed_at;
+            const midnight = Date.UTC(
+                now.getUTCFullYear(),
+                now.getUTCMonth(),
+                now.getUTCDate() + 1,
+            );
+            const untilMidnight = Math.max(
+                1,
+                Math.ceil((midnight - now.getTime()) / 1000),
+            );
             if (counts.day_count >= (checking ? 30 : 20)) {
-                const now = counts.observed_at;
-                const midnight = Date.UTC(
-                    now.getUTCFullYear(),
-                    now.getUTCMonth(),
-                    now.getUTCDate() + 1,
-                );
                 return new ApiError(
                     429,
                     "ai_daily_limit",
                     "You have reached today's drawing limit. It resets at midnight UTC.",
                     undefined,
                     {
-                        retry_after_seconds: Math.max(
-                            1,
-                            Math.ceil((midnight - now.getTime()) / 1000),
-                        ),
+                        retry_after_seconds: untilMidnight,
+                    },
+                );
+            }
+            // All checks together get their own daily allowance, so they never use up the drawings' daily starts below.
+            if (checking && counts.checks_today >= limits.globalDailyChecks) {
+                return new ApiError(
+                    503,
+                    "ai_busy",
+                    "Drawing is busy right now. Try again later.",
+                    undefined,
+                    {
+                        retry_after_seconds: untilMidnight,
                     },
                 );
             }
@@ -358,7 +373,7 @@ export async function reserveAiRequest(
             const providerError = await reserveProviderRequest(
                 sql,
                 limits,
-                true,
+                !checking,
             );
             if (providerError) return providerError;
             const [row] = await sql`

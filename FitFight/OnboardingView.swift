@@ -281,10 +281,15 @@ private struct OnboardingCharacterSheet: View {
                     .ffType(.body).foregroundStyle(theme.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
                 CharacterIdeas(description: $description, disabled: characters.isBusy)
-                FFField(label: String(appLocalized: "Your animal"), counter: "\(description.count)/1000", minHeight: 120) {
+                // The server counts UTF-16 units, so an emoji uses two of the 1000.
+                FFField(label: String(appLocalized: "Your animal"), counter: "\(description.utf16.count)/1000", minHeight: 120) {
                     TextField(String(appLocalized: "Species, breed, accessories, colors…"), text: $description, axis: .vertical)
                         .lineLimit(4...8)
-                        .onChange(of: description) { _, text in description = String(text.prefix(1000)) }
+                        .onChange(of: description) { _, text in
+                            var text = String(text.prefix(1000))
+                            while text.utf16.count > 1000 { text.removeLast() }
+                            description = text
+                        }
                 }
                 if let error { FFNotice(text: error, tone: .ember, systemImage: "exclamationmark.triangle") }
                 FFButton(title: String(appLocalized: "Create for free"), kind: .primary,

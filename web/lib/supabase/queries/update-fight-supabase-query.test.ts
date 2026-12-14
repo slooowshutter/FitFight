@@ -170,12 +170,12 @@ test("either friend changes only the action of a friend round; the app's other f
     );
 });
 
-test("the owner switches the final-sync deadline, but never off for Fight Marc or a fight everyone is in", async () => {
+test("the owner switches the final-sync deadline, but never off for Fight Marc, a fight everyone is in or a public one", async () => {
     const fight = {
         id: fightId, owner_id: owner, name: "Fight Marc", state: "live", starts_at: startsAt, ends_at: endsAt,
         action_text: null, series_id: seriesId, time_zone: "UTC", host_id: other as string | null, friends: false,
     };
-    const series = { suggested: false, join_code: "PGG7" };
+    const series = { suggested: false, join_code: "PGG7", visibility: "invite_only" };
     const patches: Array<[string, unknown]> = [];
     const admin = createClient("https://update-fight.example", "test-only-key", {
         auth: { persistSession: false, autoRefreshToken: false },
@@ -208,6 +208,72 @@ test("the owner switches the final-sync deadline, but never off for Fight Marc o
     Object.assign(series, { suggested: false, join_code: "K7M2" });
     await updateFight(owner, fightId, { closesAfterGrace: false }, admin, now);
     assert.deepEqual(patches, [["/rest/v1/fights", { closes_after_grace: false }]]);
+
+    // Strangers join a public fight: one who stops syncing must not hold the result forever.
+    patches.length = 0;
+    for (const [visibility, change] of [
+        ["joinable", { closesAfterGrace: false }],
+        ["invite_only", { closesAfterGrace: false, visibility: "joinable" }],
+        ["joinable", { closesAfterGrace: false, visibility: "joinable", name: "Office steps" }],
+    ] as const) {
+        series.visibility = visibility;
+        await assert.rejects(
+            updateFight(owner, fightId, change, admin, now),
+            (error: unknown) => error instanceof ApiError && error.status === 403 && error.message.includes("Public fights"),
+        );
+    }
+    assert.deepEqual(patches, []);
+    series.visibility = "invite_only";
+    await updateFight(owner, fightId, { visibility: "joinable" }, admin, now);
+    assert.deepEqual(patches, [
+        ["/rest/v1/fights", { closes_after_grace: true }],
+        ["/rest/v1/fight_series", { visibility: "joinable" }],
+    ]);
+    patches.length = 0;
+    series.visibility = "joinable";
+    await updateFight(owner, fightId, { closesAfterGrace: false, visibility: "invite_only" }, admin, now);
+    assert.deepEqual(patches, [
+        ["/rest/v1/fight_series", { visibility: "invite_only" }],
+        ["/rest/v1/fights", { closes_after_grace: false }],
+    ]);
+});
+
+test("a waiting public fight can only be set to close 24 hours after the end; a private one stays frozen", async () => {
+    const fight = {
+        id: fightId, owner_id: owner, name: "Office steps", state: "awaiting_final_sync",
+        starts_at: startsAt, ends_at: endsAt, action_text: null, series_id: seriesId, time_zone: "UTC",
+        host_id: null, friends: false,
+    };
+    const series = { id: seriesId, suggested: false, join_code: "K7M2", visibility: "joinable" };
+    const patches: Array<[string, unknown]> = [];
+    const admin = createClient("https://update-fight.example", "test-only-key", {
+        auth: { persistSession: false, autoRefreshToken: false },
+        global: { fetch: async (input, init) => {
+            const request = new Request(input, init);
+            const url = new URL(request.url);
+            if (request.method === "GET") return Response.json([url.pathname === "/rest/v1/fight_series" ? series : fight]);
+            patches.push([url.pathname, await request.json()]);
+            return new Response(null, { status: 204 });
+        } },
+    });
+    const { updateFight } = await import("./update-fight-supabase-query");
+    const later = new Date("2026-10-21T12:00:00Z");
+    const frozen = (error: unknown) => error instanceof ApiError && error.status === 409;
+    for (const change of [{ closesAfterGrace: false }, { closesAfterGrace: true, name: "Renamed" }, { name: "Renamed" }]) {
+        await assert.rejects(updateFight(owner, fightId, change, admin, later), frozen);
+    }
+    await assert.rejects(updateFight(other, fightId, { closesAfterGrace: true }, admin, later), (error: unknown) =>
+        error instanceof ApiError && error.status === 403);
+    series.visibility = "invite_only";
+    await assert.rejects(updateFight(owner, fightId, { closesAfterGrace: true }, admin, later), frozen);
+    assert.deepEqual(patches, []);
+
+    series.visibility = "joinable";
+    assert.deepEqual(
+        await updateFight(owner, fightId, { closesAfterGrace: true }, admin, later),
+        { id: fightId, state: "awaiting_final_sync" },
+    );
+    assert.deepEqual(patches, [["/rest/v1/fights", { closes_after_grace: true }]]);
 });
 
 test("owner can rename a live fight without touching membership", async (t) => {

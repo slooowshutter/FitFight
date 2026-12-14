@@ -118,6 +118,22 @@ async function uploadSteps(userId: string, steps: Record<string, number>, phoneZ
     }), database);
 }
 
+/** The days of `owner` that `viewer` reads straight from step_days with their own login. */
+async function readableStepDays(viewer: string, owner: string) {
+    return database.begin(async (sql) => {
+        // With direct app access closed, the server reader keeps the same step-sharing rule.
+        await sql`set local role ${sql(env.SUPABASE_CLIENT_ACCESS_CLOSED ? "fitfight_backend_reader" : "authenticated")}`;
+        await sql`
+            select set_config('request.jwt.claim.sub', ${viewer}, true),
+                set_config('request.jwt.claims', ${JSON.stringify({ sub: viewer, role: "authenticated" })}, true)
+        `;
+        const rows = await sql<{ day: string }[]>`
+            select day::text as day from public.step_days where user_id = ${owner} order by day
+        `;
+        return rows.map((row) => row.day);
+    });
+}
+
 async function memberScore(fightId: string, userId: string) {
     const [member] = await database<{ value: number | null; complete: boolean }[]>`
         select current_value::float8 as value, final_steps_complete as complete from public.fight_members
@@ -217,10 +233,14 @@ test("removing a friend cancels the round and pauses the series; refriending res
     t.after(() => removeUsers(users));
     await befriend(first, second);
     const [created] = await pairRounds(first, second);
+    const today = civilDayStamp(new Date(), FRIEND_FIGHT_TIME_ZONE);
+    await uploadSteps(first, { [today]: 3_000 }, FRIEND_FIGHT_TIME_ZONE);
+    assert.deepEqual(await readableStepDays(second, first), [today]);
 
     await changeFriendship(second, first, "remove", database);
     const [ended] = await pairRounds(first, second);
     assert.deepEqual([ended.id, ended.state, ended.paused], [created.id, "cancelled", true], "nothing is deleted");
+    assert.deepEqual(await readableStepDays(second, first), [], "an unfriended friend reads no daily Steps");
     await ensureFriendFights(database, first);
     assert.equal((await pairRounds(first, second))[0].state, "cancelled", "refresh does not restart it");
 
@@ -231,6 +251,7 @@ test("removing a friend cancels the round and pauses the series; refriending res
         [resumed[0].series_id, resumed[0].id, resumed[0].state, resumed[0].paused, resumed[0].accepted],
         [created.series_id, created.id, "live", false, 2],
     );
+    assert.deepEqual(await readableStepDays(second, first), [today], "refriending shares them again");
 
     // An accept whose fight step failed: refresh resumes it, because they refriended after the pause.
     await changeFriendship(first, second, "remove", database);
@@ -269,14 +290,18 @@ test("every block ends the friend round and refresh keeps it ended", async (t) =
         () => blockFeedAuthor(users[2], users[3], database),
         () => blockFeedbackAuthor(users[5], users[4], database),
     ];
+    const today = civilDayStamp(new Date(), FRIEND_FIGHT_TIME_ZONE);
     for (const [index, block] of blocks.entries()) {
         const [blocker, blocked] = [users[index * 2], users[index * 2 + 1]];
         await befriend(blocker, blocked);
+        await uploadSteps(blocker, { [today]: 3_000 }, FRIEND_FIGHT_TIME_ZONE);
+        assert.deepEqual(await readableStepDays(blocked, blocker), [today], `friends share daily Steps ${index}`);
         await block();
         await ensureFriendFights(database, blocker);
         await ensureFriendFights(database, blocked);
         const rounds = await pairRounds(blocker, blocked);
         assert.deepEqual(rounds.map((round) => [round.state, round.paused]), [["cancelled", true]], `block ${index}`);
+        assert.deepEqual(await readableStepDays(blocked, blocker), [], `a block stops sharing daily Steps ${index}`);
     }
 });
 
@@ -337,6 +362,102 @@ test("a friend with no Steps on the last date completes once a later date is sto
     await uploadSteps(resting, { [day(3)]: 4_000, [day(1)]: 500 }, FRIEND_FIGHT_TIME_ZONE);
     assert.deepEqual(await memberScore(round.id, resting), { value: 4_000, complete: true },
         "no Steps on the last date: the next stored date shows it ended");
+});
+
+/** A 30-date round that ended `endedDaysAgo` days ago, from the pair's live round. */
+async function endedMonthRound(first: string, second: string, endedDaysAgo: number) {
+    await befriend(first, second);
+    const [round] = await pairRounds(first, second);
+    const day = (offset: number) => civilDayStamp(new Date(Date.now() - offset * 86_400_000), FRIEND_FIGHT_TIME_ZONE);
+    const dates = Array.from({ length: 30 }, (_, index) => day(endedDaysAgo + 29 - index));
+    await database`
+        update public.fights set starts_at = ${civilDayBounds(dates[0], FRIEND_FIGHT_TIME_ZONE).startsAt.toISOString()},
+            ends_at = ${civilDayBounds(dates[29], FRIEND_FIGHT_TIME_ZONE).endsAt.toISOString()}
+        where id = ${round.id}
+    `;
+    // A first Apple Health import sends today and the 6 days before, then the history oldest first.
+    const recent = Array.from({ length: 7 }, (_, index) => day(6 - index));
+    const standings = async () => {
+        const [fight] = await database<{ state: string }[]>`
+            select state::text from public.fights where id = ${round.id}
+        `;
+        const members = await database<{ user_id: string; value: number; rank: number }[]>`
+            select user_id, current_value::float8 as value, rank from public.fight_members
+            where fight_id = ${round.id} order by rank
+        `;
+        return { state: fight.state, members: members.map((member) => [member.user_id, member.value, member.rank]) };
+    };
+    return { round, dates, recent, standings };
+}
+
+function everyDay(days: string[], value: number) {
+    return Object.fromEntries(days.map((day) => [day, value]));
+}
+
+test("a friend's late first sync waits for their older days before the round closes", async (t) => {
+    const users = await createUsers(2);
+    const [sam, alex] = users;
+    t.after(() => removeUsers(users));
+    const { round, dates, recent, standings } = await endedMonthRound(sam, alex, 2);
+    await uploadSteps(sam, everyDay([...new Set([...dates, ...recent])], 8_000), FRIEND_FIGHT_TIME_ZONE);
+
+    await uploadSteps(alex, everyDay(recent, 10_000), FRIEND_FIGHT_TIME_ZONE);
+    assert.deepEqual(await memberScore(round.id, alex), { value: 50_000, complete: true }, "5 of 30 dates so far");
+    await closeDueFightsForUser(sam, admin, new Date(), database);
+    assert.deepEqual(await standings(), {
+        state: "awaiting_final_sync",
+        members: [[sam, 240_000, 1], [alex, 50_000, 2]],
+    }, "the rest of Alex's month is still on its way");
+    const tick = await closeDueFightsForUser(alex, admin, new Date(), database);
+    assert.ok(!tick.fightIds.includes(round.id), "a round held for missing dates is not recalculated every tick");
+
+    await uploadSteps(alex, everyDay(dates.filter((day) => !recent.includes(day)), 10_000), FRIEND_FIGHT_TIME_ZONE);
+    await closeDueFightsForUser(sam, admin, new Date(), database);
+    assert.deepEqual(await standings(), {
+        state: "final",
+        members: [[alex, 300_000, 1], [sam, 240_000, 2]],
+    }, "the whole month decides the winner");
+});
+
+test("a friend's date with no Steps holds the round for six hours, no longer", async (t) => {
+    const users = await createUsers(2);
+    const [sam, alex] = users;
+    t.after(() => removeUsers(users));
+    const { dates, recent, standings } = await endedMonthRound(sam, alex, 2);
+    const synced = [...new Set([...dates, ...recent])];
+    await uploadSteps(sam, everyDay(synced, 8_000), FRIEND_FIGHT_TIME_ZONE);
+    // Alex left the phone at home one day: Apple Health has nothing to send for it.
+    await uploadSteps(alex, everyDay(synced.filter((day) => day !== dates[10]), 7_000), FRIEND_FIGHT_TIME_ZONE);
+
+    await closeDueFightsForUser(sam, admin, new Date(), database);
+    assert.equal((await standings()).state, "awaiting_final_sync");
+    await closeDueFightsForUser(sam, admin, new Date(Date.now() + 5 * 3_600_000), database);
+    assert.equal((await standings()).state, "awaiting_final_sync");
+    await closeDueFightsForUser(sam, admin, new Date(Date.now() + 7 * 3_600_000), database);
+    assert.deepEqual(await standings(), {
+        state: "final",
+        members: [[sam, 240_000, 1], [alex, 203_000, 2]],
+    });
+});
+
+test("a history page that splits a round ended over a week ago still counts the rest of the round", async (t) => {
+    const users = await createUsers(2);
+    const [sam, alex] = users;
+    t.after(() => removeUsers(users));
+    const { dates, recent, standings } = await endedMonthRound(sam, alex, 10);
+    await uploadSteps(sam, everyDay([...dates, ...recent], 8_000), FRIEND_FIGHT_TIME_ZONE);
+    await closeDueFightsForUser(sam, admin, new Date(), database);
+    assert.equal((await standings()).state, "awaiting_final_sync", "the round has waited for Alex since it ended");
+
+    // Alex's first import: the recent page, then two history pages that meet inside the round.
+    await uploadSteps(alex, everyDay(recent, 10_000), FRIEND_FIGHT_TIME_ZONE);
+    await uploadSteps(alex, everyDay(dates.slice(0, 15), 10_000), FRIEND_FIGHT_TIME_ZONE);
+    await uploadSteps(alex, everyDay([...dates.slice(15), ...recent], 10_000), FRIEND_FIGHT_TIME_ZONE);
+    await closeDueFightsForUser(sam, admin, new Date(), database);
+    assert.deepEqual(await standings(), {
+        state: "final",
+        members: [[alex, 300_000, 1], [sam, 240_000, 2]],
+    });
 });
 
 test("each friend is scored by their own local days and completes once their last day is", async (t) => {
@@ -417,7 +538,7 @@ test(
 );
 
 test(
-    "switching to weekly ends the live round at its next 7-day mark and makes the next rounds 7 days; back to monthly runs to the month's end",
+    "switching to weekly ends the live round at its next 7-day mark and makes the next rounds 7 days; back to monthly runs to the end of the month the round started in",
     { skip: env.SUPABASE_CLIENT_ACCESS_CLOSED && "service-role fight updates fail with direct access closed" },
     async (t) => {
         const users = await createUsers(2);
@@ -449,7 +570,7 @@ test(
         const later = new Date(Date.parse(next.starts_at) + 3_600_000);
         await updateFight(owner, next.id, { friendRoundLength: "month" }, admin, later, database);
         const back = (await pairRounds(owner, friend)).find((item) => item.id === nextId);
-        assert.equal(back?.ends_at, round.ends_at, "the end of the month the pair started in");
+        assert.equal(back?.ends_at, round.ends_at, "the end of the month the round started in");
         assert.notEqual(await seriesSeconds(), 7 * 86_400, "the series is monthly again");
 
         const lastDay = new Date(Date.parse(round.ends_at) - 3_600_000);
@@ -461,6 +582,38 @@ test(
         const afterEnd = new Date(Date.parse(round.ends_at) + 60_000);
         await assert.rejects(updateFight(owner, next.id, { friendRoundLength: "month" }, admin, afterEnd, database),
             /This round has ended/);
+    },
+);
+
+test(
+    "back to monthly after a weekly round crossed into a new month keeps its end, and the next round fills that month",
+    { skip: env.SUPABASE_CLIENT_ACCESS_CLOSED && "service-role fight updates fail with direct access closed" },
+    async (t) => {
+        const users = await createUsers(2);
+        const [owner, friend] = users;
+        t.after(() => removeUsers(users));
+        await befriend(owner, friend);
+        const [round] = await pairRounds(owner, friend);
+        // The pair races weekly, and this round runs 28 Sep to 5 Oct.
+        await database`update public.fight_series set duration_seconds = ${7 * 86_400} where id = ${round.series_id}`;
+        await database`
+            update public.fights set starts_at = '2026-09-28T00:00:00Z', ends_at = '2026-10-05T00:00:00Z'
+            where id = ${round.id}
+        `;
+
+        await updateFight(friend, round.id, { friendRoundLength: "month" }, admin, new Date("2026-10-02T10:00:00Z"), database);
+        const [kept] = await pairRounds(owner, friend);
+        assert.equal(kept.ends_at, "2026-10-05T00:00:00.000Z",
+            "the September round keeps its 5 October end, so September's results don't wait for 1 November");
+        const [series] = await database<{ duration_seconds: number }[]>`
+            select duration_seconds from public.fight_series where id = ${round.series_id}
+        `;
+        assert.notEqual(series.duration_seconds, 7 * 86_400, "the series is monthly again");
+
+        const nextId = await mintNextRecurringFight(round.id, new Date("2026-10-05T00:00:01Z"), database);
+        const next = (await pairRounds(owner, friend)).find((item) => item.id === nextId);
+        assert.deepEqual([next?.starts_at, next?.ends_at], ["2026-10-05T00:00:00.000Z", "2026-11-01T00:00:00.000Z"],
+            "the next round runs to the end of October");
     },
 );
 
@@ -520,4 +673,25 @@ test("deleting an account cancels each friend round and keeps the series the fri
             (select count(*)::int from public.fights where id = ${owned.id}) as fights
     `;
     assert.deepEqual(gone, { series: 0, fights: 0 }, "what the account owned goes with it, as before");
+});
+
+test("reconnecting restores the partial month after a week crossed a month boundary", async (t) => {
+    const users = await createUsers(2);
+    const [owner, friend] = users;
+    t.after(() => removeUsers(users));
+    await befriend(owner, friend);
+    const [week] = await pairRounds(owner, friend);
+    const month = calendarMonthWindow(new Date(), FRIEND_FIGHT_TIME_ZONE);
+    const boundary = new Date(Math.min(Date.now() - 1, Date.parse(month.startsAt) + 4 * 86_400_000));
+    await database`
+        update public.fights set state = 'awaiting_final_sync',
+            starts_at = ${boundary}::timestamptz - interval '7 days', ends_at = ${boundary} where id = ${week.id}
+    `;
+    const partial = await mintNextRecurringFight(week.id, new Date(), database);
+    await changeFriendship(owner, friend, "remove", database);
+    await befriend(friend, owner);
+    assert.deepEqual((await pairRounds(owner, friend)).map((row) => [row.id, row.state, row.ends_at]), [
+        [week.id, "awaiting_final_sync", boundary.toISOString()],
+        [partial, "live", month.endsAt],
+    ]);
 });

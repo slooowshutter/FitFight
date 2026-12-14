@@ -1,22 +1,14 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import type { Sql } from "postgres";
 import { z } from "zod";
-import { canAdministerFights } from "@/lib/admin/can-administer-fights";
 import { isFitFightAdmin } from "@/lib/admin/is-fitfight-admin";
 import { ApiError, ERROR_CODES } from "@/lib/http";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { authProjects } from "@/lib/supabase/auth-projects";
 import { createDatabaseClient } from "@/lib/supabase/postgres";
+import { adminDashboardIdentitySchema } from "@/lib/types/admin/admin-dashboard";
 import {
-    adminDashboardIdentityRowSchema,
-    adminDashboardIdentitySchema,
-    adminDashboardLinkedAccountSchema,
-    adminDashboardProductionAdminRowSchema,
-    type AdminDashboardAdmin,
-} from "@/lib/types/admin/admin-dashboard";
-import {
-    fitFightAdminProfileSchema,
-    fitFightAdminUserIdValues,
+    fitFightAdminIdentityRowSchema,
     type FitFightAdminViewer,
 } from "@/lib/types/admin/fitfight-admin";
 
@@ -105,68 +97,58 @@ export async function verifyUser(request: Request): Promise<AuthedUser> {
     );
 }
 
+/**
+ * A live profile's Apple and Google sign-in emails, the only emails that can make someone the FitFight admin. The
+ * account's own email field never counts. They count only on an account with no password and no other kind of
+ * sign-in: staging confirms typed email sign-ups at once, and Supabase then joins a later Apple or Google sign-in with
+ * the same email to that account. A Google email counts only when Google verified it; Supabase records every Apple
+ * email as verified, so that flag says nothing for Apple. A deleted or missing profile is refused.
+ */
 export async function readAdminViewer(
     userId: string,
-    admin: SupabaseClient = createAdminClient(),
+    database: Sql = createDatabaseClient(),
 ): Promise<FitFightAdminViewer> {
-    const { data, error } = await admin
-        .from("profiles")
-        .select("handle")
-        .eq("id", userId)
-        .is("deleted_at", null)
-        .maybeSingle();
-    if (error) {
-        throw new ApiError(
-            500,
-            ERROR_CODES.db_error,
-            "Could not verify account",
-        );
-    }
-    const profile = fitFightAdminProfileSchema.safeParse(data);
-    if (!profile.success) {
+    const rows = await database`
+        select identity.identity_data->>'email' as email
+        from public.profiles as profile
+        join auth.users as account on account.id = profile.id
+        left join auth.identities as identity
+            on identity.user_id = profile.id
+            and identity.provider in ('apple', 'google')
+            and (identity.provider = 'apple' or identity.identity_data->>'email_verified' = 'true')
+            and coalesce(account.encrypted_password, '') = ''
+            and not exists (
+                select 1 from auth.identities as other
+                where other.user_id = profile.id and other.provider not in ('apple', 'google')
+            )
+        where profile.id = ${userId} and profile.deleted_at is null
+    `;
+    if (rows.length === 0) {
         throw new ApiError(
             401,
             ERROR_CODES.profile_missing,
             "Invalid or deleted account",
         );
     }
-
-    const userResult = await admin.auth.admin.getUserById(userId);
-    if (userResult.error || !userResult.data.user) {
-        throw new ApiError(
-            500,
-            ERROR_CODES.db_error,
-            "Could not verify account",
-        );
-    }
-
-    const user = userResult.data.user;
-    // User-editable metadata must never grant admin access.
-    const emails = user.email && user.email_confirmed_at ? [user.email] : [];
-    return { handle: profile.data.handle, emails };
+    return {
+        emails: rows.flatMap((row) => fitFightAdminIdentityRowSchema.parse(row).email ?? []),
+    };
 }
 
 /**
- * The dashboard reads aggregates and its Users table, read-only. A login from the other FitFight
- * project (an App Store build signs in to production) is accepted when the same Apple or Google
- * account owns an admin profile here, so Marc never signs in twice. Returns the admin's account
- * here and its Apple and Google accounts for `verifyProductionDashboardAdmin`.
+ * A production login can read the dashboard on the preview server. The other direction is closed.
+ * Production Auth returns identities but omits passwords. Reject any non-provider identity, including email.
  */
-export async function verifyDashboardAdmin(request: Request): Promise<AdminDashboardAdmin> {
+export async function verifyDashboardAdmin(request: Request): Promise<void> {
     const project = request.headers.get("x-fitfight-auth-project");
     const own = new URL(z.string().url().parse(process.env.NEXT_PUBLIC_SUPABASE_URL)).hostname.split(".")[0];
     if (!project || project === own) {
         const { userId } = await verifyUser(request);
-        if (isFitFightAdmin(await readAdminViewer(userId))) {
-            const rows = await createDatabaseClient()`
-                select provider, provider_id as subject
-                from auth.identities
-                where user_id = ${userId} and provider in ('apple', 'google')
-            `;
-            return { userId, identities: rows.map((row) => adminDashboardIdentityRowSchema.parse(row)) };
-        }
+        if (isFitFightAdmin(await readAdminViewer(userId))) return;
     } else {
-        const other = authProjects[project];
+        // Only a production login crosses over. Staging confirms typed email sign-ups at once, so a staging account
+        // with an admin's Apple email may also hold a stranger's password; production confirms every email.
+        const other = project === "pvqntpteehdvhqyctwum" ? authProjects[project] : undefined;
         if (!other) {
             throw new ApiError(401, ERROR_CODES.unauthorized, "Unknown sign-in project");
         }
@@ -176,68 +158,17 @@ export async function verifyDashboardAdmin(request: Request): Promise<AdminDashb
         if (error || !data.user) {
             throw new ApiError(401, ERROR_CODES.unauthorized, "Invalid or expired token");
         }
-        const linked = (data.user.identities ?? [])
-            .filter((identity) => identity.provider === "apple" || identity.provider === "google")
-            .map((identity) => adminDashboardIdentitySchema.parse(identity));
-        if (linked.length > 0) {
-            const sql = createDatabaseClient();
-            const rows = await sql`
-                select distinct identity.user_id::text as user_id
-                from auth.identities as identity
-                join unnest(
-                    ${linked.map((identity) => identity.provider)}::text[],
-                    ${linked.map((identity) => identity.identity_data.sub)}::text[]
-                ) as account(provider, subject)
-                    on account.provider = identity.provider and account.subject = identity.provider_id
-            `;
-            for (const row of rows) {
-                const userId = adminDashboardLinkedAccountSchema.parse(row).user_id;
-                if (isFitFightAdmin(await readAdminViewer(userId))) {
-                    return {
-                        userId,
-                        identities: linked.map((identity) => ({
-                            provider: identity.provider,
-                            subject: identity.identity_data.sub,
-                        })),
-                    };
+        const identities = data.user.identities ?? [];
+        const emails: string[] = [];
+        if (identities.every((identity) => identity.provider === "apple" || identity.provider === "google")) {
+            for (const identity of identities) {
+                const { provider, identity_data } = adminDashboardIdentitySchema.parse(identity);
+                if (identity_data.email && (provider === "apple" || identity_data.email_verified)) {
+                    emails.push(identity_data.email);
                 }
             }
         }
+        if (isFitFightAdmin({ emails })) return;
     }
     throw new ApiError(403, ERROR_CODES.forbidden, "Only the FitFight admin can open the dashboard");
-}
-
-/**
- * Production data read by another project's server needs one more proof: one of Marc's fixed
- * account IDs (in code or `FITFIGHT_ADMIN_USER_ID`), or an admin profile in production with the same
- * account ID (beta accounts copied to production kept theirs) or the same Apple ID on file.
- * Supabase keeps the auth schema out of reach of the read-only analytics user, so the
- * production lookup reads only public and private tables.
- */
-export async function verifyProductionDashboardAdmin(
-    admin: AdminDashboardAdmin,
-    production: Sql,
-): Promise<void> {
-    const userId = admin.userId.toLowerCase();
-    if (canAdministerFights(userId) || fitFightAdminUserIdValues.some((id) => id === userId)) return;
-    const appleSubjects = admin.identities
-        .filter((identity) => identity.provider === "apple")
-        .map((identity) => identity.subject);
-    const rows = await production`
-        select p.handle
-        from public.profiles as p
-        where p.deleted_at is null
-            and (
-                p.user_id = ${admin.userId}::uuid
-                or p.user_id in (
-                    select apple.user_id from private.apple_sign_in_tokens as apple
-                    where apple.apple_subject = any(${appleSubjects}::text[])
-                )
-            )
-    `;
-    for (const row of rows) {
-        const { handle } = adminDashboardProductionAdminRowSchema.parse(row);
-        if (isFitFightAdmin({ handle, emails: [] })) return;
-    }
-    throw new ApiError(403, ERROR_CODES.forbidden, "Your account isn't the FitFight admin in production");
 }

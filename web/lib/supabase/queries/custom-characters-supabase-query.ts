@@ -25,6 +25,13 @@ import {
     type CustomCharacterStage,
 } from "@/lib/types/ai/custom-character";
 
+/**
+ * Each free retry or new description after a failure is a new paid drawing, so a purchase gets six failed or
+ * cancelled ones at most. Past that the character needs support, which every app shows instead of Try again.
+ */
+const retryLimitReached = (attempts: CustomCharacterAttempt[]) =>
+    attempts.filter((item) => ["failed", "cancelled"].includes(item.status)).length >= 6;
+
 /** A current app asks for three portraits; slot 1 reuses the purchase key that older checks expect. */
 async function saveCustomCharacterDescription(
     sql: TransactionSql,
@@ -79,13 +86,14 @@ export async function readCustomCharacterStore(
     const characters = purchases.map((purchase) => {
         const avatar = latest.get(`${purchase.id}:avatar`);
         const fitness = latest.get(`${purchase.id}:fitness`);
+        const exhausted = retryLimitReached(attempts.filter((item) => item.resource_id === purchase.id));
         const candidates = portraits.filter((portrait) => portrait.purchase_id === purchase.id).map((portrait) => {
             const attempt = attempts.find((item) => item.idempotency_key === portrait.action_key);
             const status = !attempt || ["starting", "pending", "running"].includes(attempt.status)
                 ? "pending" as const
                 : attempt.status === "completed"
                   ? "completed" as const
-                  : attempt.status === "start_unconfirmed" ? "needs_support" as const : "failed" as const;
+                  : attempt.status === "start_unconfirmed" || exhausted ? "needs_support" as const : "failed" as const;
             return { portrait, attempt, status };
         });
         // Older purchases have no portrait rows: their single completed portrait is the chosen one.
@@ -93,7 +101,7 @@ export async function readCustomCharacterStore(
             ? candidates.find((candidate) => candidate.portrait.selected_at !== null)?.attempt
             : avatar?.status === "completed" ? avatar : undefined;
         const settledPhase = (attempt: CustomCharacterAttempt, running: "portraits" | "poses") =>
-            attempt.status === "start_unconfirmed"
+            attempt.status === "start_unconfirmed" || (exhausted && ["failed", "cancelled"].includes(attempt.status))
                 ? "needs_support" as const
                 : attempt.status === "failed" || attempt.status === "cancelled" ? "retryable" as const : running;
         const states = candidates.map((candidate) => candidate.status);
@@ -295,8 +303,7 @@ export async function prepareCustomCharacterStage(
                 from private.ai_requests where resource_id = ${purchaseId} and workflow in ('avatar', 'fitness')
                 order by created_at desc`,
         );
-        // NOTE: each free retry or new description after a failure is a new paid Blend run, so a purchase gets a bounded number of them.
-        if ((input.retry || (input.description && input.description !== purchase.description)) && attempts.filter((item) => ["failed", "cancelled"].includes(item.status)).length >= 6)
+        if ((input.retry || (input.description && input.description !== purchase.description)) && retryLimitReached(attempts))
             throw new ApiError(409, "character_retry_limit", "This character needs support before another retry");
         let avatar = attempts.find((item) => item.workflow === "avatar");
         const fitness = attempts.find((item) => item.workflow === "fitness");
@@ -344,7 +351,7 @@ export async function prepareCustomCharacterStage(
             }
             avatar = attemptFor(selected.action_key);
         } else if (input.description && input.description !== purchase.description) {
-            // A portrait that Blend failed or cancelled has no image to keep, so a new description starts a new portrait.
+            // A portrait that failed or was cancelled has no image to keep, so a new description starts a new portrait.
             if (!avatar || !["failed", "cancelled"].includes(avatar.status))
                 throw new ApiError(409, "ai_request_conflict", "This purchase already has a character description");
             const key = randomUUID();

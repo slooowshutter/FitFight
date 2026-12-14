@@ -148,6 +148,8 @@ export async function createFight(
             )
             returning id
         `;
+        // A private fight waits for everyone's final Steps. Strangers join a public one, so it
+        // closes 24 hours after the end: one who stops syncing cannot hold the result forever.
         const [fight] = await sql<Pick<FightRow, "id" | "state">[]>`
             insert into public.fights (
                 owner_id, name, state, starts_at, ends_at, time_zone, metric,
@@ -159,7 +161,7 @@ export async function createFight(
                 ${input.outcomeRule}, ${input.goalPolicy}, ${input.defaultGoalValue ?? null}, ${input.stakeKind},
                 ${input.stakeMinor ?? null},
                 ${input.stakeKind === "money" ? input.currency : (input.currency ?? null)},
-                ${stored.actionText}, ${series.id}, false
+                ${stored.actionText}, ${series.id}, ${input.visibility === "joinable"}
             )
             returning id, state::text as state
         `;

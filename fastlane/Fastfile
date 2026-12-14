@@ -214,7 +214,10 @@ def available_app_releases(app, registered, previous)
     live = app.get_app_store_versions(
         filter: { platform: "IOS", appVersionState: "READY_FOR_DISTRIBUTION" }, includes: "build"
     ).max_by { |version| Gem::Version.new(version.version_string) }
-    candidate = app.get_latest_app_store_version(platform: "IOS", includes: "build")
+    # Fastlane's latest-version helper discards the time. Apple created 1.4.0 and 1.5.0 on the same Pacific date.
+    candidate = app.get_app_store_versions(
+        filter: { platform: "IOS" }, includes: "build"
+    ).max_by { |version| Gem::Version.new(version.version_string) }
     manifest = {}
     { "staging" => staging, "prod" => live&.build }.each do |channel, build|
         version = marketing_version(channel == "staging" ? build&.app_version : live&.version_string)

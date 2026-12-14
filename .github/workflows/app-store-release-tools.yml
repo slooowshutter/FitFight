@@ -23,10 +23,10 @@ jobs:
               with:
                   ruby-version: "3.3"
                   bundler-cache: true
-            - name: Update App Review notes and verify the 1.5.0 listing
+            - name: Audit current release metadata and screenshots
               env:
                   FITFIGHT_RELEASE_VERSION: "1.5.0"
                   APP_STORE_CONNECT_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
                   APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
                   APP_STORE_CONNECT_API_KEY: ${{ secrets.APP_STORE_CONNECT_API_KEY }}
-              run: bundle exec ruby scripts/app-store-release-audit.rb review-notes
+              run: bundle exec ruby scripts/app-store-release-audit.rb audit

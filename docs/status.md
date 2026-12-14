@@ -6,6 +6,16 @@ Do **not** restore removed surfaces. Do **not** build Strava, Active Minutes, Wo
 
 ---
 
+## App Store 1.5.0 draft, 14 Dec 2026
+
+Apple lists 1.4.0 (240) as Ready for Distribution. The
+[1.5.0 draft check](https://github.com/slooowshutter/FitFight/actions/runs/49237960957)
+confirmed `AFTER_APPROVAL`, both sets of six complete screenshots, the English
+and French release notes, the updated review steps and complete contact details.
+Both consumables are approved. The [published privacy label](https://apps.apple.com/us/app/id6804230516)
+matches all 14 data types and their purposes in the 1.5.0 manifest. This check
+did not select a build or submit the draft.
+
 ## App Store 1.4.0 submitted for review, 13 Dec 2026
 
 [Apple confirmed submission](https://github.com/slooowshutter/FitFight/actions/runs/49136343072)

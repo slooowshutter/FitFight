@@ -73,7 +73,7 @@ end
 abort "Missing #{release_version} draft" unless version
 selected_build = read.call("appStoreVersions/#{version.fetch('id')}/build")
 puts JSON.generate({ selected_build: selected_build && selected_build.fetch("attributes").slice("version", "processingState", "usesNonExemptEncryption") })
-if ["configure", "prepare", "draft", "review-notes", "submit"].include?(mode)
+if ["configure", "prepare", "draft", "submit"].include?(mode)
     abort "The draft is no longer editable" unless %w[PREPARE_FOR_SUBMISSION DEVELOPER_REJECTED].include?(version.dig("attributes", "appStoreState"))
     abort "Expected an explicit production build number" if mode == "submit" && !production_build
     if production_build
@@ -117,8 +117,6 @@ if ["configure", "prepare", "draft", "review-notes", "submit"].include?(mode)
                 data: { type: "appStoreVersionLocalizations", id: locale.fetch("id"), attributes: listing.fetch(locale.dig("attributes", "locale")) }
             })
         end
-    end
-    if mode == "draft" || mode == "review-notes"
         notes = File.read(File.expand_path("../docs/app-store/review-notes.md", __dir__))
             .split("## Paste into App Review Notes").last.split("\n## ").first
             .lines.grep(/\A>/).map { |line| line.sub(/\A> ?/, "") }.join.strip
@@ -126,8 +124,6 @@ if ["configure", "prepare", "draft", "review-notes", "submit"].include?(mode)
         detail = read.call("appStoreVersions/#{version.fetch('id')}/appStoreReviewDetail")
         abort "Missing App Review contact details" unless detail
         read.call("appStoreReviewDetails/#{detail.fetch('id')}", { data: { type: "appStoreReviewDetails", id: detail.fetch("id"), attributes: { notes: notes } } })
-    end
-    if mode == "draft"
         require "fastlane"
         require "deliver"
         require "spaceship"

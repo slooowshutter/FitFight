@@ -30,6 +30,14 @@ version is 1.4.0 (240). The release workflow is back in read-only mode.
 - Staging lists 1.1.1 (201) for friends and 1.5.0 (241) for review and
   internal tests. Both environments keep updates optional.
 
+At 09:32 UTC on 14 Dec, [production](https://fitfight.app/api/app-release)
+reported 1.4.0 (240) for the public and 1.5.0 (242) for App Review with
+`enforced: false`. [The publisher fix](https://github.com/slooowshutter/FitFight/pull/466)
+on `develop` compares version numbers because Apple created both versions on
+the same Pacific date. [The refresh](https://github.com/slooowshutter/FitFight/actions/runs/49254939215)
+published the review build. [The read-only Apple check](https://github.com/slooowshutter/FitFight/actions/runs/49253735588)
+confirmed selected build 242, `WAITING_FOR_REVIEW` and `AFTER_APPROVAL`.
+
 ## App Store 1.5.0 draft, 14 Dec 2026
 
 Apple lists 1.4.0 (240) as Ready for Distribution. The

@@ -19,7 +19,7 @@ Read this first, then `docs/`. Marc talks from his phone, often transcribing. Be
 - **Never say "AI" to users** (or "IA" in French): app copy, error messages the app or web shows, the mirror, release notes, App Store text. Say what happens instead ("we draw", "drawing is busy"). Internal names and comments may keep `ai`. Marc's rule, 20 Oct 2026.
 - Version label shows at the **top of Profile** only (not the nav bar), e.g. `1.1.1 · build N · staging · 15 Sep`. Do not show it on Fights, New, Feed, or Feedback.
 - Permanent **Versions** button: under Profile → Settings. Keep the version label on Profile. Every user-facing ship adds a `ReleaseNote` in `FitFight/Changelog.swift` (same marketing version, new date/notes).
-- Marketing version is **1.5.0**. Production runs 1.4.0 (240). Each new App Store version raises the **second** number and resets the third (1.5.0 → 1.6.0), as Marc asked on 15 Oct 2026, unless he names a number. Do not upload 1.4.0 or earlier. The TestFlight, App Store and release-tools workflows must set `FITFIGHT_RELEASE_VERSION` to 1.5.0. CI still increments the **build number**. Changelog rows reuse `1.5.0` until Marc asks for the next version.
+- Marketing version is **1.6.0**. Production runs 1.5.0 (242). Each new App Store version raises the **second** number and resets the third (1.6.0 → 1.7.0), as Marc asked on 15 Oct 2026, unless he names a number. Do not upload 1.5.0 or earlier. The TestFlight, App Store and release-tools workflows must set `FITFIGHT_RELEASE_VERSION` to 1.6.0. CI still increments the **build number**. Changelog rows reuse `1.6.0` until Marc asks for the next version.
 - Agents submit to the App Store for Marc. Before the next submission, update App Store Connect → App Privacy for PostHog analytics and session replay: see [privacy compliance](docs/app-store/privacy-compliance.md#app-privacy).
 - Every App Store version must **automatically release after Apple approves it** (`AFTER_APPROVAL`), as requested by Marc on 17 Sep 2026. Save that setting when preparing the version and verify it when submitting for review. Existing authorization requirements for PRs, merges, and review submission still apply.
 - **Never put a background behind a character.** Every character picture (stock animals, Specials, custom characters) is already a transparent PNG, so the app draws it straight on the screen: no circle, ring, disc, fill, border or tile in SwiftUI, the web app or the mirror. Custom characters included: they are art, not a profile photo. Only a real photo or initials fallback sits in the `FFAvatar` circle. Marc's rule, 18 Oct 2026, after asking many times.
@@ -48,7 +48,7 @@ Before changing an API, native API model, or database schema, read [API compatib
 Current map: [`docs/status.md`](docs/status.md). Sign-in, username, direct-username Steps challenges, Apple Health aggregate sync, invitations, and standings work on staging.
 
 - Native SwiftUI iOS app, scheme `FitFight`, bundle ID `com.fitfight.mvp`.
-- First TestFlight upload **succeeded** (build `0.1.0 (1)`). Next prepared release/TestFlight marketing version: **1.5.0**. See `docs/status.md` for uploaded builds and availability.
+- First TestFlight upload **succeeded** (build `0.1.0 (1)`). Next prepared release/TestFlight marketing version: **1.6.0**. See `docs/status.md` for uploaded builds and availability.
 - Staging TestFlight only on push/merge to `preview` (optional manual `workflow_dispatch` on that branch). No daily cron. Feature branches and `develop` do not upload. `main` never uploads to TestFlight.
 - Simulator compile on every PR.
 - Approved design source remains in `docs/design/source/`. The app uses Night/Day and one fixed semantic palette.
@@ -83,6 +83,7 @@ Product ideas go in the [Notion Product Backlog](https://app.notion.com/p/3d3890
 
 ## Cursor Bugbot reviews
 
+- Marc disabled Bugbot for FitFight on 14 Dec 2026. While it is off, do not request it manually or wait for it. Keep all other checks and merge approvals. The routing and review rules below apply if Marc enables it again.
 - When Marc explicitly asks for a PR, Cursor cloud agents, including Grok, add the `origin:cursor` label. Preserve that label when another agent takes over the work. Conductor/Astra PRs do not get the label just for using AI.
 - The selective review workflow requests Bugbot for ready PRs into `preview` or `main`, PRs labeled `origin:cursor`, and same-repository `cursor/*` branches. It retains the label on detected Cursor branches so a later rename does not lose the review policy.
 - Once selective routing is activated, Conductor/Astra PRs into `develop` do not need to wait for an optional Bugbot run. Cursor-origin PRs and release PRs need their review completed and findings handled before merging. Existing test and merge authorization rules still apply.
@@ -92,7 +93,7 @@ Product ideas go in the [Notion Product Backlog](https://app.notion.com/p/3d3890
 
 1. Branch off `develop`. Only when Marc explicitly asks for a PR, open it **into `develop`**. Do not PR into `preview` or `main` unless Marc is cutting that release.
 2. Add new `.swift` files to `FitFight.xcodeproj/project.pbxproj` (explicit file list, not a synchronized group). JSON in `DesignSystem/` must also be in the Resources build phase.
-3. If users will see it: update [the app mirror](docs/design/source/kit/app.html) to match, and append a `ReleaseNote` in `Changelog.swift` using the current `MARKETING_VERSION` (`1.5.0`). Do **not** change `MARKETING_VERSION` in `project.pbxproj` unless Marc asks or Apple closed the train. CI bumps the build number.
+3. If users will see it: update [the app mirror](docs/design/source/kit/app.html) to match, and append a `ReleaseNote` in `Changelog.swift` using the current `MARKETING_VERSION` (`1.6.0`). Do **not** change `MARKETING_VERSION` in `project.pbxproj` unless Marc asks or Apple closed the train. CI bumps the build number.
 4. Don’t ask Marc to open Xcode or his Mac. Feature-branch and `develop` pushes do not upload TestFlight. A staging build uploads when the change lands on `preview`. Then he opens TestFlight → Update. Do not ask him to Run workflow.
 5. Shipping to production is Marc merging `preview` → `main`. Agents do not do that unless he said so in that chat.
 6. Merged feature branches are deleted by CI. `main`, `develop`, `preview`, and `testflight-latest` stay. Do not enable GitHub’s “Automatically delete head branches.”

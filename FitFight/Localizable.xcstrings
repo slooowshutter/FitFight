@@ -1,6 +1,16 @@
 {
     "sourceLanguage": "en",
     "strings": {
+        "When several old fights close at once, you can still see the results in History without a burst of late alerts.": {
+            "localizations": {
+                "fr": {
+                    "stringUnit": {
+                        "state": "translated",
+                        "value": "Si plusieurs anciens défis se terminent en même temps, vous pouvez consulter les résultats dans l’historique sans recevoir une série de notifications tardives."
+                    }
+                }
+            }
+        },
         "Your 10K streak now checks the date of your steps after midnight. We also fixed a mix-up when a purchase arrives late.": {
             "localizations": {
                 "fr": {

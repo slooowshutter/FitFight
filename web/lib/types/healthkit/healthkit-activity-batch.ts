@@ -103,6 +103,7 @@ export const healthKitAffectedSampleSchema = z.object({
 export const healthKitDayTotalSchema = z
     .object({
         metric: healthKitTotalMetricSchema,
+        fight_steps: z.number().int().min(0).max(MAX_TOTAL_VALUE).optional(),
         day: z.string().refine(isCivilDay, "must be YYYY-MM-DD"),
         starts_at: dateTimeSchema,
         ends_at: dateTimeSchema,
@@ -111,6 +112,9 @@ export const healthKitDayTotalSchema = z
     })
     .strict()
     .superRefine((value, context) => {
+        if (value.fight_steps !== undefined && value.metric !== "steps") {
+            context.addIssue({ code: z.ZodIssueCode.custom, path: ["fight_steps"], message: "Only Steps have a Fight total" });
+        }
         if (value.unit !== healthKitTotalUnitByMetric[value.metric]) {
             context.addIssue({
                 code: z.ZodIssueCode.custom,

@@ -26,7 +26,7 @@ These are the recommended calls that will still look sensible in a year:
 7. **Synchronize the approved activity history after one clear Collection consent.** Query exact active/ending Fight windows and cumulative checkpoints for scoring. Import accessible Apple-merged daily Steps for personal history, and keep a legacy Steps mirror for installed clients. Since 14 Oct 2026 the native app uploads no other activity type, workout summary, or individual sample; the server still accepts them from older builds.
 8. **Make data sharing part of Fight acceptance.** Accepting a Fight authorizes its relevant stored Metric and selected Data source to produce a derived score visible to the other members; it does not require a second granular health-permission flow.
 9. **Use one scoring Data source per member, per Metric, per Fight.** Do not add Apple Health steps to Garmin steps or a WHOOP workout to its Strava copy. Show the chosen source so everyone understands the comparison.
-10. **Keep one authoritative representation per calculation.** Apple's merged Fight-window Steps total and same-revision checkpoints determine scores and charts. Apple-merged daily totals determine personal activity; workout summaries determine workout counts and duration. Keep local per-type anchors and upload explicit sample and workout deletion IDs for correction. Retain limited sample source metadata privately. Do not upload per-source statistics or GPS routes.
+10. **Keep one authoritative representation per calculation.** The round's [Apple Health scoring rule](backend.md#fight-steps-and-whoop-overlap) determines scores and same-revision chart checkpoints. Apple-merged daily totals determine personal activity; workout summaries determine workout counts and duration. Keep local per-type anchors and upload explicit sample and workout deletion IDs for correction. Retain limited sample source metadata privately. Do not upload per-source statistics or GPS routes.
 11. **Use durable jobs and idempotent processing.** Webhooks are hints, delivery can repeat or arrive out of order, and provider data can be edited or deleted.
 12. **Compose each Fight from Measure, Score, and Result while shipping Steps first.** Add a Measure or Score operation once instead of creating a new type for every combination. The server exposes only reviewed combinations, not arbitrary formulas. Numeric Metrics still share canonical Observation storage; Activities later share a separate generic activity model. See [`fight-rules.md`](fight-rules.md).
 13. **Keep stakes informational in v1.** FitFight records the agreed outcome but does not hold funds, operate a wallet, or automatically pay winners until legal, payments, and App Store review are complete.
@@ -319,7 +319,7 @@ Do not allow anonymous users into real Fights. A local demo may use fixtures, bu
 When a User connects Apple Health, FitFight asks for ongoing Collection consent.
 Once accepted, the approved collector:
 
-- Queries Apple-merged cumulative Steps for each live or awaiting-final-sync Fight window and its same-revision chart checkpoints.
+- Applies the rule selected by the Fight start to the window total and its cumulative chart checkpoints.
 - Imports accessible merged daily Steps history once, then rereads from 7 days before the last acknowledged upload. Finished days stopped changing within 6 days of midnight in staging Fight data (14 Oct 2026).
 - Uploads no other activity type, workout summary, or individual sample (14 Oct 2026). Older builds may still send them.
 - Retries acknowledged pages on failure; a server intake acknowledgement advances the local checkpoint even when processing remains pending.
@@ -339,7 +339,7 @@ Accepting a Fight does not ask the User to re-grant each individual health field
 - Use of relevant already-collected and newly synchronized data inside the Fight window
 - Sharing their derived score, selected target, provider/source label, and freshness with the named Fight members
 
-Acceptance may occur before or during `live`. A late member is scored from the common `starts_at`, not from `accepted_at`; FitFight asks Apple for the merged aggregate over the accessible common Fight window. If the source cannot provide complete history, the member remains eligible but is visibly incomplete.
+Acceptance may occur before or during `live`. A late member is scored from the common `starts_at`, not from `accepted_at`; FitFight reads Apple Health over the accessible common Fight window using that round's rule. If the source cannot provide complete history, the member remains eligible but is visibly incomplete.
 
 If the required source is disconnected or the Metric was never authorized, acceptance contains one clear “Connect Steps” prerequisite. Otherwise it is a normal Fight acceptance, not another privacy questionnaire.
 
@@ -403,7 +403,7 @@ attribution()
 
 Apple Health is a hub, not a guarantee that every manufacturer's cloud is current. WHOOP can export workouts and optional steps to Apple Health, while Garmin documents that Garmin Connect must be open in the foreground to transfer data to Apple Health ([WHOOP Apple Health](https://support.whoop.com/s/article/Apple-Health-Integration?language=en_US), [Garmin Apple Health](https://support.garmin.com/en-AU/?faq=lK5FPB9iPF5PXFkIpFlFPA)). FitFight must show freshness rather than claim “automatic” without qualification.
 
-Apple Health also lets users prioritize multiple sources. FitFight uses the default merged HealthKit cumulative statistic as the v1 Steps total and never naïvely sums raw sources. It queries each exact Fight interval directly; merged daily buckets may accompany the request for charts but never replace that interval total. The collector uses per-type anchored queries to send individual samples and explicit deletions. It does not use `separateBySource` to construct scores; selected source and device fields are retained as private provenance. The UI therefore says **Apple Health**, not “Apple Watch” or another contributing device ([Apple Health sources](https://support.apple.com/en-lamr/108779)).
+Apple Health also lets users prioritize multiple sources. Earlier rounds keep the merged HealthKit statistic. After the [scoring cutoff](backend.md#fight-steps-and-whoop-overlap), the phone counts the higher of each WHOOP entry and the Apple-merged Steps from other sources over the same period. It queries each exact Fight interval directly; merged daily buckets may accompany the request for charts but never replace that interval total. The collector uses per-type anchored queries to send individual samples and explicit deletions. It does not use `separateBySource` to construct scores; selected source and device fields are retained as private provenance. The UI therefore says **Apple Health**, not “Apple Watch” or another contributing device ([Apple Health sources](https://support.apple.com/en-lamr/108779)).
 
 ### Direct WHOOP
 
@@ -549,11 +549,11 @@ For a future direct cloud provider, the worker refreshes tokens if necessary, fe
 
 ### Layer 3: normalization
 
-Future direct-provider adapters produce canonical Observations with units and intervals. For v1 Apple Health Steps, validation instead checks the authenticated User, accepted membership, server-issued Fight window and cutoff, relevant chart days, units, and non-negative integer totals. FitFight trusts Apple's merged result and does not reconstruct it from raw records.
+Future direct-provider adapters produce canonical Observations with units and intervals. For v1 Apple Health Steps, validation instead checks the authenticated User, accepted membership, server-issued Fight window and cutoff, relevant chart days, units, and non-negative integer totals. The server validates the rule and accepts aggregate Steps from the phone. Individual HealthKit records stay on the phone for this calculation.
 
 ### Layer 4: aggregation
 
-Apple computes the v1 Steps aggregate. The exact `starts_at...cutoff_at` cumulative statistic becomes the per-member Fight snapshot and is authoritative for scoring. The final cumulative checkpoint and score reuse the same query. The first Fight day is its own exact query from `starts_at`; later days come from one shared merged daily read per Fight time zone, so overlapping Fights never reread a day. Earlier checkpoints never exceed the score. Their differences supply daily charts. Legacy Apple-merged calendar buckets cannot overwrite the score or supply a new chart. Live values remain provisional because Apple may incorporate a late device sync, edit, or deletion; finished Fights freeze the exact-window snapshot at `ends_at`. Future interval Metrics must still split at Fight boundaries before aggregation.
+For window-based Fights, the phone applies the round's scoring rule to the exact `starts_at...cutoff_at` interval. The result becomes the member's Fight snapshot. The final cumulative checkpoint and score reuse the same query. The first Fight day is its own exact query from `starts_at`; later checkpoints share daily reads by rule and Fight time zone. Earlier checkpoints never exceed the score. Their differences supply daily charts. Legacy Apple-merged calendar buckets cannot overwrite the score or supply a new chart. Live values remain provisional because Apple may incorporate a late device sync, edit, or deletion; finished Fights freeze the exact-window snapshot at `ends_at`. Future interval Metrics must still split at Fight boundaries before aggregation.
 
 ### Layer 5: scoring
 

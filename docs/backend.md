@@ -1,6 +1,6 @@
 # Backend
 
-Production scoring Metric is **Steps**. The native app sends Apple's merged
+Production scoring Metric is **Steps**. The native app sends Apple Health
 Fight-window totals and checkpoints through the existing `/api/v1/healthkit/steps`
 contract. The prepared activity pipeline also accepts merged daily totals,
 workout summaries, and explicit workout deletion IDs through
@@ -13,6 +13,48 @@ Postgres RPCs.
 
 Hosted production (no secrets): https://pvqntpteehdvhqyctwum.supabase.co  
 Hosted staging / git `develop` (no secrets): https://zstzbfocunthczzubggz.supabase.co
+
+## Fight Steps and WHOOP overlap
+
+The server adds `source_steps_from` to `GET /api/v1/provider-uploads/context`
+after [public availability](shipping.md#optional-updates-and-database-rollout).
+Each round uses the rule in effect at `starts_at`. Acceptance, upload and app
+installation times do not move a round to another rule.
+
+- Earlier rounds use the original Apple Health total. Finished scores stay frozen.
+- For later rounds, the phone queries Apple's cumulative Steps without WHOOP.
+  It compares each WHOOP entry with that merged total over the full entry.
+  It keeps the larger count. For 15,000 WHOOP steps and 500 other steps, the
+  score is 15,000. The 500 keep their times. The phone spreads the remaining
+  14,500 over the entry by elapsed time. Differences of rounded cumulative
+  fractions preserve the total across midnight and adjacent rounds. Partial
+  periods are estimates. Earlier WHOOP entries take priority over overlapping
+  copies. At the same start, the largest count wins. Adjacent entries count
+  separately. Direct WHOOP API records never enter scoring.
+- The phone checks the source plan again after reading daily or window totals.
+  If it changed, the phone reads once more. A second change stops publication.
+- On `POST /api/v1/healthkit/steps`, protected windows include
+  `step_rule: "whoop_overlap_v1"` and cumulative checkpoints ending at the score.
+  The same optional rule at the top level identifies an updated app even with
+  no windows. The server checks each window against its round at intake and
+  again before publication. It cannot verify the phone's underlying samples.
+  A legacy upload can still score earlier rounds in the same request.
+  `synced_fights` counts accepted windows. Old archives cannot score later rounds.
+  `data_sources.source_steps_through` tracks compatible syncs separately. If a
+  newer legacy sync arrived first, only the corrected windows can still score.
+  Legacy windows, charts and workouts from the older request stay unchanged.
+- On `POST /api/v1/healthkit/activity`, daily Steps keep the original `value`
+  for Profile and earlier rounds. Optional `fight_steps` stores a second total
+  for new friend rounds and the founder's side of founder rounds. Only those
+  daily readings can complete such rounds. An older phone cannot replace them.
+  An empty read keeps the first import pending. The TestFlight founder gets
+  `daily_source_steps_from` for Dec 17, before either possible release. This
+  covers production even if staging has no public build. The copy to production
+  drops the field only if an older server explicitly rejects `fight_steps`.
+  Only the refreshed metric can update a member's score and sync time.
+
+Both uploads keep their existing v1 response shapes. The app sends no individual
+samples or per-device totals for this calculation.
 
 ## Environment and Beta bar (prepared 29 Sep 2026)
 
@@ -813,7 +855,7 @@ making a bounded Apple revocation request. Apple cannot block FitFight deletion.
 accounts without a stored Apple token still delete; the app gives the manual Apple Settings
 disconnect path.
 
-`GET /api/v1/provider-uploads/context` temporarily remains the context route and returns the server time plus exact live/awaiting-final-sync Fight windows. `POST /api/v1/healthkit/steps` accepts one strict JSON document with `complete_through`, the User's `time_zone`, `merged_days`, and `fight_aggregates`. `fight_aggregates` are Apple's merged cumulative totals from each server-authoritative `starts_at...cutoff_at` interval and are the only input to standings. `merged_days` are limited to relevant active Fight days and serve charts only. The request contains no raw sample, deletion, per-source statistic, device/source metadata, anchor, NDJSON, object path, or upload capability.
+`GET /api/v1/provider-uploads/context` temporarily remains the context route and returns the server time plus exact live/awaiting-final-sync Fight windows. `POST /api/v1/healthkit/steps` accepts one strict JSON document with `complete_through`, the User's `time_zone`, `merged_days`, and `fight_aggregates`. `fight_aggregates` cover each server-authoritative `starts_at...cutoff_at` interval using the [round's scoring rule](#fight-steps-and-whoop-overlap). `merged_days` are limited to relevant active Fight days and serve charts only. The request contains no raw sample, deletion, per-source statistic, device/source metadata, anchor, NDJSON, object path, or upload capability.
 
 `POST /api/v1/healthkit/diagnostics` retains the latest private operational snapshot and accepts an optional batch of completed timing attempts. Old native payloads that omit empty timestamp/error fields remain accepted. Attempts contain a random trace ID, trigger, outcome, elapsed stage timings, app version/build, optional counts/encoded payload size, and optional stage errors with a fixed kind and numeric system code or HTTP status. They contain no Steps values, Fight IDs, device identifier, free-form errors, or raw HealthKit data. `private.healthkit_sync_attempts` is inaccessible to app clients and Fight peers and cascades on account deletion. Attempts are kept for the life of the account (never-delete rule, 29 Sep 2026) and removed only by account deletion. The admin dashboard counts app opens from `foreground` attempts.
 
@@ -851,9 +893,9 @@ selected-source exact-window snapshots. It freezes scores, completeness, selecte
 snapshots (`is_final`), and Fight state in the same transaction. It never substitutes
 raw observations or daily chart totals. A member without an end-cutoff snapshot keeps
 their last synced total and is ranked with it, marked incomplete (decided by Marc,
-15 Oct 2026). Steps only go up, so the Fight finalizes as soon as no missing final
-sync can change a rank: everyone has an end-cutoff snapshot, or the only member
-without one is already strictly ahead of every other racer. Otherwise it waits.
+15 Oct 2026). Earlier rounds may settle when the only missing player leads
+outright. A late overlap can lower a filtered score, so new rounds wait for
+the leader's final sync too. A configured deadline still applies.
 A member scored from daily Steps (friend rounds, a founder round's host) gets an
 end-cutoff snapshot as soon as any later date is stored, but a first Apple Health
 import sends the last 7 days before the older history. While that snapshot is missing
@@ -862,9 +904,11 @@ unchanged for 6 hours (`GAP_SETTLE_HOURS`, 13 Dec 2026); a date that never
 arrives then counts as no Steps. `final_steps_complete` keeps its meaning, so the app
 still shows their final Steps as synced during the hold.
 
-The deadline is the per-fight setting `fights.closes_after_grace`: on, the Fight also
-finalizes at `ends_at + final_sync_grace_seconds` (24 hours); off, it waits for
-everyone. It starts on for the Everybody fight (`PGG7`), founder rounds, a round
+The per-fight setting `fights.closes_after_grace` still controls the deadline.
+When on, the Fight also finalizes at `ends_at + final_sync_grace_seconds` (24 hours).
+When off, the Fight can wait indefinitely. A player with only legacy uploads must
+update and sync for a new round to receive their final score.
+The setting starts on for the Everybody fight (`PGG7`), founder rounds, a round
 when Marc suggests it and public fights, and off for private fights people make and friend
 rounds (Marc, 16 Oct 2026; public fights since 13 Dec 2026, because strangers join them and one
 who stops syncing held the result forever). Making a fight public, in Edit fight or the admin
@@ -997,7 +1041,7 @@ verification are recorded separately in [status.md](status.md).
 
 An aggregate upload uses at most eight SQL statements, excluding BEGIN/COMMIT, independent of Fight/member count. Finalizing one Fight uses at most six. TypeScript still owns scoring; batched writes preserve the existing transaction and lock boundaries. Snapshot inserts remain separate from reads of the latest snapshot, preserving corrections that return to an earlier total.
 
-Each foreground/manual refresh and each observer call that starts an upload owns a trace. In the background only Steps wake the app, at most hourly. An observer call answers HealthKit at once and records nothing while another upload runs. Otherwise it always uploads (13 Dec 2026): the 15-minute pause after a successful upload, added 12 Oct 2026, could hold a fight's final Steps back for an hour or more after someone opened the app. Native `ContinuousClock` measures permission prompts separately, today's HealthKit read, context retrieval, merged-day and each exact-window HealthKit query, upload, and final Fights refresh. The total ends after the final requested app work and mapping/cache updates. Observers omit the screen refresh they do not perform; expiry records a cancelled attempt once. Routine token retrieval uses the SDK's valid session accessor; account deletion still explicitly renews its session.
+Each foreground/manual refresh and each observer call that starts an upload owns a trace. In the background only Steps wake the app, at most hourly. During an upload, the observer answers HealthKit at once and requests another read in the same sync loop. Otherwise it always uploads (13 Dec 2026): the 15-minute pause after a successful upload, added 12 Oct 2026, could hold a fight's final Steps back for an hour or more after someone opened the app. Native `ContinuousClock` measures permission prompts separately, today's HealthKit read, context retrieval, merged-day and each exact-window HealthKit query, upload, and final Fights refresh. The total ends after the final requested app work and mapping/cache updates. Observers omit the screen refresh they do not perform; expiry records a cancelled attempt once. Routine token retrieval uses the SDK's valid session accessor; account deletion still explicitly renews its session.
 
 The native API sends `X-FitFight-Trace-ID` for context, upload, and Fights refresh. Their responses include `Server-Timing` for `auth`, `db`, optional `maintenance`, and `total`, including failures. Structured `fitfight_request` Vercel logs contain the same trace ID, fixed operation name, status and durations only. Server `db` includes pool acquisition, locks, and the whole database operation; it is not an isolated query execution time. Server `total` starts at handler entry and excludes earlier cold-start time. Compare each stage's client duration with its server timing; never subtract phone and server wall-clock timestamps.
 

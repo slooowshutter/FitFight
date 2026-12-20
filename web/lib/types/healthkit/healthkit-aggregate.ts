@@ -29,6 +29,9 @@ const dateTimeSchema = z.string().datetime({ offset: true });
 const civilDaySchema = z.string().refine(isCivilDay, "must be YYYY-MM-DD");
 const stepCountSchema = z.number().int().min(0).max(MAX_STEP_COUNT);
 
+export const stepRuleSchema = z.literal("whoop_overlap_v1");
+export type StepRule = z.infer<typeof stepRuleSchema>;
+
 const healthKitMergedDaySchema = z
     .object({
         day: civilDaySchema,
@@ -54,6 +57,7 @@ const healthKitFightAggregateSchema = z
         ends_at: dateTimeSchema,
         cutoff_at: dateTimeSchema,
         steps: stepCountSchema,
+        step_rule: stepRuleSchema.optional(),
         step_checkpoints: z
             .array(fightStepCheckpointSchema)
             .min(1)
@@ -77,6 +81,13 @@ const healthKitFightAggregateSchema = z
                 code: z.ZodIssueCode.custom,
                 message: "cutoff_at is outside the Fight window",
                 path: ["cutoff_at"],
+            });
+        }
+        if (value.step_rule && !value.step_checkpoints) {
+            context.addIssue({
+                code: z.ZodIssueCode.custom,
+                message: "Filtered steps require checkpoints",
+                path: ["step_checkpoints"],
             });
         }
         if (value.step_checkpoints) {
@@ -116,6 +127,7 @@ const healthKitFightAggregateSchema = z
 export const healthKitAggregateSyncSchema = z
     .object({
         complete_through: dateTimeSchema,
+        step_rule: stepRuleSchema.optional(),
         time_zone: timeZoneSchema,
         merged_days: z.array(healthKitMergedDaySchema).max(MAX_MERGED_DAYS),
         fight_aggregates: z

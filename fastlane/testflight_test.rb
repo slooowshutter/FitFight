@@ -74,6 +74,17 @@ class ReleaseAvailabilityTest < Minitest::Test
         assert_equal true, policy.fetch("enforced")
     end
 
+    def test_only_the_public_build_can_start_source_scoring
+        @registered.first["source_steps"] = true
+        assert_nil manifest.dig("staging", "latest", "source_steps")
+        @newer.build_beta_detail.external_build_state = "IN_BETA_TESTING"
+        assert_equal true, manifest.dig("staging", "latest", "source_steps")
+        @app.live = OpenStruct.new(version_string: "1.0", build: @newer)
+        assert_nil manifest.dig("prod", "latest", "source_steps")
+        @registered << @registered.first.merge("channel" => "prod")
+        assert_equal true, manifest.dig("prod", "latest", "source_steps")
+    end
+
     def test_a_build_missing_from_an_external_group_is_not_yet_mandatory
         @newer.build_beta_detail.external_build_state = "IN_BETA_TESTING"
         @app.groups << OpenStruct.new(is_internal_group: false, fetch_builds: [@older])

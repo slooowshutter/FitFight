@@ -174,6 +174,9 @@ export const providerFightWindowStateValues = [
     "awaiting_final_sync",
 ] as const;
 
+export const stepScoringReleaseSchema = z.object({ created_at: z.date() });
+export type StepScoringRelease = z.infer<typeof stepScoringReleaseSchema>;
+
 export const providerFightWindowRowSchema = z.object({
     fight_id: z.string().uuid(),
     state: z.enum(providerFightWindowStateValues),

@@ -35,8 +35,21 @@ enum HealthKitActivityAggregates {
         start: Date,
         end: Date,
         calendar: Calendar,
-        zeroDays: Set<String>
+        zeroDays: Set<String>,
+        sourceStepsFrom: Date? = nil,
+        retryOnChange: Bool = true
     ) async throws -> [FitFightHealthKitStepSync.ActivityDay] {
+        // Friend rounds use dates in each member's calendar. Include the prior local date
+        // because a round can start across the date line from the phone.
+        let scoringStart = sourceStepsFrom.map { calendar.startOfDay(for: $0.addingTimeInterval(-86_400)) }
+        func currentPlan() async throws -> HealthKitStepAggregates.SourcePlan? {
+            guard let scoringStart, scoringStart < end, kind.metric == "steps",
+                  let type = kind.type as? HKQuantityType else { return nil }
+            return try await HealthKitStepAggregates.sourcePlan(
+                store: store, type: type, start: max(start, scoringStart), end: end
+            )
+        }
+        let plan = try await currentPlan()
         let totals: [String: Double]
         if let quantityType = kind.type as? HKQuantityType, let unit = kind.unit {
             totals = try await dailyTotals(
@@ -46,19 +59,38 @@ enum HealthKitActivityAggregates {
         } else {
             totals = try await standHours(store: store, start: start, end: end, calendar: calendar)
         }
+        var other = totals
+        if let sources = plan?.other, let scoringStart, let type = kind.type as? HKQuantityType {
+            other = try await dailyTotals(
+                store: store, type: type, unit: .count(), start: max(start, scoringStart),
+                end: end, calendar: calendar, sources: sources
+            )
+        }
+        if try await currentPlan() != plan {
+            guard retryOnChange else { throw HealthKitStepAggregates.ReadError.changedDuringRead }
+            return try await mergedDays(
+                store: store, kind: kind, start: start, end: end, calendar: calendar,
+                zeroDays: zeroDays, sourceStepsFrom: sourceStepsFrom, retryOnChange: false
+            )
+        }
         var days: [FitFightHealthKitStepSync.ActivityDay] = []
         var cursor = start
         while cursor < end {
             guard let nextDay = calendar.date(byAdding: .day, value: 1, to: cursor) else { break }
             let day = HealthKitStepAggregates.dayStamp(cursor, calendar: calendar)
             if let measured = totals[day] ?? (zeroDays.contains(day) ? 0 : nil) {
+                var fightSteps: Int?
+                if let scoringStart, cursor >= scoringStart, let plan {
+                    fightSteps = Int((other[day] ?? 0).rounded()) + plan.whoopSteps(from: cursor, to: min(nextDay, end))
+                }
                 days.append(FitFightHealthKitStepSync.ActivityDay(
                     day: day,
                     startsAt: HealthKitStepAggregates.iso8601(cursor),
                     endsAt: HealthKitStepAggregates.iso8601(min(nextDay, end)),
                     metric: kind.metric,
                     value: kind.metric == "steps" ? measured.rounded() : measured,
-                    unit: kind.unitName
+                    unit: kind.unitName,
+                    fightSteps: fightSteps
                 ))
             }
             cursor = nextDay
@@ -132,13 +164,12 @@ enum HealthKitActivityAggregates {
         unit: HKUnit,
         start: Date,
         end: Date,
-        calendar: Calendar
+        calendar: Calendar,
+        sources: Set<HKSource>? = nil
     ) async throws -> [String: Double] {
-        try await withCheckedThrowingContinuation { continuation in
-            let predicate = HKQuery.predicateForSamples(
-                withStart: start,
-                end: end
-            )
+        if sources?.isEmpty == true { return [:] }
+        return try await withCheckedThrowingContinuation { continuation in
+            let predicate = HealthKitStepAggregates.predicate(start: start, end: end, sources: sources)
             let query = HKStatisticsCollectionQuery(
                 quantityType: type,
                 quantitySamplePredicate: predicate,

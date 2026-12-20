@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Sql } from "postgres";
+import { founderUserIds } from "@/lib/types/fights/founder-fight";
 import { createProviderUploadSchema } from "@/lib/types/provider-uploads/provider-upload";
 import { getProviderUploadContext } from "./provider-uploads-supabase-query";
 
@@ -19,8 +20,8 @@ test("provider upload creation canonicalizes uppercase iOS UUIDs", () => {
 });
 
 test("provider upload context returns ISO-8601 fight timestamps", async () => {
-    const database = (() =>
-        Promise.resolve([
+    const database = ((sql: TemplateStringsArray) =>
+        Promise.resolve(sql[0].includes("step_scoring_release") ? [] : [
             {
                 fight_id: "b4c1285d-0232-4d15-b8cc-1a916ba2bbf7",
                 state: "live",
@@ -49,4 +50,13 @@ test("provider upload context returns ISO-8601 fight timestamps", async () => {
             },
         ],
     });
+});
+
+test("the TestFlight founder collects production scoring days before a public beta", async () => {
+    const database = (() => Promise.resolve([])) as unknown as Sql;
+    const context = await getProviderUploadContext(founderUserIds.beta, database);
+    assert.equal(context.daily_source_steps_from, "2026-12-17T00:00:00.000Z");
+    assert.equal(context.source_steps_from, undefined);
+    const ordinary = await getProviderUploadContext(founderUserIds.production, database);
+    assert.equal(ordinary.daily_source_steps_from, undefined);
 });

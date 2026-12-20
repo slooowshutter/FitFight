@@ -11,6 +11,7 @@ const marketingVersionSchema = z.preprocess(
 export const appReleaseSchema = z.object({
     version: marketingVersionSchema,
     build: z.number().int().positive().safe(),
+    source_steps: z.literal(true).optional(),
     update_url: z.union([
         z.literal("itms-beta://"),
         z.string().regex(/^https:\/\/apps\.apple\.com\/app\/id\d+$/),

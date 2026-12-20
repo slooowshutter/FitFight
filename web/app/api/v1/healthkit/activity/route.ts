@@ -29,7 +29,7 @@ export const POST = apiRoute(async (request, { timing }) => {
     // his profile and the founder rounds it scores from them.
     if (userId === founderUserIds.beta) {
         after(async () => {
-            const response = await fetch(
+            const copy = (payload: string) => fetch(
                 "https://fitfight.app/api/internal/founder-activity",
                 {
                     method: "POST",
@@ -37,9 +37,17 @@ export const POST = apiRoute(async (request, { timing }) => {
                         "Content-Type": "application/json",
                         Authorization: `Bearer ${process.env.CRON_SECRET}`,
                     },
-                    body: JSON.stringify(body),
+                    body: payload,
                 },
             );
+            let response = await copy(JSON.stringify(body));
+            // TestFlight can lead production. The previous strict daily schema rejects fight_steps.
+            if (response.status === 400 && input.totals.some((total) => total.fight_steps !== undefined) &&
+                (await response.text()).includes("fight_steps")) {
+                response = await copy(JSON.stringify(body, (key, value: unknown) =>
+                    key === "fight_steps" ? undefined : value,
+                ));
+            }
             if (!response.ok) {
                 throw new Error(
                     `Copying the founder's activity to production failed with HTTP ${response.status}`,

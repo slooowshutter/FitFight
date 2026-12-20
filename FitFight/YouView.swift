@@ -294,7 +294,7 @@ struct YouView: View {
                         ) { self.connector = connector }
                     }
                 }
-                Text(String(appLocalized: "FitFight reads Apple Health. Connect your watch or app to Apple Health and it counts here too."))
+                Text(String(appLocalized: "Connect your watch or app to Apple Health to share activity with FitFight."))
                     .ffType(.caption)
                     .foregroundStyle(theme.textSecondary)
                     .padding(.horizontal, 16)

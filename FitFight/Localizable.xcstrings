@@ -1,6 +1,16 @@
 {
     "sourceLanguage": "en",
     "strings": {
+        "New fights count the higher step total when WHOOP and another device overlap in Apple Health. Update and sync to score. Ongoing fights and past results stay the same.": {
+            "localizations": {
+                "fr": {
+                    "stringUnit": {
+                        "state": "translated",
+                        "value": "Si WHOOP et un autre appareil enregistrent des pas sur la même période dans Santé, les nouveaux défis retiennent le total le plus élevé. Mettez à jour et synchronisez pour que vos pas comptent. Les défis en cours et les résultats passés restent inchangés."
+                    }
+                }
+            }
+        },
         "When several old fights close at once, you can still see the results in History without a burst of late alerts.": {
             "localizations": {
                 "fr": {
@@ -864,22 +874,22 @@
                 }
             }
         },
-        "FitFight reads Apple Health. Connect your watch or app to Apple Health and it counts here too.": {
+        "Connect your watch or app to Apple Health to share activity with FitFight.": {
             "localizations": {
                 "fr": {
                     "stringUnit": {
                         "state": "translated",
-                        "value": "FitFight lit Santé d’Apple. Connecte ta montre ou ton app à Santé d’Apple et elle compte ici aussi."
+                        "value": "Connectez votre montre ou votre app à Santé pour partager votre activité avec FitFight."
                     }
                 }
             }
         },
-        "FitFight reads your activity from Apple Health. Any watch or app you connect to Apple Health counts too.": {
+        "FitFight reads the activity you share through Apple Health.": {
             "localizations": {
                 "fr": {
                     "stringUnit": {
                         "state": "translated",
-                        "value": "FitFight lit ton activité dans Santé d’Apple. Toute montre ou app connectée à Santé d’Apple compte aussi."
+                        "value": "FitFight lit les données d’activité que vous partagez via Santé."
                     }
                 }
             }
@@ -1014,12 +1024,12 @@
                 }
             }
         },
-        "Your iPhone counts steps, and so does your watch. When both count the same walk, Apple Health keeps one count, from the device at the top of its list. Put the one you wear all day at the top.": {
+        "Apple Health uses your device order to combine steps. For new fights, FitFight compares each WHOOP entry with the other steps from that period and counts the higher total.": {
             "localizations": {
                 "fr": {
                     "stringUnit": {
                         "state": "translated",
-                        "value": "Ton iPhone compte tes pas, ta montre aussi. Quand les deux comptent la même marche, Santé d’Apple garde un seul compte, celui de l’appareil en haut de sa liste. Mets en haut celui que tu portes toute la journée."
+                        "value": "Santé combine les pas selon l’ordre de vos appareils. Pour les nouveaux défis, FitFight compare chaque relevé WHOOP aux autres pas de la même période et retient le total le plus élevé."
                     }
                 }
             }
@@ -1134,12 +1144,12 @@
                 }
             }
         },
-        "WHOOP sends your steps and workouts to Apple Health, and FitFight reads them there.": {
+        "A WHOOP entry can cover a whole day. New fights count the higher of the WHOOP total and the other steps for that period.": {
             "localizations": {
                 "fr": {
                     "stringUnit": {
                         "state": "translated",
-                        "value": "WHOOP envoie tes pas et tes entraînements à Santé d’Apple, et FitFight les lit là."
+                        "value": "Un relevé WHOOP peut couvrir une journée entière. Les nouveaux défis retiennent le plus élevé des deux totaux pour cette période, celui de WHOOP ou celui des autres sources."
                     }
                 }
             }
@@ -1160,26 +1170,6 @@
                     "stringUnit": {
                         "state": "translated",
                         "value": "Dans l’app WHOOP, active Santé d’Apple et autorise Pas."
-                    }
-                }
-            }
-        },
-        "Put WHOOP first in Health": {
-            "localizations": {
-                "fr": {
-                    "stringUnit": {
-                        "state": "translated",
-                        "value": "Mets WHOOP en premier dans Santé"
-                    }
-                }
-            }
-        },
-        "Your iPhone counts steps too. In Health, tap Browse → Activity → Steps → Data Sources & Access → Edit, then drag WHOOP to the top.": {
-            "localizations": {
-                "fr": {
-                    "stringUnit": {
-                        "state": "translated",
-                        "value": "Ton iPhone compte aussi tes pas. Dans Santé, touche Parcourir → Activité → Pas → Sources de données et accès → Modifier, puis fais glisser WHOOP en haut."
                     }
                 }
             }

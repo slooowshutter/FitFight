@@ -15,6 +15,7 @@ export const fightCalculationRowSchema = z.object({
     starts_at: timestampSchema,
     ends_at: timestampSchema,
     grace_ends_at: timestampSchema.nullable(),
+    source_steps_required: z.boolean(),
     outcome_rule: z.enum(outcomeRuleValues),
     stake_minor: z.number().int().nullable(),
     default_goal_value: z.coerce.number().finite().nullable(),

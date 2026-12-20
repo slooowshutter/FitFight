@@ -1,10 +1,62 @@
 # FitFight status: what works, what’s fake, what’s next
 
-Read this before building. Last updated **14 Dec 2026**. Apple released **1.5.0 (242)**.
+Read this before building. Last updated **20 Dec 2026**. Apple released **1.5.0 (242)**.
 
 Do **not** restore removed surfaces. Do **not** build Strava, Active Minutes, Workout Count, payments beyond the approved Specials and custom-character purchases, or a broader marketing site unless the [Notion Product Backlog](https://app.notion.com/p/3d38907c7ecf816facdff36cb59f463e) says so. The WHOOP connection (raw data pull) was approved on 18 Oct 2026; WHOOP-based Fights and other WHOOP UI still wait for the backlog. Fight posts, the Feedback tab, challenge-reminder pushes, and feed social notifications are in this build. On the web, the home page, the privacy and support pages, the invite and referral pages, and the signed-in web app at `/app` exist.
 
 ---
+
+## WHOOP overlap in Apple Health Steps, prepared 20 Dec 2026
+
+**Release checks.** On 20 Dec, production `/api/app-release` listed 1.5.0 (242)
+as public, with no review or internal build. Staging listed 1.6.0 (243) for
+review and internal testers, with no public build. Both had enforcement off.
+These builds send merged totals without the new scoring rule.
+
+**Prepared here.** Apply migration `20261217175400` and deploy the compatible
+backend before distributing the iPhone build. Each environment records one
+cutoff when its first compatible public release appears in a successful
+release check. Only rounds starting at or after that cutoff require
+[filtered Steps](backend.md#fight-steps-and-whoop-overlap). Earlier rounds
+keep their original rule. Finished results have no backfill. The app remains
+usable on older builds. To score in new rounds, update and sync before closure.
+
+**18 Dec review fixes.** Each new round counts the higher total for each
+WHOOP period. A repeated entry cannot add another copy. The app checks for
+changes during a read. Empty reads leave the first scoring import pending.
+The TestFlight founder collects scoring days even before a public beta.
+A later upload from an old app cannot block a corrected window or refresh
+a protected daily score. The app keeps one update reminder. Both admin
+dashboards identify the daily totals and exact Fight windows separately.
+
+**20 Dec scope.** New rounds wait for a provisional leader because a late
+correction can lower the score. Existing deadline settings stay unchanged.
+A round without a deadline can wait for an older app to update and sync.
+Direct WHOOP records remain separate from scoring.
+
+**Cloud checks on 20 Dec.** The [web checks](https://github.com/slooowshutter/FitFight/actions/runs/50669594445)
+passed TypeScript, all 619 tests and the API contract check. The
+[iOS checks](https://github.com/slooowshutter/FitFight/actions/runs/50669594506)
+passed the simulator build, Swift tests and 24 release tests. The Swift
+tests used sample readings for repeated WHOOP entries, a watch update
+during a read, daylight saving time and mixed old and new rounds. They
+counted 15,000 steps when WHOOP reported 15,000 and the phone reported 500
+in the same period. The [screen checks](https://github.com/slooowshutter/FitFight/actions/runs/50669594447)
+rendered the app in English and French, ran the design comparison and
+validated six screenshots per language.
+
+The [database checks](https://github.com/slooowshutter/FitFight/actions/runs/50669594442)
+applied the migration to a disposable database. Build 113 compatibility,
+schema checks, migration fixtures and the backend build passed. All 172
+transaction tests passed with current permissions. With direct client
+access closed, 167 passed and five unrelated Fight edits were skipped by
+design. The scoring tests passed in both runs. They covered old and new
+uploads, friend rounds and the founder. Private and friend rounds without a
+deadline still waited after 72 hours.
+
+**Live status.** Production and staging still reported migration
+`20261213160400`. No hosted migration, release or change to live scores
+was made. Simulator data cannot verify real watch delivery times.
 
 ## Fight result alerts on staging and version 1.6.0, 14 Dec 2026
 

@@ -89,10 +89,14 @@ struct FitFightHealthKitContext: Decodable, Equatable {
 
     var serverNow: Date
     var fightWindows: [FightWindow]
+    var sourceStepsFrom: Date? = nil
+    var dailySourceStepsFrom: Date? = nil
 
     enum CodingKeys: String, CodingKey {
         case serverNow = "server_now"
         case fightWindows = "fight_windows"
+        case sourceStepsFrom = "source_steps_from"
+        case dailySourceStepsFrom = "daily_source_steps_from"
     }
 }
 
@@ -118,6 +122,7 @@ struct FitFightHealthKitStepSync: Encodable, Equatable {
         var cutoffAt: String
         var steps: Int
         var stepCheckpoints: [FightStepCheckpoint]? = nil
+        var stepRule: String? = nil
 
         enum CodingKeys: String, CodingKey {
             case fightId = "fight_id"
@@ -126,6 +131,7 @@ struct FitFightHealthKitStepSync: Encodable, Equatable {
             case cutoffAt = "cutoff_at"
             case steps
             case stepCheckpoints = "step_checkpoints"
+            case stepRule = "step_rule"
         }
     }
 
@@ -136,6 +142,7 @@ struct FitFightHealthKitStepSync: Encodable, Equatable {
         var metric: String
         var value: Double
         var unit: String
+        var fightSteps: Int? = nil
 
         enum CodingKeys: String, CodingKey {
             case day
@@ -144,6 +151,7 @@ struct FitFightHealthKitStepSync: Encodable, Equatable {
             case metric
             case value
             case unit
+            case fightSteps = "fight_steps"
         }
     }
 
@@ -175,6 +183,7 @@ struct FitFightHealthKitStepSync: Encodable, Equatable {
     var timeZone: String
     var mergedDays: [MergedDay]
     var fightAggregates: [FightAggregate]
+    var stepRule: String? = nil
     var activityDays: [ActivityDay]? = nil
     var workouts: [Workout]? = nil
 
@@ -183,6 +192,7 @@ struct FitFightHealthKitStepSync: Encodable, Equatable {
         case timeZone = "time_zone"
         case mergedDays = "merged_days"
         case fightAggregates = "fight_aggregates"
+        case stepRule = "step_rule"
         case activityDays = "activity_days"
         case workouts
     }

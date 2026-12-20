@@ -3,14 +3,41 @@ import HealthKit
 
 @MainActor
 enum HealthKitActivitySync {
-    // Finished days stopped changing within 6 days of midnight in staging Fight data (14 Oct 2026).
-    private static let recentDayCount = 7
     private static let historyPageDays = 1_000
 
     private struct MetricProgress: Codable {
         var historyCursor: Date?
         var historyComplete = false
         var acknowledgedThrough: Date?
+        var scoringFrom: Date?
+
+        func recentStart(cutoff: Date, calendar: Calendar, scoringFrom: Date?) -> Date {
+            // Finished days stopped changing within 6 days of midnight in staging Fight data (14 Oct 2026).
+            let recentDayCount = 7
+            let today = calendar.startOfDay(for: cutoff)
+            // A week before the last upload, so a phone that missed syncs for days leaves no gap.
+            var recentStart = min(
+                calendar.date(byAdding: .day, value: 1 - recentDayCount, to: today) ?? today,
+                acknowledgedThrough.flatMap {
+                    calendar.date(byAdding: .day, value: -recentDayCount, to: calendar.startOfDay(for: $0))
+                } ?? today
+            )
+            // An older build may already have acknowledged every day of a live friend round.
+            if let activation = scoringFrom, self.scoringFrom != activation {
+                recentStart = min(recentStart, calendar.startOfDay(for: activation.addingTimeInterval(-86_400)))
+            }
+            return recentStart
+        }
+
+        mutating func acknowledge(
+            _ recent: [FitFightHealthKitStepSync.ActivityDay], through cutoff: Date, scoringFrom: Date?
+        ) {
+            // An empty read can mean Steps access is off. Leave the first import pending.
+            if !recent.isEmpty { acknowledgedThrough = cutoff }
+            if recent.contains(where: { $0.fightSteps != nil }) {
+                self.scoringFrom = scoringFrom
+            }
+        }
     }
 
     private struct Progress: Codable {
@@ -41,7 +68,7 @@ enum HealthKitActivitySync {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = timeZone
         let cutoff = context.serverNow
-        let today = calendar.startOfDay(for: cutoff)
+        let scoringFrom = context.dailySourceStepsFrom ?? context.sourceStepsFrom
         let key = stateKey(userId: userId, api: api)
         var progress = UserDefaults.standard.data(forKey: key)
             .flatMap { try? JSONDecoder().decode(Progress.self, from: $0) }
@@ -50,19 +77,13 @@ enum HealthKitActivitySync {
             progress = Progress(timeZoneIdentifier: timeZone.identifier)
         }
         var metric = progress.metrics[kind.metric] ?? MetricProgress()
-        // A week before the last upload, so a phone that missed syncs for days leaves no gap.
-        let recentStart = min(
-            calendar.date(byAdding: .day, value: 1 - recentDayCount, to: today) ?? today,
-            metric.acknowledgedThrough.flatMap {
-                calendar.date(byAdding: .day, value: -recentDayCount, to: calendar.startOfDay(for: $0))
-            } ?? today
-        )
+        let recentStart = metric.recentStart(cutoff: cutoff, calendar: calendar, scoringFrom: scoringFrom)
         var processingComplete = true
 
         // Current readings lead the upload, so an initial history import never delays live totals.
         let recent = try await HealthKitActivityAggregates.mergedDays(
             store: store, kind: kind, start: recentStart, end: cutoff,
-            calendar: calendar, zeroDays: []
+            calendar: calendar, zeroDays: [], sourceStepsFrom: scoringFrom
         )
         for offset in stride(from: 0, to: recent.count, by: 1_000) {
             let pageProcessed = try await upload(
@@ -71,7 +92,7 @@ enum HealthKitActivitySync {
             )
             processingComplete = pageProcessed && processingComplete
         }
-        metric.acknowledgedThrough = cutoff
+        metric.acknowledge(recent, through: cutoff, scoringFrom: scoringFrom)
         progress.metrics[kind.metric] = metric
         try save(progress, key: key)
 
@@ -89,7 +110,7 @@ enum HealthKitActivitySync {
                     let next = min(calendar.date(byAdding: .day, value: historyPageDays, to: cursor) ?? cutoff, cutoff)
                     let rows = try await HealthKitActivityAggregates.mergedDays(
                         store: store, kind: kind, start: cursor, end: next,
-                        calendar: calendar, zeroDays: []
+                        calendar: calendar, zeroDays: [], sourceStepsFrom: scoringFrom
                     )
                     let pageProcessed = try await upload(
                         totals: rows, cutoff: cutoff,

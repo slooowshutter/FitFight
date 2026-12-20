@@ -328,7 +328,7 @@
         <script>
             "use strict";
             // Which app this page matches. Update both lines whenever a Swift change is mirrored here.
-            const MIRROR = { matches: "Fight result alerts · 1.6.0", updated: "14 Dec 2026" };
+            const MIRROR = { matches: "WHOOP step totals · 1.6.0", updated: "20 Dec 2026" };
             const STORE_KEY = "fitfight-app-mirror";
             // Bump when the fake data shape changes, so saved data from an older page is replaced.
             const DATA_VERSION = 5;
@@ -6855,6 +6855,7 @@
 
     // Changelog.swift, the 12 newest rows verbatim (newest first). Changelog.current is the first row of this marketing version.
     const CHANGELOG = [
+        ["1.6.0", "2026-12-18", "New fights count the higher step total when WHOOP and another device overlap in Apple Health. Update and sync to score. Ongoing fights and past results stay the same."],
         ["1.6.0", "2026-12-14", "When several old fights close at once, you can still see the results in History without a burst of late alerts."],
         ["1.5.0", "2026-12-14", "Your 10K streak now checks the date of your steps after midnight. We also fixed a mix-up when a purchase arrives late."],
         ["1.5.0", "2026-12-14", "You can block someone from their profile, even if they only sent a friend request or left a comment."],
@@ -7416,7 +7417,7 @@
         const status = (s) => (s.id === "whoop" && whoopState(p).connected ? "Connected · Updates every hour" : null);
         const rows = SOURCES.map((s) => `<button type="button" class="ff-grow" data-on="present:sourceGuide?id=${s.id}"><img class="pf-logo" src="${s.logo}" alt=""><span class="grow vstack"><span class="title">${esc(s.name)}</span><span class="subtitle" style="color:var(${status(s) ? "--mossText" : "--textSecondary"})">${esc(status(s) || s.gives)}</span></span>${FF.chevron()}</button>`);
         return FF.grouped([healthRow(healthState(p), "pfHealthOpen"), ...rows])
-            + `<p class="t-caption c-2 pf-footer">FitFight reads Apple Health. Connect your watch or app to Apple Health and it counts here too.</p>`;
+            + `<p class="t-caption c-2 pf-footer">Connect your watch or app to Apple Health to share activity with FitFight.</p>`;
     }
     // Opening Apple Health from a link-only state (`settings?health=...`) carries that state into the sheet.
     action("pfHealthOpen", () => {
@@ -7430,14 +7431,14 @@
         render: (p) => {
             if (p.health) { Object.assign(PD().health, HEALTH_STATES[p.health] || {}); delete p.health; }
             const h = PD().health;
-            const body = `<p class="t-body c-2">FitFight reads your activity from Apple Health. Any watch or app you connect to Apple Health counts too.</p>`
+            const body = `<p class="t-body c-2">FitFight reads the activity you share through Apple Health.</p>`
                 + FF.grouped([healthRow(h, h.connection === "syncing" ? null : `pfHealthSync:${h.hasAsked ? "" : "ask"}`)])
                 + FF.section("Access", FF.grouped([
                     FF.groupedRow({ title: "Review access", subtitle: "Choose what FitFight can read.", icon: "heart.circle", subtitleTone: "neutral", trailing: FF.chevron(), on: "pfHealthSync:ask" }),
                     openHealthRow("Change access in Health", "In Health, tap your profile → Apps → FitFight.", "hand.raised"),
                 ]))
                 + FF.section("FitFight asks to read", FF.grouped(HEALTH_READS.map(([glyph, title, note]) => FF.groupedRow({ title, subtitle: note, icon: glyph }))))
-                + FF.section("Which steps count", `<p class="t-body c-2">Your iPhone counts steps, and so does your watch. When both count the same walk, Apple Health keeps one count, from the device at the top of its list. Put the one you wear all day at the top.</p>`
+                + FF.section("Which steps count", `<p class="t-body c-2">Apple Health uses your device order to combine steps. For new fights, FitFight compares each WHOOP entry with the other steps from that period and counts the higher total.</p>`
                     + guideSteps([["Open Health and tap Browse", "Then tap Activity → Steps → Data Sources & Access."], ["Tap Edit", "Drag the device you wear all day to the top, then tap Done."]]));
             return FF.screen(body, { top: sheetHead("Apple Health"), clearance: false, bodyStyle: "padding-top:0" });
         },
@@ -7447,12 +7448,12 @@
         title: "Connector",
         render: (p) => {
             const s = SOURCES.find((x) => x.id === p.id) || SOURCES[0];
-            const steps = guideSteps([[`Turn on Apple Health in ${s.app}`, s.setup], ...(s.sync ? [[`Open ${s.app} to sync`, s.sync]] : []), [`Put ${s.name} first in Health`, `Your iPhone counts steps too. In Health, tap Browse → Activity → Steps → Data Sources & Access → Edit, then drag ${s.name} to the top.`]]);
+            const steps = guideSteps([[`Turn on Apple Health in ${s.app}`, s.setup], ...(s.sync ? [[`Open ${s.app} to sync`, s.sync]] : []), ...(s.id === "whoop" ? [] : [[`Put ${s.name} first in Health`, `Your iPhone counts steps too. In Health, tap Browse → Activity → Steps → Data Sources & Access → Edit, then drag ${s.name} to the top.`]])]);
             // WHOOP also connects directly for sleep, recovery, strain and workouts; its steps still come through Apple Health.
             const body = s.id === "whoop"
                 ? `<p class="t-body c-2">Connect your WHOOP account and FitFight gets your sleep, recovery, strain and workouts straight from WHOOP, updated every hour.</p>`
                     + whoopAccount(whoopState(p))
-                    + FF.section("Steps", `<p class="t-body c-2">WHOOP sends your steps and workouts to Apple Health, and FitFight reads them there.</p>` + steps)
+                    + FF.section("Steps", `<p class="t-body c-2">A WHOOP entry can cover a whole day. New fights count the higher of the WHOOP total and the other steps for that period.</p>` + steps)
                     + FF.grouped([openHealthRow()])
                 : FF.notice(s.why, { tone: "neutral", icon: "info.circle" }) + steps + FF.grouped([openHealthRow()]);
             return FF.screen(body, { top: sheetHead(s.name), clearance: false, bodyStyle: "padding-top:0" });
@@ -10411,6 +10412,7 @@
     const charactersOn = (t, env) => Math.round((6 + 4 * noise(`ai${env}`, t)) * weekday(t) * (env === "production" ? 1 : 0.12));
     const fightImagesOn = (t, env) => Math.round(fightsOn(t, env) * 0.6);
     const aiPoints = (w, fn) => points(w, (ts) => { const live = ts.filter((t) => t >= AI_FROM); return live.length ? fn(live) : NaN; }).filter((p) => !Number.isNaN(p.y));
+    const scoringNote = "For daily scores, earlier rounds use steps. New rounds use fight_steps for friends and the founder. Fight windows use steps under the rule at the start. Direct WHOOP records do not score.";
     const SECTIONS = [
         { id: "overview", cards: overviewCards, charts: [
             totalUsersChart, newUsersChart,
@@ -10834,6 +10836,25 @@
                     .map(([name, base]) => ({ name, previous: false, points: aiPoints(w, (ts) => base * (0.9 + 0.2 * noise(`st${name}`, ts[ts.length - 1]))) })),
             }),
         ] },
+        { id: "metrics", cards: [], charts: [
+            chart("metrics_by_source", "Cleaned metrics by source, all time", "table", "count", "label", {
+                definition: () => "Rows, people and days since the latest reading for each metric. " + scoringNote,
+                note: () => scoringNote,
+                series: (env) => {
+                    const rows = [
+                        ["Apple Health: steps (earlier rounds)", 12840, 87, 0],
+                        ["Apple Health: steps (Fight windows)", 620, 65, 0],
+                        ["Apple Health: fight_steps (new rounds)", 388, 52, 0],
+                        ["Apple Health: active_energy", 226, 11, 12],
+                    ];
+                    return ["Rows", "People", "Days since latest"].map((name, i) => ({
+                        name, previous: false, points: rows.map((row) => ({
+                            x: row[0], y: i === 2 || env === "production" ? row[i + 1] : Math.ceil(row[i + 1] / 4),
+                        })),
+                    }));
+                },
+            }),
+        ] },
     ];
     const SECTION_TITLES = Object.fromEntries(SECTIONS.map((s) => [s.id, s.id === "ai" ? "AI" : s.id[0].toUpperCase() + s.id.slice(1)]));
     // Signup cohorts, newest first: W0 is 100%, then each later week keeps fewer people.
@@ -11053,6 +11074,14 @@
         const hasData = c.kind === "heatmap" ? c.cells.some((x) => x.value !== 0) : c.series.some((s) => s.points.some((p) => p.y !== 0));
         let body;
         if (!hasData) body = '<p class="t-body c-2">No data yet</p>';
+        else if (c.kind === "table") {
+            const header = c.series.map((s) => `<th style="padding:6px;text-align:right">${esc(s.name)}</th>`).join("");
+            const rows = c.series[0].points.map((p, i) => {
+                const cells = c.series.map((s) => `<td style="padding:6px;text-align:right">${esc(adminValue(s.points[i].y, c.unit))}</td>`).join("");
+                return `<tr><th style="text-align:left;padding-block:8px">${esc(p.x)}</th>${cells}</tr>`;
+            }).join("");
+            body = `<div style="overflow-x:auto"><table class="t-caption" style="width:100%;font-variant-numeric:tabular-nums"><thead class="c-2"><tr><th style="text-align:left">Source and metric</th>${header}</tr></thead><tbody>${rows}</tbody></table></div>`;
+        }
         else if (c.kind === "heatmap") body = heatmap(c);
         else if (c.xKind === "date") body = dateChart(c, w, { height, focus: o.focus });
         else if (c.kind === "line") body = labelLine(c, { height });
@@ -11759,6 +11788,7 @@
         ["Slide haptics, presets", "#you/~slideHaptics", { ...A, note: "Settings > Developer" }],
         ["Slide haptics, custom", "#you/~slideHaptics?tab=custom", A],
         ["Dashboard, Admin tab", "#you/adminDashboard", { ...A, note: "Profile > Dashboard > Admin" }],
+        ["Metrics tab, scoring totals", "#you/adminDashboard?section=metrics", A],
         ["Admin tab, Staging", "#you/adminDashboard?server=staging", A],
         ["Users tab: newest users table", "#you/adminDashboard?section=users", { ...A, note: "Show 20 more; the handle stays while the table scrolls" }],
         ["AI tab: spend, times, models and every model call", "#you/adminDashboard?section=ai", { ...A, note: "Four tables after the charts; Every model call is the trace of each run" }],

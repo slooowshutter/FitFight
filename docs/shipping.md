@@ -337,7 +337,18 @@ actual affected contract; follow [AGENTS.md](../AGENTS.md#mobile-api-and-databas
 
 **Updates are optional on every channel.** TestFlight became optional on 15 Sep 2026; Marc asked on 27 Sep 2026 that App Store installs never be forced to update either. Both backends always serve `enforced: false` and never return `426` for version/build mismatches, even if the publisher still records enforcement in its raw manifest. Authentication and account checks still apply. Build numbers distinguish follow-up releases of the same version. No channel has a minimum supported build.
 
-`fastlane refresh_app_releases` reads Apple availability. A staging build must be valid, unexpired, in `IN_BETA_TESTING`, and assigned to every external group to become `latest` (Friends Beta / public join). The newest registered VALID staging build that is newer than that public latest is `internal` and is also copied into `review` so existing binaries stop prompting Internal testers who already installed it. Production uses only `READY_FOR_DISTRIBUTION` App Store versions and their exact build; `PROCESSING_FOR_DISTRIBUTION` is not installable yet. A registered staging build waiting for or in beta review is separately admitted. For production, the registered build selected in App Store Connect is admitted for review; uploading or submitting it never replaces the public release. The public registry contains only channel/version/build numbers, no Apple credentials.
+`fastlane refresh_app_releases` reads Apple availability. A staging build must be valid, unexpired, in `IN_BETA_TESTING`, and assigned to every external group to become `latest` (Friends Beta / public join). The newest registered VALID staging build that is newer than that public latest is `internal` and is also copied into `review` so existing binaries stop prompting Internal testers who already installed it. Production uses only `READY_FOR_DISTRIBUTION` App Store versions and their exact build; `PROCESSING_FOR_DISTRIBUTION` is not installable yet. A registered staging build waiting for or in beta review is separately admitted. For production, the registered build selected in App Store Connect is admitted for review; uploading or submitting it never replaces the public release. The public registry contains the channel, version, build and supported scoring rule. It contains no Apple credentials.
+
+For WHOOP overlap, Fastlane registers `source_steps: true` only for builds that
+include the new reader. The publisher marks `latest` only on an exact match.
+After serving that public release, `GET /api/app-release` records the build and
+database time once in `private.step_scoring_release`. An internal or review
+build alone cannot start the rule. Verify `source_steps_from` in the authenticated
+upload context after release. Later releases must leave that timestamp intact.
+Old apps can still sync earlier rounds. They need the update to score in rounds
+starting at or after that time. Keep the existing native update reminder as
+the only update prompt. An internal build can support the rule before the
+first compatible public build. See [Fight Steps](backend.md#fight-steps-and-whoop-overlap).
 
 Upload workflows still register binaries and the publisher still records an `enforced` flag, but both backends override it, so no upload can restore an API lock. Older binaries ignore `enforced` in their own lock logic: App Store builds up to 1.1.2 (210) still lock themselves once a newer `latest` appears, and deploying the backend cannot clear a lock they already saved. They need to install a build with the toast once.
 

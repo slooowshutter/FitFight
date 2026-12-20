@@ -70,6 +70,16 @@ test("rules pick alerts in order, skip answered ones, and speak the requested la
     assert.equal(french?.title, "Lancez votre premier défi");
 });
 
+test("an active fighter gets no second update prompt alongside the native reminder", () => {
+    for (const appVersion of ["1.5.0", "1.6.0"]) {
+        const alerts = alertsFor({
+            ...newcomer, fights: 1, appVersion,
+            latestRelease: { version: "1.6.0", updateUrl: "https://apps.apple.com/app/id6804230516" },
+        }, "en", "https://fitfight.app");
+        assert.ok(alerts.every((alert) => alert.buttons.every((button) => button.action !== "update")));
+    }
+});
+
 test("an update button links to Apple's installable build and hides without one", () => {
     const pitch: AlertDefinition = {
         id: "update-to-1-3-0",

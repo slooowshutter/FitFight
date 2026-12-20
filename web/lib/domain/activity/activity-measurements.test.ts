@@ -156,7 +156,13 @@ test("activity pages carry exact civil-day totals, unique workouts, and unambigu
         deleted_workouts: ["66666666-6666-4666-8666-666666666666"],
     };
     assert.equal(healthKitActivityBatchSchema.safeParse(page).success, true, "History has no age cap");
+    assert.equal(healthKitActivityBatchSchema.safeParse({
+        ...page, totals: [{ ...page.totals[0], fight_steps: 0 }],
+    }).success, true);
     for (const invalid of [
+        { ...page, totals: [{ ...page.totals[0], fight_steps: -1 }] },
+        { ...page, totals: [{ ...page.totals[0], fight_steps: 1.5 }] },
+        { ...page, totals: [{ ...page.totals[0], metric: "active_energy", unit: "kcal", fight_steps: 100 }] },
         { ...page, totals: [{ ...page.totals[0], value: 1.5 }] },
         { ...page, totals: [{ ...page.totals[0], unit: "count" }] },
         { ...page, totals: [{ ...page.totals[0], metric: "workout_count", unit: "count" }] },

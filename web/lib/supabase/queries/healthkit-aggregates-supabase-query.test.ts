@@ -81,6 +81,7 @@ const validAggregate = {
     ],
 };
 const sourceRow = {
+    source_steps_through: null,
     id: "333822a8-8577-4d9d-8145-ab5f120ee42f",
     complete_through: validAggregate.complete_through,
     server_now: "2026-08-30T14:00:00.000Z",
@@ -161,6 +162,7 @@ test("Fight history rejects skipped days and the wrong Fight time zone before wr
                     starts_at: validAggregate.fight_aggregates[0].starts_at,
                     ends_at: validAggregate.fight_aggregates[0].ends_at,
                     time_zone: "Europe/Paris",
+                    source_steps_required: false,
                     outcome_rule: "highest_total",
                     stake_minor: null,
                     default_goal_value: null,
@@ -219,6 +221,7 @@ test("Fight history accepts a cutoff just after a Fight-day midnight", async () 
                     starts_at: startsAt,
                     ends_at: endsAt,
                     time_zone: "Europe/Paris",
+                    source_steps_required: false,
                     outcome_rule: "highest_total",
                     stake_minor: null,
                     default_goal_value: null,
@@ -554,6 +557,7 @@ test("Apple Health aggregate upload query count stays bounded across fights", as
             fight_id: aggregate.fight_id,
             starts_at: aggregate.starts_at,
             ends_at: aggregate.ends_at,
+            source_steps_required: false,
             outcome_rule: "highest_total",
             time_zone: "Europe/Paris",
             stake_minor: null,
@@ -688,6 +692,7 @@ test("Apple Health aggregate sync requires every server-context Fight", async ()
                     fight_id: "b4c1285d-0232-4d15-b8cc-1a916ba2bbf7",
                     starts_at: "2026-08-27 16:06:36.729+00",
                     ends_at: "2026-09-03 16:06:35.093+00",
+                    source_steps_required: false,
                     outcome_rule: "highest_total",
                     time_zone: "Europe/Paris",
                     stake_minor: null,
@@ -724,6 +729,7 @@ test("Apple Health aggregate sync rejects a Fight window that differs from the s
                     fight_id: "b4c1285d-0232-4d15-b8cc-1a916ba2bbf7",
                     starts_at: "2026-08-27 15:06:36.729+00",
                     ends_at: "2026-09-03 16:06:35.093+00",
+                    source_steps_required: false,
                     outcome_rule: "highest_total",
                     time_zone: "Europe/Paris",
                     stake_minor: null,
@@ -759,6 +765,7 @@ test("Apple Health aggregate sync rejects merged days outside submitted Fights",
                     fight_id: "b4c1285d-0232-4d15-b8cc-1a916ba2bbf7",
                     starts_at: "2026-08-27 16:06:36.729+00",
                     ends_at: "2026-09-03 16:06:35.093+00",
+                    source_steps_required: false,
                     outcome_rule: "highest_total",
                     time_zone: "Europe/Paris",
                     stake_minor: null,
@@ -794,11 +801,110 @@ const liveFightRow = {
     fight_id: "b4c1285d-0232-4d15-b8cc-1a916ba2bbf7",
     starts_at: "2026-08-27 16:06:36.729+00",
     ends_at: "2026-09-03 16:06:35.093+00",
+    source_steps_required: false,
     outcome_rule: "highest_total",
     time_zone: "Europe/Paris",
     stake_minor: null,
     default_goal_value: null,
 };
+
+test("a legacy sync can score its old round but cannot write a protected round", async () => {
+    const current = "09c8b07c-7f6b-4383-88ba-f89a287ba73a";
+    const original = checkpointAggregate.fight_aggregates[0];
+    const { database, queries } = createDatabaseStub((query) => {
+        if (query.includes("returning id, complete_through")) return [sourceRow];
+        if (query.includes("from public.fights as fight")) {
+            return [liveFightRow, { ...liveFightRow, fight_id: current, source_steps_required: true }];
+        }
+        return [];
+    });
+    const input = {
+        ...checkpointAggregate,
+        merged_days: [],
+        fight_aggregates: [original, { ...original, fight_id: current }],
+    };
+    const user = "5b2216f4-762d-4890-a516-63046a01df31";
+    const legacy = await syncHealthKitAggregates(user, parseHealthKitAggregateSync(input), database);
+    assert.equal(legacy.synced_fights, 1);
+    assert.deepEqual(receivedRecords(queries).map((record) => record.key), [`fight:${liveFightRow.fight_id}`]);
+
+    queries.length = 0;
+    const updated = await syncHealthKitAggregates(user, parseHealthKitAggregateSync({
+        ...input,
+        fight_aggregates: [original, { ...original, fight_id: current, step_rule: "whoop_overlap_v1" }],
+    }), database);
+    assert.equal(updated.synced_fights, 2);
+    assert.deepEqual(receivedRecords(queries)[1].payload.step_rule, "whoop_overlap_v1");
+});
+
+test("a later legacy upload cannot displace an earlier filtered sync or roll back old windows", async () => {
+    const current = "09c8b07c-7f6b-4383-88ba-f89a287ba73a";
+    const original = checkpointAggregate.fight_aggregates[0];
+    const input = parseHealthKitAggregateSync({
+        ...checkpointAggregate,
+        step_rule: "whoop_overlap_v1",
+        fight_aggregates: [original, { ...original, fight_id: current, step_rule: "whoop_overlap_v1" }],
+    });
+    let latest = input.complete_through;
+    const { database, queries } = createDatabaseStub((query) => {
+        if (query.includes("returning id, complete_through")) {
+            return [{ ...sourceRow, complete_through: "2026-08-30T13:59:00.000Z", source_steps_through: latest }];
+        }
+        if (query.includes("from public.fights as fight")) {
+            return [liveFightRow, { ...liveFightRow, fight_id: current, source_steps_required: true }];
+        }
+        return [];
+    });
+    const user = "5b2216f4-762d-4890-a516-63046a01df31";
+    const result = await syncHealthKitAggregates(user, input, database);
+    assert.equal(result.synced_fights, 1);
+    assert.equal(result.synced_days, 0);
+    assert.deepEqual(receivedRecords(queries).map((record) => record.key), [`fight:${current}`]);
+    latest = "2026-08-30T13:58:00.000Z";
+    await assert.rejects(syncHealthKitAggregates(user, input, database), /Sync is older/);
+});
+
+test("a compatible friend-only sync can still send daily scores after a newer legacy sync", async () => {
+    const { database, queries } = createDatabaseStub((query) => query.includes("returning id, complete_through")
+        ? [{
+            ...sourceRow,
+            complete_through: "2026-08-30T13:59:00.000Z",
+            source_steps_through: validAggregate.complete_through,
+        }] : []);
+    const input = parseHealthKitAggregateSync({
+        ...validAggregate, step_rule: "whoop_overlap_v1", merged_days: [], fight_aggregates: [],
+    });
+    const result = await syncHealthKitAggregates("5b2216f4-762d-4890-a516-63046a01df31", input, database);
+    assert.equal(result.synced_fights, 0);
+    assert.equal(result.processing, "processed");
+    assert.equal(queries[0].values.filter((value) => value === input.complete_through).length, 2);
+});
+
+test("the sync marker alone cannot label an unfiltered window as corrected", async () => {
+    const { database, queries } = createDatabaseStub((query) => {
+        if (query.includes("returning id, complete_through")) return [sourceRow];
+        if (query.includes("from public.fights as fight")) return [{ ...liveFightRow, source_steps_required: true }];
+        return [];
+    });
+    const input = parseHealthKitAggregateSync({ ...checkpointAggregate, step_rule: "whoop_overlap_v1" });
+    await assert.rejects(syncHealthKitAggregates("5b2216f4-762d-4890-a516-63046a01df31", input, database),
+        /Fight step rule does not match sync context/);
+    assert.ok(queries.every(({ query }) => !query.includes("insert into private.activity_raw")));
+});
+
+test("filtered windows require a known rule and the same checkpoints as the score", () => {
+    const aggregate = checkpointAggregate.fight_aggregates[0];
+    for (const override of [
+        { step_rule: "unknown" },
+        { step_rule: "whoop_overlap_v1", step_checkpoints: undefined },
+        { step_rule: "whoop_overlap_v1", steps: aggregate.steps + 1 },
+    ]) {
+        assert.throws(() => parseHealthKitAggregateSync({
+            ...checkpointAggregate,
+            fight_aggregates: [{ ...aggregate, ...override }],
+        }));
+    }
+});
 
 test("Apple Health aggregate sync receives every reading before resolving it", async () => {
     const { database, queries } = createDatabaseStub((query) => {

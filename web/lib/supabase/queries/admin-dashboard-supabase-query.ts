@@ -2766,7 +2766,7 @@ function definitions(
         case "metrics": {
             // NOTE: Fights score each member's Apple Health Steps (fight_members.selected_source_id). Every
             // other source and metric is stored and listed here, and scores nothing.
-            const scoring = "Fights score Steps from Apple Health. Other sources are collected only.";
+            const scoring = "For daily scores, earlier rounds use steps. New rounds use fight_steps for friends and the founder. Fight windows use steps under the rule at the start. Direct WHOOP records do not score.";
             // A new provider also needs its name in the chart's series to get its own bars over time.
             const sourceName = sql`
                 case source.provider when 'apple_health' then 'Apple Health' when 'whoop' then 'WHOOP' else source.provider end
@@ -2841,14 +2841,19 @@ function definitions(
                     },
                     {
                         id: "metrics_by_source", title: "Cleaned metrics by source, all time", kind: "table", unit: "count", x: "label",
-                        definition: `Every metric cleaned from raw records, by source: how many rows, how many people they belong to, and how many days ago the latest one was. The metric Fights score is marked. ${scoring}`,
+                        definition: `Every metric cleaned from raw records, by source: how many rows, how many people they belong to, and how many days ago the latest one was. The two scoring metrics are marked. ${scoring}`,
                         example: (r) => (r.top && r.top.y > 0 ? `${r.top.x} has the most cleaned rows: ${r.format(r.top.y)}, ${r.top.share} of all.` : null),
                         note: scoring,
                         query: sql`
                             select grouped.x, cell.y, cell.series
                             from (
                                 select ${sourceName} || ': ' || metric.metric || case
-                                        when source.provider = 'apple_health' and metric.metric = 'steps' then ' (scores Fights)' else ''
+                                        when source.provider = 'apple_health' and metric.metric = 'steps'
+                                            and metric.scope = 'fight_window' then ' (Fight windows)'
+                                        when source.provider = 'apple_health' and metric.metric = 'steps'
+                                            and metric.scope = 'day' then ' (earlier rounds)'
+                                        when source.provider = 'apple_health' and metric.metric = 'fight_steps' then ' (new rounds)'
+                                        else ''
                                     end as x,
                                     count(*) as total, count(distinct metric.user_id) as people,
                                     max(coalesce(metric.day, (metric.observed_through at time zone 'Europe/Paris')::date)) as latest

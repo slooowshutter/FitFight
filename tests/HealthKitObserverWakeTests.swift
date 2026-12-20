@@ -39,6 +39,7 @@ final class HealthKitSyncTrace {
     let defaults = UserDefaults(suiteName: "fitfight-observer-wake-tests")!
     var diagnostics = Diagnostics()
     var inFlightSync: Task<Bool, Never>?
+    var rerunRequested = false
     var activitySync: Task<Void, Never>?
     var activeUserId: UUID? = UUID()
     var hasAsked = true
@@ -87,6 +88,7 @@ final class HealthKitSyncTrace {
         store.inFlightSync = running
         await store.wake()
         precondition(store.uploads == [.observer, .observer], "A wake during a running upload starts no second upload")
-        print("HealthKit observer wakes: upload after an app open, after a background upload, and skip while uploading passed")
+        precondition(store.rerunRequested, "An observer change during an upload schedules a fresh read")
+        print("HealthKit observer wakes: upload after an app open, after a background upload, and coalesce while uploading passed")
     }
 }

@@ -196,10 +196,10 @@ final class HealthKitStepsStore: ObservableObject {
                             gate.finish()
                             return
                         }
-                        // While an upload runs, answer HealthKit at once and record nothing. Otherwise always
-                        // upload: in the background iOS wakes the app at most hourly, so a skipped wake can hold
-                        // a fight's final Steps back for an hour or more, even right after the app was opened.
+                        // A change can arrive after the last read. Finish this wake immediately
+                        // and let the existing upload loop read the latest steps once more.
                         if self.inFlightSync != nil {
+                            self.rerunRequested = true
                             gate.finish()
                             return
                         }

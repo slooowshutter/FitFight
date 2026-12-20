@@ -18,19 +18,15 @@ import { GAP_SETTLE_HOURS, recalculateFight } from "./recalculate-fight-supabase
 
 const BATCH = 25;
 
-/**
- * When an awaiting Fight can finalize: now if no missing final sync can change a rank (Steps only go
- * up, so only a lone missing leader may still be missing), else at its deadline, else never.
- * recalculateFight decides; this keeps Fights still waiting for someone out of every tick.
- * A member scored from daily Steps with round dates missing holds it until GAP_SETTLE_HOURS after their
- * latest snapshot, picked as recalculateFight picks it. A held lone leader waits too: a harmless delay.
- */
+// A filtered leader can still lose steps. Keep the cron and app-open candidates
+// in step with recalculateFight, including the hold for missing dates.
 function awaitingDueAt(database: Sql) {
     return database`case
         when (
             select count(*) > 0 and (
                 count(*) filter (where not racer.final_steps_complete) = 0
-                or (fight.outcome_rule = 'highest_total' and count(*) > 1
+                or (not exists (select 1 from private.step_scoring_release where created_at <= fight.starts_at)
+                    and fight.outcome_rule = 'highest_total' and count(*) > 1
                     and count(*) filter (where not racer.final_steps_complete) = 1
                     and max(coalesce(racer.current_value, 0)) filter (where not racer.final_steps_complete)
                         > max(coalesce(racer.current_value, 0)) filter (where racer.final_steps_complete))

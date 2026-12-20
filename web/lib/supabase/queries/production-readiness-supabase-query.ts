@@ -4,7 +4,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { createDatabaseClient } from "@/lib/supabase/postgres";
 
 /** Must equal the newest file in supabase/migrations, so /api/health stays unready until Supabase applies it. */
-export const REQUIRED_MIGRATION = "20261213160400";
+export const REQUIRED_MIGRATION = "20261217175400";
 
 /** Returns the newest applied migration, which release jobs compare with their own checkout. */
 export async function verifyBackendReadiness(

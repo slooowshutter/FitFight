@@ -23,11 +23,13 @@ export async function syncHealthKitAggregates(
     input: HealthKitAggregateSync,
     database: Sql = createDatabaseClient(),
 ): Promise<HealthKitAggregateSyncResponse> {
+    // A friend-only sync can have no windows. Its rule still identifies a compatible reader.
+    const filtered = Boolean(input.step_rule) || input.fight_aggregates.some((aggregate) => aggregate.step_rule);
     const intake = await database.begin("read write", async (sql) => {
         const [sourceRow] = await sql`
             insert into public.data_sources (
                 user_id, provider, source_label, connection_route, capabilities,
-                status, consent_version, connected_at, last_success_at, complete_through
+                status, consent_version, connected_at, last_success_at, complete_through, source_steps_through
             ) values (
                 ${userId}, 'apple_health', 'Apple Health', 'healthkit',
                 array[
@@ -38,7 +40,7 @@ export async function syncHealthKitAggregates(
                     'skating_distance','cross_country_ski_distance','downhill_snow_distance',
                     'workout_count','workout_time','walk_run_workout_distance'
                 ]::text[],
-                'healthy', 1, now(), now(), ${input.complete_through}
+                'healthy', 1, now(), now(), ${input.complete_through}, ${filtered ? input.complete_through : null}
             )
             on conflict (user_id, provider, connection_route) do update
             set status = 'healthy', revoked_at = null, last_success_at = now(),
@@ -47,8 +49,10 @@ export async function syncHealthKitAggregates(
                     coalesce(public.data_sources.complete_through, excluded.complete_through),
                     excluded.complete_through
                 ),
+                source_steps_through = greatest(public.data_sources.source_steps_through, excluded.source_steps_through),
                 last_error_code = null
             returning id, complete_through::text as complete_through,
+                source_steps_through::text as source_steps_through,
                 clock_timestamp()::text as server_now
         `;
         if (!sourceRow) {
@@ -68,10 +72,9 @@ export async function syncHealthKitAggregates(
                 "complete_through cannot be in the future",
             );
         }
-        if (
-            Date.parse(source.complete_through) >
-            Date.parse(input.complete_through)
-        ) {
+        const stale = Date.parse(source.complete_through) > Date.parse(input.complete_through);
+        if (stale && (!filtered || source.source_steps_through === null ||
+            Date.parse(source.source_steps_through) > Date.parse(input.complete_through))) {
             throw new ApiError(
                 409,
                 ERROR_CODES.conflict,
@@ -86,6 +89,8 @@ export async function syncHealthKitAggregates(
             await sql`
             select fight.id as fight_id, fight.starts_at::text as starts_at,
                 fight.ends_at::text as ends_at, fight.time_zone,
+                exists (select 1 from private.step_scoring_release where created_at <= fight.starts_at)
+                    as source_steps_required,
                 fight.outcome_rule::text as outcome_rule,
                 fight.stake_minor,
                 fight.default_goal_value::text as default_goal_value
@@ -116,6 +121,7 @@ export async function syncHealthKitAggregates(
         const fightsById = new Map(
             fights.map((fight) => [fight.fight_id, fight]),
         );
+        const eligible: HealthKitAggregateSync["fight_aggregates"] = [];
         for (const aggregate of input.fight_aggregates) {
             const fight = fightsById.get(aggregate.fight_id);
             const expectedCutoff = fight
@@ -136,6 +142,14 @@ export async function syncHealthKitAggregates(
                     ERROR_CODES.validation,
                     "Fight aggregate does not match sync context",
                 );
+            }
+            // Older phones submit every window but can only score earlier rounds.
+            if (fight.source_steps_required !== Boolean(aggregate.step_rule)) {
+                if (filtered) {
+                    throw new ApiError(400, ERROR_CODES.validation, "Fight step rule does not match sync context");
+                }
+            } else if (!stale || aggregate.step_rule) {
+                eligible.push(aggregate);
             }
             if (aggregate.step_checkpoints) {
                 let cursor = Date.parse(fight.starts_at);
@@ -183,8 +197,8 @@ export async function syncHealthKitAggregates(
         }
 
         const derivedMetrics: readonly string[] = workoutDayMetricValues;
-        return insertActivityRaw(sql, userId, source.id, input.complete_through, [
-            ...input.fight_aggregates.map((aggregate) => {
+        const { ids } = await insertActivityRaw(sql, userId, source.id, input.complete_through, [
+            ...eligible.map((aggregate) => {
                 const zone =
                     fightsById.get(aggregate.fight_id)?.time_zone ??
                     input.time_zone;
@@ -202,12 +216,13 @@ export async function syncHealthKitAggregates(
                         cutoff_at: new Date(aggregate.cutoff_at).toISOString(),
                         time_zone: zone,
                         steps: aggregate.steps,
+                        ...(aggregate.step_rule && { step_rule: aggregate.step_rule }),
                         step_checkpoints: aggregate.step_checkpoints ?? null,
                     },
                 };
             }),
             ...[
-                ...input.merged_days.map((day) => ({
+                ...(stale ? [] : input.merged_days).map((day) => ({
                     metric: "steps",
                     day: day.day,
                     starts_at: day.starts_at,
@@ -216,7 +231,7 @@ export async function syncHealthKitAggregates(
                     unit: "steps",
                 })),
                 // Workout day totals are derived from workout records, never taken from a client sum.
-                ...(input.activity_days ?? []).filter(
+                ...(stale ? [] : input.activity_days ?? []).filter(
                     (day) => !derivedMetrics.includes(day.metric),
                 ),
             ].map((day) => ({
@@ -237,7 +252,7 @@ export async function syncHealthKitAggregates(
                 },
             })),
             // Installed builds send no deletions: a workout missing from their list is not deleted.
-            ...(input.workouts ?? []).map((workout) => ({
+            ...(stale ? [] : input.workouts ?? []).map((workout) => ({
                 record_kind: "workout" as const,
                 record_type: "workout",
                 record_key: workout.healthkit_uuid,
@@ -247,12 +262,13 @@ export async function syncHealthKitAggregates(
                 payload: workoutPayload(workout),
             })),
         ]);
+        return { ids, synced: eligible.length, syncedDays: stale ? 0 : input.merged_days.length };
     });
 
     return {
         complete_through: input.complete_through,
-        synced_days: input.merged_days.length,
-        synced_fights: input.fight_aggregates.length,
+        synced_days: intake.syncedDays,
+        synced_fights: intake.synced,
         // The activity import resolves its own backlog; a Steps upload waits only for its readings.
         processing: await processActivity({ userId, rawIds: intake.ids }, database),
     };

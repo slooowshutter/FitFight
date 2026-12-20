@@ -7,6 +7,7 @@ import {
     workoutDayMeasurements,
     workoutDayMetricValues,
 } from "@/lib/domain/activity/activity-measurements";
+import { stepRuleSchema } from "@/lib/types/healthkit/healthkit-aggregate";
 import { scoreFight } from "@/lib/scoring/score-fight";
 import { createDatabaseClient } from "@/lib/supabase/postgres";
 import {
@@ -144,8 +145,9 @@ export async function receiveHealthKitActivity(
                 where raw.source_id = ${source.id} and raw.record_kind = 'sample'
                 order by raw.record_type, raw.record_key, raw.collected_at desc
             `);
-        const { received } = await insertActivityRaw(sql, userId, source.id, input.collected_at, [
-            ...input.totals.map((total) => ({
+        const days: ActivityRawRecord[] = [];
+        for (const total of input.totals) {
+            const day = {
                 record_kind: "total" as const,
                 record_type: total.metric,
                 record_key: `day:${total.day}`,
@@ -161,7 +163,19 @@ export async function receiveHealthKitActivity(
                     value: total.value,
                     unit: total.unit,
                 },
-            })),
+            };
+            days.push(day);
+            // Separate identities keep a legacy daily refresh from replacing a scored day.
+            if (total.fight_steps !== undefined) {
+                days.push({
+                    ...day,
+                    record_type: "fight_steps",
+                    payload: { ...day.payload, metric: "fight_steps", value: total.fight_steps },
+                });
+            }
+        }
+        const { received } = await insertActivityRaw(sql, userId, source.id, input.collected_at, [
+            ...days,
             ...input.workouts.map((workout) => ({
                 record_kind: "workout" as const,
                 record_type: "workout",
@@ -213,7 +227,10 @@ export async function receiveHealthKitActivity(
                 payload: { healthkit_uuid: id },
             })),
         ]);
-        return { received, affectedSamples };
+        return {
+            received: received - days.length + input.totals.length,
+            affectedSamples,
+        };
     });
     const processing = await processActivity({ userId }, database);
     return intake.affectedSamples.length > 0
@@ -481,7 +498,10 @@ async function resolveActivity(
                 .digest("hex"),
         })));
     }
-    if (measurements.some((measurement) => measurement.scope === "day" && measurement.metric === "steps")) {
+    const refreshed = ["steps", "fight_steps"].filter((metric) =>
+        measurements.some((measurement) => measurement.scope === "day" && measurement.metric === metric),
+    );
+    if (refreshed.length > 0) {
         // A friend round can start before its member ever synced; their first day Steps give it a source.
         await sql`
             update public.fight_members as member
@@ -492,7 +512,7 @@ async function resolveActivity(
                 and member.user_id = ${userId} and member.state = 'accepted'
                 and member.selected_source_id is null
         `;
-        await publishCivilDayScores(sql, userId, sourceId);
+        await publishCivilDayScores(sql, userId, sourceId, null, refreshed);
     }
     await mirrorLegacyStepDays(sql, userId, sourceId, selected);
 
@@ -569,10 +589,11 @@ export async function publishCivilDayScores(
     userId: string,
     sourceId: string,
     fightId: string | null = null,
+    refreshed: string[] = ["steps", "fight_steps"],
 ): Promise<void> {
     const totals = fightScoreTotalSchema.array().parse(await sql`
         with days as (
-            select fight.id as fight_id, day.day, day.value, day.observed_through, day.updated_at,
+            select fight.id as fight_id, day.metric, day.day, day.value, day.observed_through, day.updated_at,
                 least(day.ends_at, day.observed_through, fight.ends_at) as cutoff_at,
                 day.day = (fight.ends_at at time zone fight.time_zone)::date - 1
                     and day.observed_through >= day.ends_at as completes_round,
@@ -582,7 +603,9 @@ export async function publishCivilDayScores(
                 on member.fight_id = fight.id and member.user_id = ${userId}
             join private.activity_metrics as day
                 on day.source_id = member.selected_source_id and day.scope = 'day'
-                and day.metric = 'steps'
+                and day.metric = any(${sql.array(refreshed)}::text[])
+                and day.metric = case when fight.starts_at >= (select created_at from private.step_scoring_release)
+                    then 'fight_steps' else 'steps' end
                 and day.day >= (fight.starts_at at time zone fight.time_zone)::date
                 and day.day < (fight.ends_at at time zone fight.time_zone)::date
             where (fight.host_id = ${userId} or fight.friends)
@@ -601,12 +624,13 @@ export async function publishCivilDayScores(
                     ))
         )
         select fight.id as fight_id, fight.starts_at::text as starts_at, fight.ends_at::text as ends_at,
+            case when days.metric = 'fight_steps' then ${stepRuleSchema.value}::text end as step_rule,
             -- Only a fully observed last date completes the round. A phone west of the round's zone
             -- passes ends_at before its own last day ends, so an incomplete cutoff stays below it.
             -- A date without Steps stores no day, so a stored later date also proves the last one ended.
             (case when bool_or(days.completes_round) or exists (
                     select 1 from private.activity_metrics as later
-                    where later.source_id = ${sourceId} and later.scope = 'day' and later.metric = 'steps'
+                    where later.source_id = ${sourceId} and later.scope = 'day' and later.metric = days.metric
                         and later.day >= (fight.ends_at at time zone fight.time_zone)::date
                 ) then fight.ends_at
                 else least(fight.ends_at - interval '1 millisecond', max(days.observed_through)) end)::text as cutoff_at,
@@ -619,7 +643,7 @@ export async function publishCivilDayScores(
                 ',' order by days.day), 'UTF8')), 'hex') as input_hash
         from days
         join public.fights as fight on fight.id = days.fight_id
-        group by fight.id
+        group by fight.id, days.metric
     `);
     if (totals.length > 0) {
         await publishFightScores(sql, userId, sourceId, totals);
@@ -640,6 +664,8 @@ async function publishFightScores(
         await sql`
             select fight.id as fight_id, fight.starts_at::text as starts_at,
                 fight.ends_at::text as ends_at, fight.time_zone,
+                exists (select 1 from private.step_scoring_release where created_at <= fight.starts_at)
+                    as source_steps_required,
                 fight.outcome_rule::text as outcome_rule,
                 fight.stake_minor,
                 fight.default_goal_value::text as default_goal_value
@@ -658,6 +684,7 @@ async function publishFightScores(
         const fight = fights.find((row) => row.fight_id === total.fight_id);
         if (
             !fight ||
+            fight.source_steps_required !== Boolean(total.step_rule) ||
             Date.parse(fight.starts_at) !== Date.parse(total.starts_at) ||
             Date.parse(fight.ends_at) !== Date.parse(total.ends_at)
         ) {

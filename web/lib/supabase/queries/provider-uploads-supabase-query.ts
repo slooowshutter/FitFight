@@ -3,9 +3,10 @@ import { ApiError, ERROR_CODES } from "@/lib/http";
 import { readProviderArchive } from "@/lib/ingest/provider-archive";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createDatabaseClient } from "@/lib/supabase/postgres";
+import { founderUserIds } from "@/lib/types/fights/founder-fight";
 import { scoreFight } from "@/lib/scoring/score-fight";
 import { asNumber, type OutcomeRule } from "@/lib/types/database";
-import { providerFightWindowRowSchema } from "@/lib/types/provider-uploads/provider-upload";
+import { providerFightWindowRowSchema, stepScoringReleaseSchema } from "@/lib/types/provider-uploads/provider-upload";
 import type {
     CreateProviderUpload,
     ProviderArchiveRecord,
@@ -169,11 +170,21 @@ export async function getProviderUpload(
  */
 export const SETTLED_FINAL_SYNC_DAYS = 7;
 
+/** The database clock fixes one start time across simultaneous checks and later releases. */
+export async function activateStepScoring(build: number, database: Sql = createDatabaseClient()) {
+    await database`
+        insert into private.step_scoring_release (build)
+        select ${build} where not exists (select 1 from private.step_scoring_release)
+        on conflict (id) do nothing
+    `;
+}
+
 export async function getProviderUploadContext(
     userId: string,
     database: Sql = createDatabaseClient(),
     now = new Date(),
 ) {
+    const [release] = await database`select created_at from private.step_scoring_release`;
     const rows = providerFightWindowRowSchema.array().parse(
         await database`
         select fight.id as fight_id, fight.state::text as state,
@@ -192,6 +203,10 @@ export async function getProviderUploadContext(
     );
     return {
         server_now: now.toISOString(),
+        ...(release && { source_steps_from: stepScoringReleaseSchema.parse(release).created_at.toISOString() }),
+        // The beta founder forwards days to production, which can activate before beta.
+        // Collect from the first possible release without moving either environment's cutoff.
+        ...(userId === founderUserIds.beta && { daily_source_steps_from: "2026-12-17T00:00:00.000Z" }),
         fight_windows: rows.map((row) => ({
             ...row,
             starts_at: new Date(row.starts_at).toISOString(),
@@ -540,16 +555,20 @@ export async function processProviderUpload(
                 `;
                 }
 
+                let scoredFights = 0;
                 for (const item of fightAggregates) {
                     if (item.record.type !== "fight_aggregate") continue;
                     const [fight] = await sql<
                         {
                             outcome_rule: OutcomeRule;
+                            source_steps_required: boolean;
                             stake_minor: number | null;
                             default_goal_value: string | null;
                         }[]
                     >`
                     select fight.outcome_rule::text as outcome_rule, fight.stake_minor,
+                        exists (select 1 from private.step_scoring_release where created_at <= fight.starts_at)
+                            as source_steps_required,
                         fight.default_goal_value::text as default_goal_value
                     from public.fights as fight
                     join public.fight_members as member on member.fight_id = fight.id
@@ -567,6 +586,8 @@ export async function processProviderUpload(
                             "Fight aggregate does not match context",
                         );
                     }
+                    if (fight.source_steps_required) continue;
+                    scoredFights += 1;
                     await sql`
                     insert into private.metric_observations (
                         user_id, source_id, upload_id, external_record_id, metric, starts_at, ends_at,
@@ -638,7 +659,7 @@ export async function processProviderUpload(
                     deletions: archive.deletionCount,
                     merged_days: mergedDays.length,
                     source_days: sourceDays.length,
-                    fight_aggregates: fightAggregates.length,
+                    fight_aggregates: scoredFights,
                 };
                 await sql`
                 update public.data_sources

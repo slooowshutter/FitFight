@@ -145,7 +145,7 @@ struct AppleHealthSheet: View {
 
             ScrollView {
                 VStack(alignment: .leading, spacing: theme.space.cardGap) {
-                    Text(String(appLocalized: "FitFight reads your activity from Apple Health. Any watch or app you connect to Apple Health counts too."))
+                    Text(String(appLocalized: "FitFight reads the activity you share through Apple Health."))
                         .ffType(.body)
                         .foregroundStyle(theme.textSecondary)
                     FFGroupedRows {
@@ -185,7 +185,7 @@ struct AppleHealthSheet: View {
                         }
                     }
                     FFSection(title: String(appLocalized: "Which steps count")) {
-                        Text(String(appLocalized: "Your iPhone counts steps, and so does your watch. When both count the same walk, Apple Health keeps one count, from the device at the top of its list. Put the one you wear all day at the top."))
+                        Text(String(appLocalized: "Apple Health uses your device order to combine steps. For new fights, FitFight compares each WHOOP entry with the other steps from that period and counts the higher total."))
                             .ffType(.body)
                             .foregroundStyle(theme.textSecondary)
                         ConnectorSteps(steps: [
@@ -240,12 +240,11 @@ struct ConnectorGuideSheet: View {
                             .foregroundStyle(theme.textSecondary)
                         whoopAccount
                         FFSection(title: String(appLocalized: "Steps")) {
-                            Text(String(appLocalized: "WHOOP sends your steps and workouts to Apple Health, and FitFight reads them there."))
+                            Text(String(appLocalized: "A WHOOP entry can cover a whole day. New fights count the higher of the WHOOP total and the other steps for that period."))
                                 .ffType(.body)
                                 .foregroundStyle(theme.textSecondary)
                             ConnectorSteps(steps: [
                                 (String(appLocalized: "Turn on Apple Health in WHOOP"), String(appLocalized: "In the WHOOP app, turn on Apple Health and allow Steps.")),
-                                (String(appLocalized: "Put WHOOP first in Health"), String(appLocalized: "Your iPhone counts steps too. In Health, tap Browse → Activity → Steps → Data Sources & Access → Edit, then drag WHOOP to the top.")),
                             ])
                         }
                     }

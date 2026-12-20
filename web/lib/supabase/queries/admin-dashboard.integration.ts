@@ -391,10 +391,11 @@ test("the metrics section lists every source, counts WHOOP as collected only and
     await database`
         insert into private.activity_metrics(user_id, source_id, scope, scope_key, metric, starts_at, ends_at,
             observed_through, day, time_zone, value, unit, input_ids, calculation_version)
-        select ${userId}, ${appleId}, 'day', 'day:1', 'steps', day::timestamp at time zone 'Europe/Paris',
+        select ${userId}, ${appleId}, 'day', 'day:1', reading.metric, day::timestamp at time zone 'Europe/Paris',
             (day + 1)::timestamp at time zone 'Europe/Paris', (day + 1)::timestamp at time zone 'Europe/Paris',
             day, 'Europe/Paris', 5000, 'count', array[gen_random_uuid()], 1
         from (select (now() at time zone 'Europe/Paris')::date - 1 as day) as yesterday
+        cross join (values ('steps'), ('fight_steps')) as reading(metric)
     `;
     // The second login was revoked by WHOOP: its tokens are gone.
     await database`
@@ -411,9 +412,10 @@ test("the metrics section lists every source, counts WHOOP as collected only and
     assert.equal(after.cell("raw_by_type", "Records", cycle) - before.cell("raw_by_type", "Records", cycle), 2);
     assert.equal(after.cell("raw_by_type", "People", cycle) - before.cell("raw_by_type", "People", cycle), 1);
     assert.ok(after.cell("raw_by_type", "Hours since last", cycle) < 1);
-    const scored = "Apple Health: steps (scores Fights)";
-    assert.equal(after.cell("metrics_by_source", "Rows", scored) - before.cell("metrics_by_source", "Rows", scored), 1);
-    assert.ok(after.cell("metrics_by_source", "Days since latest", scored) <= 1);
+    for (const scored of ["Apple Health: steps (earlier rounds)", "Apple Health: fight_steps (new rounds)"]) {
+        assert.equal(after.cell("metrics_by_source", "Rows", scored) - before.cell("metrics_by_source", "Rows", scored), 1);
+        assert.ok(after.cell("metrics_by_source", "Days since latest", scored) <= 1);
+    }
     const today = after.points("raw_per_bucket", "WHOOP").at(-1);
     assert.ok(today);
     assert.equal(today.y - before.cell("raw_per_bucket", "WHOOP", today.x), 3);

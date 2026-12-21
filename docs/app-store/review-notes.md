@@ -1,6 +1,6 @@
 # App Review Notes
 
-Prepared 14 Dec 2026 for 1.5.0. `scripts/app-store-release-audit.rb draft` saves this block in App Store Connect. Test the steps on the production candidate before submission.
+Prepared 21 Dec 2026 for 1.6.0. `scripts/app-store-release-audit.rb draft` saves this block in App Store Connect. Test the steps on the production candidate before submission.
 
 ## Paste into App Review Notes
 
@@ -36,7 +36,9 @@ Prepared 14 Dec 2026 for 1.5.0. `scripts/app-store-release-audit.rb draft` saves
 >
 > APPLE HEALTH AND SHARING
 >
-> FitFight requests read access to Step Count and other movement data. Steps alone score Fights, and only Steps leave the phone: Apple's merged Steps total and chart checkpoints for each exact Fight window, and daily Steps totals. Other activity, GPS routes, and heart rate stay on the phone. Under Connectors, an optional WHOOP link (needs a WHOOP membership) lets the server read that WHOOP account's sleep, recovery, strain and workouts; it never affects scores.
+> Read-only HealthKit access covers steps and other movement data. FitFight uploads step totals, chart checkpoints and private step history. This includes combined iPhone and Apple Watch totals every 15 minutes, plus counts and times for imported and manual entries. Recent steps sync first. Other HealthKit activity stays on the phone.
+>
+> After public release, new Fights count only steps recorded by iPhone or Apple Watch. Earlier Fights keep their original Apple Health totals, including during review. Private entries never appear in standings. The optional WHOOP connection imports sleep, recovery, strain and workouts separately. It never scores Fights.
 >
 > Fight participants see each other's username, companion, Fight and daily Steps totals, rank, duration, agreed action, and posts shared with their Fight. Posts reach only the Fights and friends the author chooses.
 >

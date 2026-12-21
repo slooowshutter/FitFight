@@ -121,7 +121,8 @@ def record_uploaded_release(channel, version, build_number)
         JSON.pretty_generate(
             "channel" => channel,
             "version" => version.to_s,
-            "build" => Integer(build_number)
+            "build" => Integer(build_number),
+            "source_steps" => true
         ) + "\n"
     )
     UI.message("Registered #{channel} candidate #{version} (#{build_number}); it is not yet mandatory")
@@ -214,13 +215,22 @@ def available_app_releases(app, registered, previous)
     live = app.get_app_store_versions(
         filter: { platform: "IOS", appVersionState: "READY_FOR_DISTRIBUTION" }, includes: "build"
     ).max_by { |version| Gem::Version.new(version.version_string) }
-    candidate = app.get_latest_app_store_version(platform: "IOS", includes: "build")
+    # Fastlane's latest-version helper discards the time. Apple created 1.4.0 and 1.5.0 on the same Pacific date.
+    candidate = app.get_app_store_versions(
+        filter: { platform: "IOS" }, includes: "build"
+    ).max_by { |version| Gem::Version.new(version.version_string) }
     manifest = {}
     { "staging" => staging, "prod" => live&.build }.each do |channel, build|
         version = marketing_version(channel == "staging" ? build&.app_version : live&.version_string)
         update_url = channel == "staging" ? "itms-beta://" : "https://apps.apple.com/app/id#{app.id}"
         latest = build && { "version" => version, "build" => Integer(build.version), "update_url" => update_url }
         known = registered_release?(registered, channel, version, latest&.fetch("build"))
+        if latest && registered.any? { |entry|
+            entry["channel"] == channel && entry["version"] == version &&
+                entry["build"] == latest["build"] && entry["source_steps"] == true
+        }
+            latest["source_steps"] = true
+        end
         was_enforced = previous.dig(channel, "enforced") == true
         if was_enforced && latest && !known
             UI.user_error!("#{channel} latest build lacks the required-update implementation; refusing to require it")

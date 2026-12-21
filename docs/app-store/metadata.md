@@ -2,7 +2,7 @@
 
 English (U.S.) and French (France) App Store copy. Keep the existing approved app name, contact details, territories, and seller settings unless Marc requests a change.
 
-**1.5.0, prepared 14 Dec 2026.** Keep the existing listing and screenshots.
+**1.6.0, prepared 21 Dec 2026.** Keep the existing screenshots.
 
 ## App information
 
@@ -46,7 +46,7 @@ English (U.S.) and French (France) App Store copy. Keep the existing approved ap
 >
 > 02
 > Move to win
-> Apple Health keeps the score while you live your day. The standings update as you walk.
+> New fights count the steps your iPhone and Apple Watch record in Apple Health. The standings update as you walk.
 >
 > 03
 > Claim the win
@@ -55,7 +55,7 @@ English (U.S.) and French (France) App Store copy. Keep the existing approved ap
 > EVERY FIGHT AT A GLANCE
 >
 > Ahead in green, behind in orange.
-> Live standings: Apple Health totals, updated as you walk.
+> Follow the live standings as you walk.
 > A Feed for every fight: photos, posts and very serious trash talk.
 >
 > YOUR COMPANION
@@ -68,13 +68,13 @@ English (U.S.) and French (France) App Store copy. Keep the existing approved ap
 
 `step challenge,walking,fitness,friends,competition,pedometer,health`
 
-## What is new in 1.5.0
+## What is new in 1.6.0
 
-> You can now block someone from their profile, even if they only sent you a friend request or left a comment.
+> New fights count only steps recorded by your iPhone or Apple Watch. Manual entries and steps from other apps stay out of the score. Fights already in progress keep their original rules.
 >
-> Public fights close within 24 hours of the finish, even if someone stops syncing. Your monthly results with friends now arrive during the day in your time zone.
+> Your recent steps sync first. Older history fills in over time when your connection and battery allow it.
 >
-> We also fixed streaks after midnight, rankings in History and delays when unlocking a companion after a purchase.
+> When several old fights end together, you can find the results in History without a burst of alerts.
 
 ## Screenshot set
 
@@ -123,7 +123,7 @@ Keep English (U.S.) as the primary App Store language and add French (France) as
 >
 > 02
 > Bougez pour gagner
-> Santé d’Apple compte les pas pendant que vous vivez votre journée. Le classement se met à jour à chaque pas.
+> Dans les nouveaux défis, seuls les pas enregistrés par votre iPhone et votre Apple Watch dans Santé comptent. Le classement évolue au fil de vos pas.
 >
 > 03
 > Décrochez la victoire
@@ -132,7 +132,7 @@ Keep English (U.S.) as the primary App Store language and add French (France) as
 > TOUS VOS DÉFIS D’UN COUP D’ŒIL
 >
 > En avance en vert, en retard en orange.
-> Classement en direct : les totaux de Santé d’Apple, mis à jour pendant que vous marchez.
+> Suivez le classement en direct pendant votre marche.
 > Un fil pour chaque défi : photos, messages et chambrage très sérieux.
 >
 > VOTRE COMPAGNON
@@ -145,12 +145,12 @@ Keep English (U.S.) as the primary App Store language and add French (France) as
 
 `défi de pas,marche,fitness,amis,compétition,podomètre,santé`
 
-### Nouveautés de la version 1.5.0
+### Nouveautés de la version 1.6.0
 
-> Vous pouvez maintenant bloquer une personne depuis son profil, même si elle vous a seulement envoyé une demande d’ami ou laissé un commentaire.
+> Dans les nouveaux défis, seuls les pas enregistrés par votre iPhone ou votre Apple Watch comptent. Les saisies manuelles et les pas importés depuis d’autres apps sont exclus du score. Les défis en cours gardent leurs règles.
 >
-> Les résultats des défis publics sont définitifs dans les 24 heures suivant la fin du défi, même si une personne ne synchronise plus ses pas. Le bilan mensuel de vos défis entre amis arrive désormais en journée, à votre heure locale.
+> Vos pas récents se synchronisent en premier. Votre historique se complète peu à peu selon votre connexion et le niveau de votre batterie.
 >
-> Nous avons aussi corrigé le calcul des séries après minuit, les classements dans l’historique et les retards de déblocage des compagnons après un achat.
+> Quand plusieurs anciens défis se terminent en même temps, retrouvez les résultats dans l’historique sans recevoir une série de notifications.
 
 Use the same six screenshot subjects as English, from the `app-store-screenshots-fr` artifact.

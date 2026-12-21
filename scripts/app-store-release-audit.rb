@@ -124,25 +124,38 @@ if ["configure", "prepare", "draft", "submit"].include?(mode)
         detail = read.call("appStoreVersions/#{version.fetch('id')}/appStoreReviewDetail")
         abort "Missing App Review contact details" unless detail
         read.call("appStoreReviewDetails/#{detail.fetch('id')}", { data: { type: "appStoreReviewDetails", id: detail.fetch("id"), attributes: { notes: notes } } })
-        require "fastlane"
-        require "deliver"
-        require "spaceship"
-        Spaceship::ConnectAPI.token = Spaceship::ConnectAPI::Token.create(
-            key_id: ENV.fetch("APP_STORE_CONNECT_KEY_ID"),
-            issuer_id: ENV.fetch("APP_STORE_CONNECT_ISSUER_ID"),
-            key: raw.include?("BEGIN PRIVATE KEY") ? raw.gsub('\\n', "\n") : Base64.decode64(raw),
-            duration: 1200
-        )
-        # Deliver treats this environment name as a JSON hash; CI stores the raw key.
-        ENV.delete("APP_STORE_CONNECT_API_KEY")
-        options = FastlaneCore::Configuration.create(Deliver::Options.available_options, {
-            app_identifier: "com.fitfight.mvp", app_version: release_version,
-            skip_binary_upload: true, skip_app_version_update: true, skip_metadata: true,
-            screenshots_path: File.expand_path("../docs/app-store/2026-10-16", __dir__),
-            overwrite_screenshots: true, submit_for_review: false,
-            automatic_release: true, run_precheck_before_submit: false, force: true
-        })
-        Deliver::Runner.new(options).run
+        # Apple copies the last approved screenshots when creating a version.
+        # Keep those assets when both localizations already have a complete set.
+        locales = read.call("appStoreVersions/#{version.fetch('id')}/appStoreVersionLocalizations")
+        abort "Missing listing languages" unless locales.map { |item| item.dig("attributes", "locale") }.sort == listing.keys.sort
+        inherited = locales.all? do |locale|
+            sets = read.call("appStoreVersionLocalizations/#{locale.fetch('id')}/appScreenshotSets")
+            sets.any? do |set|
+                files = read.call("appScreenshotSets/#{set.fetch('id')}/appScreenshots")
+                files.length == 6 && files.all? { |file| file.dig("attributes", "assetDeliveryState", "state") == "COMPLETE" }
+            end
+        end
+        unless inherited
+            require "fastlane"
+            require "deliver"
+            require "spaceship"
+            Spaceship::ConnectAPI.token = Spaceship::ConnectAPI::Token.create(
+                key_id: ENV.fetch("APP_STORE_CONNECT_KEY_ID"),
+                issuer_id: ENV.fetch("APP_STORE_CONNECT_ISSUER_ID"),
+                key: raw.include?("BEGIN PRIVATE KEY") ? raw.gsub('\\n', "\n") : Base64.decode64(raw),
+                duration: 1200
+            )
+            # Deliver treats this environment name as a JSON hash; CI stores the raw key.
+            ENV.delete("APP_STORE_CONNECT_API_KEY")
+            options = FastlaneCore::Configuration.create(Deliver::Options.available_options, {
+                app_identifier: "com.fitfight.mvp", app_version: release_version,
+                skip_binary_upload: true, skip_app_version_update: true, skip_metadata: true,
+                screenshots_path: File.expand_path("../docs/app-store/2026-10-16", __dir__),
+                overwrite_screenshots: true, submit_for_review: false,
+                automatic_release: true, run_precheck_before_submit: false, force: true
+            })
+            Deliver::Runner.new(options).run
+        end
     end
     if mode == "submit"
         # Both In-App Purchases were approved with 1.1.3; add only a product version still waiting for review.

@@ -10,7 +10,7 @@ Prepared 21 Dec 2026 for 1.6.0. `scripts/app-store-release-audit.rb draft` saves
 >
 > Sign in with Apple or Google on two devices. Use a separate account and FitFight username on each.
 >
-> Onboarding offers read-only Apple Health and optional notifications. Fights work without accessible Steps, but scores may be zero. Sync under Profile → Settings → Connectors → Apple Health. An optional Fight Marc screen offers a 30-day Steps fight against the founder's account; Not now skips it.
+> Apple Health read access and notifications are optional. Sync under Profile → Settings → Connectors → Apple Health. Scores may be zero without access. Tap Not now to skip Fight Marc.
 >
 > TWO-PERSON REVIEW PATH
 >
@@ -44,7 +44,7 @@ Prepared 21 Dec 2026 for 1.6.0. `scripts/app-store-release-audit.rb draft` saves
 >
 > ACCOUNT DELETION
 >
-> Profile → Settings → Delete account removes the profile, username, uploaded Health data, media, posts, feedback, invitations, memberships, scores and Fights the account created, leaves other Fights, clears local sync state, revokes Sign in with Apple and signs out. Copies already sent to support or crash tools are not deleted automatically; the Privacy Policy explains this.
+> Profile → Settings → Delete account removes the account, uploaded data, posts and created Fights. It clears local sync progress and signs the user out. The privacy policy describes copies held by support and crash tools.
 >
 > Privacy Policy: https://fitfight.app/privacy
 >

@@ -6,6 +6,21 @@ Do **not** restore removed surfaces. Do **not** build Strava, Active Minutes, Wo
 
 ---
 
+## App Store 1.6.0 draft, 21 Dec 2026
+
+The [listing check](https://github.com/slooowshutter/FitFight/actions/runs/50917359232)
+confirmed an editable 1.6.0 version with automatic release after approval
+(`AFTER_APPROVAL`). English and French descriptions, promotional text and
+release notes match `docs/app-store/metadata.md`. Both languages have six
+complete iPhone screenshots. The review notes match and contact details
+are complete. Both consumables are approved. The draft has no selected
+build. Production build 244 predates the Apple device scoring changes.
+
+The [published privacy label](https://apps.apple.com/us/app/fitfight-step-challenges/id6804230516)
+matches the 14 data types in the 1.6.0 app manifest. Product Interaction
+and User ID include Analytics. Crash Data is listed for App Functionality.
+All are linked to the user. No tracking is declared.
+
 ## App Store 1.5.0 (242), submitted 14 Dec 2026
 
 [Apple confirmed submission](https://github.com/slooowshutter/FitFight/actions/runs/49251749681)

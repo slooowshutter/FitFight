@@ -91,7 +91,7 @@ export default function SupportPage() {
                 <section>
                     <h2>Apple Health Steps</h2>
                     <p>
-                        In FitFight, open <strong>Profile → Apple Health</strong> to
+                        In FitFight, open <strong>Profile → Settings → Connectors → Apple Health</strong> to
                         grant read-only Apple Health access or retry a sync. The
                         permission sheet may list steps plus other movement
                         types. Fights still use Steps. FitFight reads aggregate
@@ -131,11 +131,12 @@ export default function SupportPage() {
                 <section>
                     <h2>Scores and Fight timing</h2>
                     <p>
-                        FitFight compares Apple Health&apos;s merged Step Count
-                        over the same exact Fight window for every participant.
-                        Open the app to refresh current Steps. Steps that occur
-                        after the Fight&apos;s end time do not count toward its
-                        result.
+                        New Fights count only steps recorded by your iPhone
+                        and Apple Watch. Your Health app may also include
+                        manual entries or steps from other apps. Earlier
+                        Fights keep their original rules. Open FitFight to
+                        sync your score. Older history syncs gradually when
+                        your battery and connection allow it.
                     </p>
                 </section>
 

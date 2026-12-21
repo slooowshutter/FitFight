@@ -34,13 +34,13 @@ async function referralCode(userId: string) {
     return { code: row.referral_code as string };
 }
 
-async function stepsDay(userId: string, provider: string, value: number, day = "2026-10-14") {
+async function stepsDay(userId: string, provider: string, value: number, day = "2026-10-14", metric = "steps") {
     const [source] = await database`insert into public.data_sources (user_id, provider, source_label, connection_route)
         values (${userId}, ${provider}, ${provider}, 'healthkit')
         on conflict (user_id, provider, connection_route) do update set updated_at = now() returning id`;
     await database`insert into private.activity_metrics (user_id, source_id, scope, scope_key, metric, starts_at, ends_at,
             observed_through, day, value, unit, input_ids, calculation_version)
-        values (${userId}, ${source.id}, 'day', ${day}, 'steps', ${day}::date, ${day}::date + 1, ${day}::date + 1,
+        values (${userId}, ${source.id}, 'day', ${day}, ${metric}, ${day}::date, ${day}::date + 1, ${day}::date + 1,
             ${day}::date, ${value}, 'count', array[gen_random_uuid()], 1)`;
 }
 
@@ -72,6 +72,8 @@ test("a referral pays the referrer and the friend once, when the friend's Apple 
     assert.equal((await readCustomCharacterStore(friend, database)).referral_pending, true);
     await stepsDay(friend, "apple_health", 0, "2026-10-13");
     await stepsDay(friend, "whoop", 9000);
+    await stepsDay(friend, "apple_health", 15000, "2026-10-12");
+    await stepsDay(friend, "apple_health", 0, "2026-10-12", "apple_steps");
     assert.deepEqual(await grantReferralFreeCharacters(friend, database), []);
     assert.equal(await readFreeCharacters(database, referrer), 0);
 

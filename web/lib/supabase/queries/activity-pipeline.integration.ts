@@ -147,6 +147,7 @@ test("source scoring starts once, preserves older rounds and rejects legacy repl
     await database`update public.fights set friends = true where id = ${friends.fightId}`;
     await database`update public.fights set starts_at = starts_at - interval '1 millisecond' where id = ${older.fightId}`;
     assert.equal((await getProviderUploadContext(current.owner, database)).source_steps_from, undefined);
+    assert.equal((await getProviderUploadContext(friends.owner, database)).daily_steps_from, friends.startsAt);
     await database`insert into private.step_scoring_release (build, created_at) values (500, ${current.startsAt})`;
     t.after(() => database`delete from private.step_scoring_release where build = 500`);
     await activateStepScoring(501, database);
@@ -167,7 +168,7 @@ test("source scoring starts once, preserves older rounds and rejects legacy repl
             complete_through: time, time_zone: zone, merged_days: [],
             fight_aggregates: fight_windows.map(({ fight_id, starts_at, ends_at, cutoff_at }) => ({
                 fight_id, starts_at, ends_at, cutoff_at, steps: updated ? 4_500 : 9_000,
-                ...(updated && { step_rule: "whoop_overlap_v1", step_checkpoints: checkpoints }),
+                ...(updated && { step_rule: "apple_device_v1", step_checkpoints: checkpoints }),
             })),
         }), database);
     };
@@ -181,7 +182,7 @@ test("source scoring starts once, preserves older rounds and rejects legacy repl
     for (const [time, value, updated] of [[at, 9_000, false], [at, 9_000, true], [later, 10_000, false]] as const) {
         const page = healthKitActivityBatchSchema.parse({
             collected_at: time, time_zone: zone,
-            totals: [{ ...dayTotal("steps", day, value, time), ...(updated && { fight_steps: 4_500 }) }],
+            totals: [{ ...dayTotal("steps", day, value, time), ...(updated && { apple_steps: 4_500 }) }],
         });
         for (const user of [friends.owner, founder.owner]) {
             assert.deepEqual(await receiveHealthKitActivity(user, page, database),
@@ -205,6 +206,9 @@ test("source scoring starts once, preserves older rounds and rejects legacy repl
         }
     }
     assert.equal((await metrics(friends.owner)).find((row) => row.metric === "steps")?.value, 10_000);
+    await database`update public.profiles set time_zone = ${zone} where user_id = ${friends.owner}`;
+    const shared = await readSharedProfile(friends.owner, friends.owner, undefined, database);
+    assert.equal(shared.step_statistics?.best_day?.steps, 4_500, "A later legacy upload cannot replace Apple steps");
     for (const f of [older, current, friends, founder]) {
         const [member] = await database`
             select current_value::int as steps, rank from public.fight_members
@@ -237,6 +241,35 @@ test("source scoring starts once, preserves older rounds and rejects legacy repl
         const [result] = await database`select state from public.fights where id = ${f.fightId}`;
         assert.equal(result.state, "awaiting_final_sync");
     }
+});
+
+test("quarter hours and imported steps stay private and cannot produce scores", async (t) => {
+    const f = await fixture(t);
+    const at = new Date(Date.now() - 1_000).toISOString();
+    const day = civilDayStamp(new Date(Date.now() - 86_400_000), zone);
+    const { startsAt, endsAt } = civilDayBounds(day, zone);
+    const apple = Array((endsAt.getTime() - startsAt.getTime()) / 900_000).fill(null);
+    apple[10] = 500;
+    const history = {
+        day, starts_at: startsAt.toISOString(), ends_at: endsAt.toISOString(), part: 0, apple,
+        entries: ["whoop", "other", "manual"].map((source) => ({
+            source, start: startsAt.getTime(), end: endsAt.getTime() + 60_000, steps: 15_000,
+        })),
+    };
+    const input = healthKitActivityBatchSchema.parse({ collected_at: at, time_zone: zone, step_history: [history] });
+    for (let i = 0; i < 2; i++) {
+        assert.deepEqual(await receiveHealthKitActivity(f.owner, input, database), { received: 1, processing: "processed" });
+    }
+    const raw = await database`
+        select payload, processing_state from private.activity_raw
+        where user_id = ${f.owner} and record_type = 'step_history'
+    `;
+    assert.equal(raw.length, 1);
+    assert.deepEqual(raw[0].payload, history);
+    assert.equal(raw[0].processing_state, "processed");
+    assert.equal((await metrics(f.owner)).length, 0);
+    const [scores] = await database`select count(*)::int as rows from private.fight_score_snapshots where user_id = ${f.owner}`;
+    assert.equal(scores.rows, 0);
 });
 
 test("raw HealthKit samples retain provenance, delete by UUID, and never add to merged Steps", async (t) => {

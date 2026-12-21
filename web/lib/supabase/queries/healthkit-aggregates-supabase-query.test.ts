@@ -831,10 +831,10 @@ test("a legacy sync can score its old round but cannot write a protected round",
     queries.length = 0;
     const updated = await syncHealthKitAggregates(user, parseHealthKitAggregateSync({
         ...input,
-        fight_aggregates: [original, { ...original, fight_id: current, step_rule: "whoop_overlap_v1" }],
+        fight_aggregates: [original, { ...original, fight_id: current, step_rule: "apple_device_v1" }],
     }), database);
     assert.equal(updated.synced_fights, 2);
-    assert.deepEqual(receivedRecords(queries)[1].payload.step_rule, "whoop_overlap_v1");
+    assert.deepEqual(receivedRecords(queries)[1].payload.step_rule, "apple_device_v1");
 });
 
 test("a later legacy upload cannot displace an earlier filtered sync or roll back old windows", async () => {
@@ -842,8 +842,8 @@ test("a later legacy upload cannot displace an earlier filtered sync or roll bac
     const original = checkpointAggregate.fight_aggregates[0];
     const input = parseHealthKitAggregateSync({
         ...checkpointAggregate,
-        step_rule: "whoop_overlap_v1",
-        fight_aggregates: [original, { ...original, fight_id: current, step_rule: "whoop_overlap_v1" }],
+        step_rule: "apple_device_v1",
+        fight_aggregates: [original, { ...original, fight_id: current, step_rule: "apple_device_v1" }],
     });
     let latest = input.complete_through;
     const { database, queries } = createDatabaseStub((query) => {
@@ -872,7 +872,7 @@ test("a compatible friend-only sync can still send daily scores after a newer le
             source_steps_through: validAggregate.complete_through,
         }] : []);
     const input = parseHealthKitAggregateSync({
-        ...validAggregate, step_rule: "whoop_overlap_v1", merged_days: [], fight_aggregates: [],
+        ...validAggregate, step_rule: "apple_device_v1", merged_days: [], fight_aggregates: [],
     });
     const result = await syncHealthKitAggregates("5b2216f4-762d-4890-a516-63046a01df31", input, database);
     assert.equal(result.synced_fights, 0);
@@ -886,7 +886,7 @@ test("the sync marker alone cannot label an unfiltered window as corrected", asy
         if (query.includes("from public.fights as fight")) return [{ ...liveFightRow, source_steps_required: true }];
         return [];
     });
-    const input = parseHealthKitAggregateSync({ ...checkpointAggregate, step_rule: "whoop_overlap_v1" });
+    const input = parseHealthKitAggregateSync({ ...checkpointAggregate, step_rule: "apple_device_v1" });
     await assert.rejects(syncHealthKitAggregates("5b2216f4-762d-4890-a516-63046a01df31", input, database),
         /Fight step rule does not match sync context/);
     assert.ok(queries.every(({ query }) => !query.includes("insert into private.activity_raw")));
@@ -896,8 +896,9 @@ test("filtered windows require a known rule and the same checkpoints as the scor
     const aggregate = checkpointAggregate.fight_aggregates[0];
     for (const override of [
         { step_rule: "unknown" },
-        { step_rule: "whoop_overlap_v1", step_checkpoints: undefined },
-        { step_rule: "whoop_overlap_v1", steps: aggregate.steps + 1 },
+        { step_rule: "whoop_overlap_v1" },
+        { step_rule: "apple_device_v1", step_checkpoints: undefined },
+        { step_rule: "apple_device_v1", steps: aggregate.steps + 1 },
     ]) {
         assert.throws(() => parseHealthKitAggregateSync({
             ...checkpointAggregate,

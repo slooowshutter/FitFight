@@ -29,7 +29,7 @@ const dateTimeSchema = z.string().datetime({ offset: true });
 const civilDaySchema = z.string().refine(isCivilDay, "must be YYYY-MM-DD");
 const stepCountSchema = z.number().int().min(0).max(MAX_STEP_COUNT);
 
-export const stepRuleSchema = z.literal("whoop_overlap_v1");
+export const stepRuleSchema = z.literal("apple_device_v1");
 export type StepRule = z.infer<typeof stepRuleSchema>;
 
 const healthKitMergedDaySchema = z

@@ -74,15 +74,18 @@ export async function insertActivityRaw(
         ), written as (
             insert into private.activity_raw (
                 user_id, source_id, record_kind, record_type, record_key, starts_at, ends_at,
-                time_zone, payload, payload_hash, collected_at
+                time_zone, payload, payload_hash, collected_at, processing_state, processed_at
             )
             select ${userId}, ${sourceId}, record.record_kind, record.record_type, record.record_key,
                 record.starts_at, record.ends_at, record.time_zone, record.payload, record.payload_hash,
-                ${collectedAt}
+                ${collectedAt},
+                case when record.record_type = 'step_history' then 'processed' else 'pending' end,
+                case when record.record_type = 'step_history' then now() end
             from incoming as record
             on conflict (source_id, record_kind, record_type, record_key, payload_hash) do update
             set collected_at = excluded.collected_at,
-                processing_state = 'pending',
+                processing_state = excluded.processing_state,
+                processed_at = excluded.processed_at,
                 processing_attempts = 0,
                 processing_error = null,
                 lease_expires_at = null
@@ -166,16 +169,26 @@ export async function receiveHealthKitActivity(
             };
             days.push(day);
             // Separate identities keep a legacy daily refresh from replacing a scored day.
-            if (total.fight_steps !== undefined) {
+            if (total.apple_steps !== undefined) {
                 days.push({
                     ...day,
-                    record_type: "fight_steps",
-                    payload: { ...day.payload, metric: "fight_steps", value: total.fight_steps },
+                    record_type: "apple_steps",
+                    payload: { ...day.payload, metric: "apple_steps", value: total.apple_steps },
                 });
             }
         }
         const { received } = await insertActivityRaw(sql, userId, source.id, input.collected_at, [
             ...days,
+            // History is private evidence. It never enters the measurement or scoring queue.
+            ...(input.step_history ?? []).map((page) => ({
+                record_kind: "total" as const,
+                record_type: "step_history",
+                record_key: `history:${page.day}:${page.part}`,
+                starts_at: page.starts_at,
+                ends_at: page.ends_at,
+                time_zone: input.time_zone,
+                payload: page,
+            })),
             ...input.workouts.map((workout) => ({
                 record_kind: "workout" as const,
                 record_type: "workout",
@@ -232,6 +245,9 @@ export async function receiveHealthKitActivity(
             affectedSamples,
         };
     });
+    if (intake.received === input.step_history?.length) {
+        return { received: intake.received, processing: "processed" };
+    }
     const processing = await processActivity({ userId }, database);
     return intake.affectedSamples.length > 0
         ? { received: intake.received, processing,
@@ -498,7 +514,7 @@ async function resolveActivity(
                 .digest("hex"),
         })));
     }
-    const refreshed = ["steps", "fight_steps"].filter((metric) =>
+    const refreshed = ["steps", "apple_steps"].filter((metric) =>
         measurements.some((measurement) => measurement.scope === "day" && measurement.metric === metric),
     );
     if (refreshed.length > 0) {
@@ -589,7 +605,7 @@ export async function publishCivilDayScores(
     userId: string,
     sourceId: string,
     fightId: string | null = null,
-    refreshed: string[] = ["steps", "fight_steps"],
+    refreshed: string[] = ["steps", "apple_steps"],
 ): Promise<void> {
     const totals = fightScoreTotalSchema.array().parse(await sql`
         with days as (
@@ -605,7 +621,7 @@ export async function publishCivilDayScores(
                 on day.source_id = member.selected_source_id and day.scope = 'day'
                 and day.metric = any(${sql.array(refreshed)}::text[])
                 and day.metric = case when fight.starts_at >= (select created_at from private.step_scoring_release)
-                    then 'fight_steps' else 'steps' end
+                    then 'apple_steps' else 'steps' end
                 and day.day >= (fight.starts_at at time zone fight.time_zone)::date
                 and day.day < (fight.ends_at at time zone fight.time_zone)::date
             where (fight.host_id = ${userId} or fight.friends)
@@ -624,7 +640,7 @@ export async function publishCivilDayScores(
                     ))
         )
         select fight.id as fight_id, fight.starts_at::text as starts_at, fight.ends_at::text as ends_at,
-            case when days.metric = 'fight_steps' then ${stepRuleSchema.value}::text end as step_rule,
+            case when days.metric = 'apple_steps' then ${stepRuleSchema.value}::text end as step_rule,
             -- Only a fully observed last date completes the round. A phone west of the round's zone
             -- passes ends_at before its own last day ends, so an incomplete cutoff stays below it.
             -- A date without Steps stores no day, so a stored later date also proves the last one ended.

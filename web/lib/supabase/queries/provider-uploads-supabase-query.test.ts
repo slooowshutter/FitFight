@@ -25,6 +25,7 @@ test("provider upload context returns ISO-8601 fight timestamps", async () => {
             {
                 fight_id: "b4c1285d-0232-4d15-b8cc-1a916ba2bbf7",
                 state: "live",
+                daily: false,
                 time_zone: "Europe/Paris",
                 starts_at: "2026-08-27 16:06:36.729+00",
                 ends_at: "2026-09-03 16:06:35.093+00",
@@ -38,6 +39,7 @@ test("provider upload context returns ISO-8601 fight timestamps", async () => {
     );
 
     assert.deepEqual(context, {
+        apple_step_history: true,
         server_now: "2026-08-30T13:53:27.350Z",
         fight_windows: [
             {
@@ -54,9 +56,9 @@ test("provider upload context returns ISO-8601 fight timestamps", async () => {
 
 test("the TestFlight founder collects production scoring days before a public beta", async () => {
     const database = (() => Promise.resolve([])) as unknown as Sql;
-    const context = await getProviderUploadContext(founderUserIds.beta, database);
-    assert.equal(context.daily_source_steps_from, "2026-12-17T00:00:00.000Z");
+    const context = await getProviderUploadContext(founderUserIds.beta, database, new Date("2026-12-21T00:00:00Z"));
+    assert.equal(context.daily_steps_from, "2026-11-19T00:00:00.000Z");
     assert.equal(context.source_steps_from, undefined);
     const ordinary = await getProviderUploadContext(founderUserIds.production, database);
-    assert.equal(ordinary.daily_source_steps_from, undefined);
+    assert.equal(ordinary.daily_steps_from, undefined);
 });

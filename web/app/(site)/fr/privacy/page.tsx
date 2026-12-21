@@ -71,13 +71,14 @@ export default function PrivacyPage() {
                             autorisation, FitFight lit les pas et d’autres
                             activités (énergie, distances, exercice, périodes
                             debout, étages montés et entraînements). L’app
-                            transmet les totaux quotidiens fusionnés de
-                            l’historique auquel vous lui donnez accès, les
-                            totaux de pas et points du graphique des défis,
-                            les résumés d’entraînement et les identifiants
-                            des entraînements supprimés. Seuls les pas
-                            comptent pour les défis actuels. Les autres
-                            activités restent privées sur votre compte.
+                            transmet l’historique de pas autorisé, dont les
+                            totaux quotidiens, les scores et les points des
+                            graphiques. Elle conserve les totaux par quart
+                            d’heure de votre iPhone et de votre Apple Watch,
+                            ainsi que les horaires et les pas saisis à la main
+                            ou importés de WHOOP et d’autres apps. Seuls les
+                            pas de l’iPhone et de l’Apple Watch comptent dans
+                            les nouveaux défis.
                         </li>
                         <li>
                             <strong>WHOOP :</strong> si vous connectez WHOOP,
@@ -137,18 +138,14 @@ export default function PrivacyPage() {
                     <h2>Santé d’Apple</h2>
                     <p>
                         L’accès à Santé d’Apple est en lecture seule. FitFight
-                        envoie les échantillons individuels autorisés avec leur
-                        identifiant Santé, leurs horaires, valeurs, unités, nom
-                        et identifiant de l’app source, version de la source,
-                        modèle d’appareil si disponible et certains identifiants
-                        de synchronisation. L’app conserve aussi les totaux
-                        quotidiens fusionnés, les résumés d’entraînement et les
-                        suppressions explicites. FitFight ne lit ni itinéraires
-                        GPS ni fréquences cardiaques dans Santé d’Apple. Les
-                        points de reprise restent sur votre téléphone. Les
-                        échantillons bruts restent privés et ne sont jamais
-                        ajoutés au score de pas fusionné par Apple ni montrés
-                        aux participants.
+                        synchronise d’abord les pas récents, puis l’historique.
+                        Les totaux par quart d’heure et les relevés individuels
+                        restent privés. Les anciennes versions peuvent aussi
+                        transmettre les résumés d’entraînement, les identifiants
+                        des relevés, les informations sur les sources, les
+                        appareils et les suppressions. FitFight ne lit ni les
+                        itinéraires GPS ni la fréquence cardiaque dans Santé.
+                        La progression reste sur votre téléphone.
                     </p>
                     <p>
                         Les participants d’un même défi privé peuvent voir les

@@ -103,7 +103,7 @@ export const healthKitAffectedSampleSchema = z.object({
 export const healthKitDayTotalSchema = z
     .object({
         metric: healthKitTotalMetricSchema,
-        fight_steps: z.number().int().min(0).max(MAX_TOTAL_VALUE).optional(),
+        apple_steps: z.number().int().min(0).max(MAX_TOTAL_VALUE).optional(),
         day: z.string().refine(isCivilDay, "must be YYYY-MM-DD"),
         starts_at: dateTimeSchema,
         ends_at: dateTimeSchema,
@@ -112,8 +112,8 @@ export const healthKitDayTotalSchema = z
     })
     .strict()
     .superRefine((value, context) => {
-        if (value.fight_steps !== undefined && value.metric !== "steps") {
-            context.addIssue({ code: z.ZodIssueCode.custom, path: ["fight_steps"], message: "Only Steps have a Fight total" });
+        if (value.apple_steps !== undefined && value.metric !== "steps") {
+            context.addIssue({ code: z.ZodIssueCode.custom, path: ["apple_steps"], message: "Only Steps have a Fight total" });
         }
         if (value.unit !== healthKitTotalUnitByMetric[value.metric]) {
             context.addIssue({
@@ -131,10 +131,26 @@ export const healthKitDayTotalSchema = z
         }
     });
 
+export const stepEntrySourceValues = ["whoop", "other", "manual"] as const;
+export const stepHistoryDaySchema = z.object({
+    day: z.string().refine(isCivilDay, "must be YYYY-MM-DD"),
+    starts_at: dateTimeSchema,
+    ends_at: dateTimeSchema,
+    part: z.number().int().nonnegative().safe(),
+    apple: z.array(z.number().finite().min(0).max(MAX_TOTAL_VALUE).nullable()).max(104),
+    entries: z.array(z.object({
+        source: z.enum(stepEntrySourceValues),
+        start: z.number().int().safe(),
+        end: z.number().int().safe(),
+        steps: z.number().finite().min(0).max(MAX_TOTAL_VALUE),
+    }).strict()).max(4096),
+}).strict();
+
 export const healthKitActivityBatchSchema = z
     .object({
         collected_at: dateTimeSchema,
         time_zone: timeZoneSchema,
+        step_history: z.array(stepHistoryDaySchema).min(1).max(7).optional(),
         totals: z
             .array(healthKitDayTotalSchema)
             .max(MAX_ACTIVITY_BATCH_TOTALS)
@@ -159,6 +175,21 @@ export const healthKitActivityBatchSchema = z
     .strict()
     .superRefine((value, context) => {
         const collectedAt = Date.parse(value.collected_at);
+        const pages = new Set<string>();
+        value.step_history?.forEach((page, index) => {
+            const key = `${page.day}:${page.part}`;
+            const bounds = civilDayBounds(page.day, value.time_zone);
+            const start = bounds.startsAt.getTime();
+            const end = Math.min(bounds.endsAt.getTime(), collectedAt);
+            if (pages.has(key) || start !== Date.parse(page.starts_at) || end !== Date.parse(page.ends_at)
+                || end <= start || page.apple.length !== Math.ceil((end - start) / 900_000)
+                || page.entries.some((entry) => entry.start < start || entry.start >= end ||
+                    entry.end < entry.start || entry.end > 8_640_000_000_000_000)) {
+                context.addIssue({ code: z.ZodIssueCode.custom, path: ["step_history", index],
+                    message: "Invalid step history interval or duplicate part" });
+            }
+            pages.add(key);
+        });
         const totalKeys = new Set<string>();
         value.totals.forEach((total, index) => {
             const key = `${total.metric}:${total.day}`;
@@ -251,6 +282,7 @@ export const healthKitActivityBatchResponseSchema = z
     })
     .strict();
 
+export type StepHistoryDay = z.infer<typeof stepHistoryDaySchema>;
 export type HealthKitTotalMetric = z.infer<typeof healthKitTotalMetricSchema>;
 export type HealthKitSample = z.infer<typeof healthKitSampleSchema>;
 export type HealthKitDeletedSample = z.infer<typeof healthKitDeletedSampleSchema>;

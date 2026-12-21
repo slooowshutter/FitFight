@@ -28,8 +28,8 @@ enum Changelog {
             version: "1.6.0",
             year: 2026,
             month: 12,
-            day: 18,
-            notes: "New fights count the higher step total when WHOOP and another device overlap in Apple Health. Update and sync to score. Ongoing fights and past results stay the same."
+            day: 21,
+            notes: "New fights count only steps recorded by your iPhone or Apple Watch. Recent steps sync first. Older history fills in over time."
         ),
         ReleaseNote(
             version: "1.6.0",

@@ -43,7 +43,7 @@ Declare these collected data types:
 
 | App Privacy type      | What FitFight collects                                                                                             | Linked to the user | Purpose           |
 | --------------------- | ------------------------------------------------------------------------------------------------------------------ | -----------------: | ----------------- |
-| Health                | Apple Health Fight Steps, merged daily activity, individual samples, workout summaries, and deletion IDs        |                Yes | App Functionality, Analytics |
+| Health                | Fight and daily Steps, 15-minute totals, imported and manual entries, older samples, workouts and deletion IDs        |                Yes | App Functionality, Analytics |
 | Name                  | Name supplied by Sign in with Apple, when available                                                                |                Yes | App Functionality |
 | Email Address         | Apple email, Apple private-relay email, or Google email                                                            |                Yes | App Functionality |
 | User ID               | Apple subject, Supabase account ID, FitFight username, referral relationships, and crash-report account identifier |                Yes | App Functionality, Analytics |
@@ -101,7 +101,7 @@ The editable 1.1.1 questionnaire now declares Health or Wellness Topics, Messagi
 | Field                                                      | Answer                                                                                                                                |
 | ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
 | Regulated medical device                                   | No: FitFight does not diagnose, prevent, monitor, or treat disease                                                                    |
-| HealthKit                                                  | Read-only supported movement history, including individual samples; no Health writes                                          |
+| HealthKit                                                  | Read-only Steps history, including 15-minute totals and individual imports, plus local movement and workout reads                                          |
 | In-app purchases                                           | Paid Specials use non-consumable StoreKit purchases; production sale is disabled.                                                                                                                                  |
 | Gambling, entry fees, money settlement, payouts, or prizes | None                                                                                                                                  |
 | Advertising / IDFA                                         | None; the app does not request tracking permission                                                                                    |

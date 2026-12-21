@@ -395,7 +395,7 @@ test("the metrics section lists every source, counts WHOOP as collected only and
             (day + 1)::timestamp at time zone 'Europe/Paris', (day + 1)::timestamp at time zone 'Europe/Paris',
             day, 'Europe/Paris', 5000, 'count', array[gen_random_uuid()], 1
         from (select (now() at time zone 'Europe/Paris')::date - 1 as day) as yesterday
-        cross join (values ('steps'), ('fight_steps')) as reading(metric)
+        cross join (values ('steps'), ('apple_steps')) as reading(metric)
     `;
     // The second login was revoked by WHOOP: its tokens are gone.
     await database`
@@ -412,7 +412,7 @@ test("the metrics section lists every source, counts WHOOP as collected only and
     assert.equal(after.cell("raw_by_type", "Records", cycle) - before.cell("raw_by_type", "Records", cycle), 2);
     assert.equal(after.cell("raw_by_type", "People", cycle) - before.cell("raw_by_type", "People", cycle), 1);
     assert.ok(after.cell("raw_by_type", "Hours since last", cycle) < 1);
-    for (const scored of ["Apple Health: steps (earlier rounds)", "Apple Health: fight_steps (new rounds)"]) {
+    for (const scored of ["Apple Health: steps (earlier rounds)", "Apple Health: apple_steps (new rounds)"]) {
         assert.equal(after.cell("metrics_by_source", "Rows", scored) - before.cell("metrics_by_source", "Rows", scored), 1);
         assert.ok(after.cell("metrics_by_source", "Days since latest", scored) <= 1);
     }

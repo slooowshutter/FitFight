@@ -188,27 +188,30 @@ export async function getProviderUploadContext(
     const rows = providerFightWindowRowSchema.array().parse(
         await database`
         select fight.id as fight_id, fight.state::text as state,
+            (fight.friends or fight.host_id is not distinct from ${userId}) as daily,
             fight.starts_at::text as starts_at, fight.ends_at::text as ends_at, fight.time_zone
         from public.fights as fight
         join public.fight_members as member on member.fight_id = fight.id
         where member.user_id = ${userId}
             and member.state = 'accepted'
             and fight.state in ('live', 'awaiting_final_sync')
-            and fight.host_id is distinct from ${userId}
-            and not fight.friends
             and not (fight.state = 'awaiting_final_sync' and member.final_steps_complete
                 and fight.ends_at < now() - make_interval(days => ${SETTLED_FINAL_SYNC_DAYS}))
         order by fight.starts_at, fight.id
     `,
     );
+    const dailyStarts = rows.filter((row) => row.daily).map((row) => Date.parse(row.starts_at));
+    // The founder may have a monthly round in production that is absent from TestFlight.
+    if (userId === founderUserIds.beta) dailyStarts.push(now.getTime() - 32 * 86_400_000);
     return {
         server_now: now.toISOString(),
+        apple_step_history: true,
         ...(release && { source_steps_from: stepScoringReleaseSchema.parse(release).created_at.toISOString() }),
-        // The beta founder forwards days to production, which can activate before beta.
-        // Collect from the first possible release without moving either environment's cutoff.
-        ...(userId === founderUserIds.beta && { daily_source_steps_from: "2026-12-17T00:00:00.000Z" }),
-        fight_windows: rows.map((row) => ({
-            ...row,
+        ...(dailyStarts.length > 0 && { daily_steps_from: new Date(Math.min(...dailyStarts)).toISOString() }),
+        fight_windows: rows.filter((row) => !row.daily).map((row) => ({
+            fight_id: row.fight_id,
+            state: row.state,
+            time_zone: row.time_zone,
             starts_at: new Date(row.starts_at).toISOString(),
             ends_at: new Date(row.ends_at).toISOString(),
             cutoff_at: new Date(

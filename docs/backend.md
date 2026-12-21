@@ -14,47 +14,72 @@ Postgres RPCs.
 Hosted production (no secrets): https://pvqntpteehdvhqyctwum.supabase.co  
 Hosted staging / git `develop` (no secrets): https://zstzbfocunthczzubggz.supabase.co
 
-## Fight Steps and WHOOP overlap
+## Apple device steps and history
 
-The server adds `source_steps_from` to `GET /api/v1/provider-uploads/context`
-after [public availability](shipping.md#optional-updates-and-database-rollout).
-Each round uses the rule in effect at `starts_at`. Acceptance, upload and app
-installation times do not move a round to another rule.
+`GET /api/v1/provider-uploads/context` returns `apple_step_history: true`
+when the server accepts the new daily fields. `daily_steps_from` gives the
+earliest start of an open round scored by date. The TestFlight founder
+also covers the last 32 days for production. `source_steps_from` appears
+only after [public availability](shipping.md#optional-updates-and-database-rollout).
+Each round uses the rule in effect at `starts_at`. Earlier rounds keep
+the merged HealthKit statistic. Finished results stay frozen.
 
-- Earlier rounds use the original Apple Health total. Finished scores stay frozen.
-- For later rounds, the phone queries Apple's cumulative Steps without WHOOP.
-  It compares each WHOOP entry with that merged total over the full entry.
-  It keeps the larger count. For 15,000 WHOOP steps and 500 other steps, the
-  score is 15,000. The 500 keep their times. The phone spreads the remaining
-  14,500 over the entry by elapsed time. Differences of rounded cumulative
-  fractions preserve the total across midnight and adjacent rounds. Partial
-  periods are estimates. Earlier WHOOP entries take priority over overlapping
-  copies. At the same start, the largest count wins. Adjacent entries count
-  separately. Direct WHOOP API records never enter scoring.
-- The phone checks the source plan again after reading daily or window totals.
-  If it changed, the phone reads once more. A second change stops publication.
-- On `POST /api/v1/healthkit/steps`, protected windows include
-  `step_rule: "whoop_overlap_v1"` and cumulative checkpoints ending at the score.
-  The same optional rule at the top level identifies an updated app even with
-  no windows. The server checks each window against its round at intake and
-  again before publication. It cannot verify the phone's underlying samples.
-  A legacy upload can still score earlier rounds in the same request.
-  `synced_fights` counts accepted windows. Old archives cannot score later rounds.
-  `data_sources.source_steps_through` tracks compatible syncs separately. If a
-  newer legacy sync arrived first, only the corrected windows can still score.
-  Legacy windows, charts and workouts from the older request stay unchanged.
-- On `POST /api/v1/healthkit/activity`, daily Steps keep the original `value`
-  for Profile and earlier rounds. Optional `fight_steps` stores a second total
-  for new friend rounds and the founder's side of founder rounds. Only those
-  daily readings can complete such rounds. An older phone cannot replace them.
-  An empty read keeps the first import pending. The TestFlight founder gets
-  `daily_source_steps_from` for Dec 17, before either possible release. This
-  covers production even if staging has no public build. The copy to production
-  drops the field only if an older server explicitly rejects `fight_steps`.
-  Only the refreshed metric can update a member's score and sync time.
+### Scores
 
-Both uploads keep their existing v1 response shapes. The app sends no individual
-samples or per-device totals for this calculation.
+- For later rounds, the iPhone requests one HealthKit cumulative sum for
+  both iPhone and Apple Watch. It requires a system writer with a
+  `com.apple.health.<UUID>` identifier and a device model of `iPhone`,
+  `Watch` or `Apple Watch`. It excludes user-entered records. These are
+  observed identifiers. Check them on hardware before release. An unknown
+  writer cannot qualify by naming itself Apple. With 500 qualifying steps
+  and 15,000 from WHOOP, the score is 500. Imported entries earn zero.
+  A completely empty read cannot establish access and does not replace a
+  Fight score. The backend cannot attest to the underlying HealthKit data.
+- `POST /api/v1/healthkit/steps` accepts `step_rule: "apple_device_v1"`
+  for each protected window. The last cumulative chart point equals the
+  exact window total. The same optional rule at the top level identifies
+  a compatible sync even without windows. The server checks the round at
+  intake and before publication. `synced_fights` counts accepted windows.
+  `data_sources.source_steps_through` keeps a newer legacy sync from
+  blocking a compatible window. Old clients can still score earlier rounds.
+- `POST /api/v1/healthkit/activity` keeps `value` for legacy daily Steps.
+  Optional `apple_steps` stores the filtered count separately. Only this
+  measurement can score new friend rounds and the host in founder rounds.
+  A legacy refresh cannot change these scores or their sync times.
+  Profile, streaks and referral eligibility prefer filtered days when
+  present. The founder copy omits private history. It drops `apple_steps`
+  only when an older production server explicitly rejects that field.
+
+### Private history
+
+The activity request also accepts `step_history`. Each day supplies `day`,
+`starts_at`, `ends_at`, a zero-based `part`, `apple` and `entries`.
+`apple` holds combined counts per 15 minutes from local midnight. Missing
+intervals are `null`. A normal day has 96 slots. Clock changes can give 92
+or 100. The phone waits for the current quarter to close. Entries use
+`source` (`whoop`, `other` or `manual`), `start` and `end` in epoch
+milliseconds and `steps`. An entry belongs to its start day. It keeps
+its full span across midnight. The phone never invents 15-minute counts
+from an imported daily total. Direct WHOOP API records stay separate.
+
+The phone sends at most seven parts and 4,096 entries per history request.
+Dense days repeat the same Apple counts on each part. Do not add them.
+`private.activity_raw` stores each revision as `step_history` under
+`history:<day>:<part>`, marked processed. Matching payloads reuse the same
+row. No history part enters measurements, standings or other players'
+profiles. Both v1 responses keep their original shape. `received` counts
+each input total and each history part once.
+
+The phone sends live Fight windows first. Daily totals follow for today,
+the previous six days and any older dates that open rounds need. History
+runs separately on an unconstrained, inexpensive network, outside Low
+Power Mode and above 20% battery when unplugged. Each pass checks the
+current week and up to four older weeks, newest first. It stops starting
+requests after 12 seconds or when a newer sync is waiting. The phone
+saves fingerprints after acknowledgement, resumes incomplete weeks and
+fills gaps after missed opens. Once caught up, it checks one older week
+per pass for corrections. Progress is separate by account, server and
+time zone. A change of time zone starts a fresh import.
 
 ## Environment and Beta bar (prepared 29 Sep 2026)
 
@@ -350,7 +375,7 @@ The existing Steps endpoint keeps its request and decoded response shape for
 installed clients. It now validates and stores Fight readings, merged days, and
 any older-client activity extras as raw rows. The new activity endpoint accepts
 at most 1,000 daily totals, 200 workout summaries, 100 individual samples,
-and 500 deletion UUIDs of each kind per page. Its `received` count acknowledges
+500 deletion UUIDs of each kind and seven [step history parts](#private-history) per page. Its `received` count acknowledges
 durable intake; `processing` reports
 `processed` or `pending`. A deleted sample's previously stored interval is
 returned for merged-day refresh. Each request attempts bounded resolution. The
@@ -855,7 +880,7 @@ making a bounded Apple revocation request. Apple cannot block FitFight deletion.
 accounts without a stored Apple token still delete; the app gives the manual Apple Settings
 disconnect path.
 
-`GET /api/v1/provider-uploads/context` temporarily remains the context route and returns the server time plus exact live/awaiting-final-sync Fight windows. `POST /api/v1/healthkit/steps` accepts one strict JSON document with `complete_through`, the User's `time_zone`, `merged_days`, and `fight_aggregates`. `fight_aggregates` cover each server-authoritative `starts_at...cutoff_at` interval using the [round's scoring rule](#fight-steps-and-whoop-overlap). `merged_days` are limited to relevant active Fight days and serve charts only. The request contains no raw sample, deletion, per-source statistic, device/source metadata, anchor, NDJSON, object path, or upload capability.
+`GET /api/v1/provider-uploads/context` temporarily remains the context route and returns the server time plus exact live/awaiting-final-sync Fight windows. `POST /api/v1/healthkit/steps` accepts one strict JSON document with `complete_through`, the User's `time_zone`, `merged_days`, and `fight_aggregates`. `fight_aggregates` cover each server-authoritative `starts_at...cutoff_at` interval using the [round's scoring rule](#apple-device-steps-and-history). `merged_days` are limited to relevant active Fight days and serve charts only. The request contains no raw sample, deletion, per-source statistic, device/source metadata, anchor, NDJSON, object path, or upload capability.
 
 `POST /api/v1/healthkit/diagnostics` retains the latest private operational snapshot and accepts an optional batch of completed timing attempts. Old native payloads that omit empty timestamp/error fields remain accepted. Attempts contain a random trace ID, trigger, outcome, elapsed stage timings, app version/build, optional counts/encoded payload size, and optional stage errors with a fixed kind and numeric system code or HTTP status. They contain no Steps values, Fight IDs, device identifier, free-form errors, or raw HealthKit data. `private.healthkit_sync_attempts` is inaccessible to app clients and Fight peers and cascades on account deletion. Attempts are kept for the life of the account (never-delete rule, 29 Sep 2026) and removed only by account deletion. The admin dashboard counts app opens from `foreground` attempts.
 

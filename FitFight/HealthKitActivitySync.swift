@@ -1,48 +1,75 @@
+import CryptoKit
 import Foundation
 import HealthKit
+import Network
+import UIKit
 
 @MainActor
 enum HealthKitActivitySync {
-    private static let historyPageDays = 1_000
+    private static let network: NWPathMonitor = {
+        let monitor = NWPathMonitor()
+        monitor.start(queue: DispatchQueue(label: "FitFight.StepHistory"))
+        return monitor
+    }()
 
     private struct MetricProgress: Codable {
-        var historyCursor: Date?
-        var historyComplete = false
-        var acknowledgedThrough: Date?
-        var scoringFrom: Date?
+        var timeZoneIdentifier: String
+        var through: Date?
+        var pending: [DateInterval] = []
+        var reviewBefore: Date?
+        var fingerprints: [String: Data] = [:]
 
-        func recentStart(cutoff: Date, calendar: Calendar, scoringFrom: Date?) -> Date {
-            // Finished days stopped changing within 6 days of midnight in staging Fight data (14 Oct 2026).
-            let recentDayCount = 7
-            let today = calendar.startOfDay(for: cutoff)
-            // A week before the last upload, so a phone that missed syncs for days leaves no gap.
-            var recentStart = min(
-                calendar.date(byAdding: .day, value: 1 - recentDayCount, to: today) ?? today,
-                acknowledgedThrough.flatMap {
-                    calendar.date(byAdding: .day, value: -recentDayCount, to: calendar.startOfDay(for: $0))
-                } ?? today
-            )
-            // An older build may already have acknowledged every day of a live friend round.
-            if let activation = scoringFrom, self.scoringFrom != activation {
-                recentStart = min(recentStart, calendar.startOfDay(for: activation.addingTimeInterval(-86_400)))
-            }
-            return recentStart
+        // Add gaps left by missed opens before returning to the older import.
+        mutating func recordRecent(from start: Date, through today: Date, earliest: Date) {
+            let from = max(through ?? earliest, earliest)
+            if from < start { pending.append(DateInterval(start: from, end: start)) }
+            through = today
         }
 
-        mutating func acknowledge(
-            _ recent: [FitFightHealthKitStepSync.ActivityDay], through cutoff: Date, scoringFrom: Date?
-        ) {
-            // An empty read can mean Steps access is off. Leave the first import pending.
-            if !recent.isEmpty { acknowledgedThrough = cutoff }
-            if recent.contains(where: { $0.fightSteps != nil }) {
-                self.scoringFrom = scoringFrom
+        func nextWeek(calendar: Calendar, earliest: Date, recent: Date) -> DateInterval? {
+            let limit = pending.last?.start ?? earliest
+            let end = pending.last?.end ?? reviewBefore ?? recent
+            guard limit < end, let start = calendar.date(byAdding: .day, value: -7, to: end) else { return nil }
+            return DateInterval(start: max(calendar.startOfDay(for: start), limit), end: end)
+        }
+
+        mutating func acknowledge(_ week: DateInterval, earliest: Date) {
+            if let range = pending.popLast() {
+                if week.start > range.start {
+                    pending.append(DateInterval(start: range.start, end: week.start))
+                }
+            } else {
+                reviewBefore = week.start > earliest ? week.start : nil
             }
+        }
+
+        // Hash the stable wire representation. Never cache health readings in preferences.
+        func changes<T: Encodable>(_ items: [T], key: (T) -> String) throws -> ([T], [String: Data]) {
+            let encoder = JSONEncoder()
+            encoder.outputFormatting = .sortedKeys
+            var changed: [T] = []
+            var revisions: [String: Data] = [:]
+            for item in items {
+                let id = key(item)
+                let digest = Data(SHA256.hash(data: try encoder.encode(item)).prefix(16))
+                if fingerprints[id] != digest {
+                    changed.append(item)
+                    revisions[id] = digest
+                }
+            }
+            return (changed, revisions)
         }
     }
 
-    private struct Progress: Codable {
-        var timeZoneIdentifier: String
-        var metrics: [String: MetricProgress] = [:]
+    private static var canImportHistory: Bool {
+        let path = network.currentPath
+        guard path.status == .satisfied, !path.isConstrained, !path.isExpensive,
+              !ProcessInfo.processInfo.isLowPowerModeEnabled else { return false }
+        let device = UIDevice.current
+        let monitoring = device.isBatteryMonitoringEnabled
+        if !monitoring { device.isBatteryMonitoringEnabled = true }
+        defer { if !monitoring { device.isBatteryMonitoringEnabled = false } }
+        return device.batteryState != .unplugged || device.batteryLevel < 0 || device.batteryLevel > 0.2
     }
 
     static func clear(userId: UUID) {
@@ -52,7 +79,6 @@ enum HealthKitActivitySync {
         }
     }
 
-    /// Uploads daily Steps only. Other activity stays in Apple Health; Profile reads it on the phone.
     static func synchronize(
         store: HKHealthStore,
         api: FitFightAPI,
@@ -60,79 +86,116 @@ enum HealthKitActivitySync {
         userId: UUID,
         context: FitFightHealthKitContext,
         timeZone: TimeZone,
-        trace: HealthKitSyncTrace
+        trace: HealthKitSyncTrace,
+        hasNewerSync: () -> Bool
     ) async throws -> Bool {
-        guard let kind = HealthKitActivityAggregates.totalKinds.first(where: { $0.metric == "steps" }) else {
-            return true
-        }
+        guard let kind = HealthKitActivityAggregates.totalKinds.first(where: { $0.metric == "steps" }),
+              let type = kind.type as? HKQuantityType else { return true }
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = timeZone
         let cutoff = context.serverNow
-        let scoringFrom = context.dailySourceStepsFrom ?? context.sourceStepsFrom
+        let today = calendar.startOfDay(for: cutoff)
+        guard let firstDay = calendar.date(byAdding: .day, value: -6, to: today) else { return true }
+        let recentStart = calendar.startOfDay(for: firstDay)
         let key = stateKey(userId: userId, api: api)
         var progress = UserDefaults.standard.data(forKey: key)
-            .flatMap { try? JSONDecoder().decode(Progress.self, from: $0) }
-            ?? Progress(timeZoneIdentifier: timeZone.identifier)
+            .flatMap { try? JSONDecoder().decode(MetricProgress.self, from: $0) }
+            ?? MetricProgress(timeZoneIdentifier: timeZone.identifier)
         if progress.timeZoneIdentifier != timeZone.identifier {
-            progress = Progress(timeZoneIdentifier: timeZone.identifier)
+            progress = MetricProgress(timeZoneIdentifier: timeZone.identifier)
         }
-        var metric = progress.metrics[kind.metric] ?? MetricProgress()
-        let recentStart = metric.recentStart(cutoff: cutoff, calendar: calendar, scoringFrom: scoringFrom)
+        let sources = context.appleStepHistory == true
+            ? try await HealthKitStepAggregates.appleSources(store: store, type: type) : nil
+        _ = network
         var processingComplete = true
-
-        // Current readings lead the upload, so an initial history import never delays live totals.
+        // Friend rounds use each member's calendar, which can start a date earlier across the date line.
+        let activeStart = context.dailyStepsFrom.map { calendar.startOfDay(for: $0.addingTimeInterval(-86_400)) }
+        let liveStart = min(activeStart ?? recentStart, recentStart)
         let recent = try await HealthKitActivityAggregates.mergedDays(
-            store: store, kind: kind, start: recentStart, end: cutoff,
-            calendar: calendar, zeroDays: [], sourceStepsFrom: scoringFrom
+            store: store, kind: kind, start: liveStart, end: cutoff, calendar: calendar,
+            zeroDays: [], appleSources: sources
         )
-        for offset in stride(from: 0, to: recent.count, by: 1_000) {
-            let pageProcessed = try await upload(
-                totals: Array(recent[offset..<min(offset + 1_000, recent.count)]), cutoff: cutoff,
-                timeZone: timeZone, api: api, session: session, trace: trace, userId: userId
+        let (current, revisions) = try progress.changes(recent) { $0.day }
+        for offset in stride(from: 0, to: current.count, by: 1_000) {
+            let processed = try await upload(
+                totals: Array(current[offset..<min(offset + 1_000, current.count)]), history: [],
+                cutoff: cutoff, timeZone: timeZone, api: api, session: session, trace: trace, userId: userId
             )
-            processingComplete = pageProcessed && processingComplete
+            processingComplete = processingComplete && processed
         }
-        metric.acknowledge(recent, through: cutoff, scoringFrom: scoringFrom)
-        progress.metrics[kind.metric] = metric
+        progress.fingerprints.merge(revisions) { _, latest in latest }
         try save(progress, key: key)
 
-        if !metric.historyComplete {
-            if metric.historyCursor == nil {
-                metric.historyCursor = try await earliestSample(store: store, type: kind.type)
-                    .map { calendar.startOfDay(for: $0) }
+        // No cursor advance on a locked or unreadable store, or on expensive networks.
+        guard let sources, !hasNewerSync(), canImportHistory,
+              let first = try await earliestSample(store: store, type: type) else { return processingComplete }
+        let earliest = calendar.startOfDay(for: first)
+        let started = ContinuousClock.now
+        // Live scores use the server cutoff. Archive closed quarters so repeated
+        // wakes within one quarter do not resend the day's unchanged entries.
+        let archiveCutoff = today.addingTimeInterval(floor(cutoff.timeIntervalSince(today) / 900) * 900)
+        var window = DateInterval(start: recentStart, end: archiveCutoff)
+        // The current week, then up to four older weeks. Recheck one older week
+        // after catch-up so an older edit can be sent without replaying the full history.
+        for index in 0...4 {
+            try Task.checkCancellation()
+            guard !hasNewerSync(), canImportHistory, started.duration(to: .now) < .seconds(12) else { break }
+            let reviewing = index > 0 && progress.pending.isEmpty
+            let history = try await HealthKitActivityAggregates.stepHistory(
+                store: store, type: type, sources: sources, start: window.start, end: window.end, calendar: calendar
+            )
+            let (pages, changedHistory) = try progress.changes(history) { "\($0.day):\($0.part)" }
+            var older: [FitFightHealthKitStepSync.ActivityDay] = []
+            if window.start < liveStart {
+                older = try await HealthKitActivityAggregates.mergedDays(
+                    store: store, kind: kind, start: window.start, end: min(window.end, liveStart),
+                    calendar: calendar, zeroDays: [], appleSources: sources
+                )
             }
-            if metric.historyCursor == nil {
-                metric.historyComplete = true
-            }
-            if var cursor = metric.historyCursor {
-                while cursor < cutoff {
-                    try Task.checkCancellation()
-                    let next = min(calendar.date(byAdding: .day, value: historyPageDays, to: cursor) ?? cutoff, cutoff)
-                    let rows = try await HealthKitActivityAggregates.mergedDays(
-                        store: store, kind: kind, start: cursor, end: next,
-                        calendar: calendar, zeroDays: [], sourceStepsFrom: scoringFrom
-                    )
-                    let pageProcessed = try await upload(
-                        totals: rows, cutoff: cutoff,
-                        timeZone: timeZone, api: api, session: session, trace: trace, userId: userId
-                    )
-                    processingComplete = pageProcessed && processingComplete
-                    cursor = next
-                    metric.historyCursor = cursor
-                    progress.metrics[kind.metric] = metric
-                    try save(progress, key: key)
+            let (days, changedDays) = try progress.changes(older) { $0.day }
+            // Keep each request below the activity API's 1 MB limit, even with dense imports.
+            var batches: [[FitFightHealthKitStepSync.StepHistoryDay]] = [[]]
+            var entries = 0
+            for page in pages {
+                if entries + page.entries.count > 4096 || batches[batches.count - 1].count == 7 {
+                    batches.append([])
+                    entries = 0
                 }
-                metric.historyComplete = true
+                batches[batches.count - 1].append(page)
+                entries += page.entries.count
             }
-            progress.metrics[kind.metric] = metric
+            for (part, batch) in batches.enumerated() {
+                guard !hasNewerSync(), canImportHistory, started.duration(to: .now) < .seconds(12) else {
+                    return processingComplete
+                }
+                let processed = try await upload(
+                    totals: part == 0 ? days : [], history: batch,
+                    cutoff: archiveCutoff, timeZone: timeZone, api: api, session: session, trace: trace, userId: userId
+                )
+                processingComplete = processingComplete && processed
+                if part == 0 { progress.fingerprints.merge(changedDays) { _, latest in latest } }
+                for page in batch {
+                    let id = "\(page.day):\(page.part)"
+                    progress.fingerprints[id] = changedHistory[id]
+                }
+                if part + 1 < batches.count { try save(progress, key: key) }
+            }
+            if index == 0 {
+                progress.recordRecent(from: recentStart, through: today, earliest: earliest)
+            } else {
+                progress.acknowledge(window, earliest: earliest)
+            }
             try save(progress, key: key)
+            if reviewing || (index > 0 && progress.pending.isEmpty) { break }
+            guard let next = progress.nextWeek(calendar: calendar, earliest: earliest, recent: recentStart) else { break }
+            window = next
         }
-
         return processingComplete
     }
 
     private static func upload(
         totals: [FitFightHealthKitStepSync.ActivityDay],
+        history: [FitFightHealthKitStepSync.StepHistoryDay],
         cutoff: Date,
         timeZone: TimeZone,
         api: FitFightAPI,
@@ -140,7 +203,7 @@ enum HealthKitActivitySync {
         trace: HealthKitSyncTrace,
         userId: UUID
     ) async throws -> Bool {
-        guard !totals.isEmpty else { return true }
+        guard !totals.isEmpty || !history.isEmpty else { return true }
         try Task.checkCancellation()
         guard session.authSession?.user.id == userId else { throw CancellationError() }
         let token = try await session.freshAccessToken()
@@ -150,9 +213,11 @@ enum HealthKitActivitySync {
             timeZone: timeZone.identifier,
             totals: totals,
             workouts: [],
-            deletedWorkouts: []
+            deletedWorkouts: [],
+            stepHistory: history.isEmpty ? nil : history
         )
         let result = try await api.syncHealthKitActivity(batch, accessToken: token, trace: trace)
+        guard result.received == totals.count + history.count else { throw URLError(.badServerResponse) }
         return result.processing == "processed"
     }
 
@@ -173,7 +238,7 @@ enum HealthKitActivitySync {
         "ff.healthkit.activity.\(userId.uuidString.lowercased()).\(api.baseURL?.host ?? "unconfigured")"
     }
 
-    private static func save(_ progress: Progress, key: String) throws {
+    private static func save(_ progress: MetricProgress, key: String) throws {
         // A cancelled import must not restore progress that was just cleared.
         try Task.checkCancellation()
         UserDefaults.standard.set(try JSONEncoder().encode(progress), forKey: key)

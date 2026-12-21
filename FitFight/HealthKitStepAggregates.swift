@@ -5,7 +5,6 @@ enum HealthKitStepAggregates {
     enum ReadError: Error {
         case noAccessibleSteps
         case invalidStepCount
-        case changedDuringRead
     }
 
     /// Same cap as `healthKitAggregateSyncSchema`. `Int(Double)` can wrap out-of-range values.
@@ -18,87 +17,31 @@ enum HealthKitStepAggregates {
         return Int(exactly: steps.rounded())
     }
 
-    struct Span: Equatable {
-        let start: Date
-        let end: Date
-        let steps: Int
-
-        // Differences of the same cumulative count conserve every whole step at adjacent cutoffs.
-        func through(_ date: Date) -> Int {
-            if date <= start { return 0 }
-            if date >= end { return steps }
-            return Int((Double(steps) * date.timeIntervalSince(start) / end.timeIntervalSince(start)).rounded())
-        }
+    static func deviceSource(_ bundle: String) -> Bool {
+        let prefix = "com.apple.health."
+        return bundle.lowercased().hasPrefix(prefix) && UUID(uuidString: String(bundle.dropFirst(prefix.count))) != nil
     }
 
-    struct SourcePlan: Equatable {
-        let other: Set<HKSource>?
-        let excess: [Span]
-        let sawWhoopSteps: Bool
+    static func appleSources(store: HKHealthStore, type: HKQuantityType) async throws -> Set<HKSource> {
+        let query = HKSourceQueryDescriptor(predicate: .quantitySample(type: type))
+        return Set(try await query.result(for: store).filter { deviceSource($0.bundleIdentifier) })
+    }
 
-        init(
-            other: Set<HKSource>?, entries: [Span],
-            otherSteps: (Date, Date) async throws -> Int
-        ) async rethrows {
-            self.other = other
-            sawWhoopSteps = !entries.isEmpty
-            // Compare whole cycles, even across a round boundary. Keep the timing of
-            // Apple's other steps and spread only the difference over the cycle.
-            var extra: [Span] = []
-            var coveredUntil = Date.distantPast
-            for entry in entries.sorted(by: {
-                if $0.start != $1.start { return $0.start < $1.start }
-                if $0.steps != $1.steps { return $0.steps > $1.steps }
-                return $0.end > $1.end
-            }) {
-                guard entry.start >= coveredUntil else { continue }
-                let end = max(entry.end, entry.start.addingTimeInterval(0.001))
-                coveredUntil = end
-                let counted = try await otherSteps(entry.start, end)
-                if entry.steps > counted {
-                    extra.append(Span(start: entry.start, end: end, steps: entry.steps - counted))
-                }
-            }
-            excess = extra
-        }
-
-        func whoopSteps(from start: Date, to end: Date) -> Int {
-            excess.reduce(0) { $0 + $1.through(end) - $1.through(start) }
-        }
+    // Only the system writer can qualify. An app running on an iPhone can also
+    // attach an Apple device, so the model alone cannot identify recorded steps.
+    static func recordedSteps(_ sources: Set<HKSource>) -> NSPredicate {
+        NSCompoundPredicate(andPredicateWithSubpredicates: [
+            HKQuery.predicateForObjects(from: sources),
+            HKQuery.predicateForObjects(withDeviceProperty: HKDevicePropertyKeyModel, allowedValues: ["iPhone", "Watch", "Apple Watch"]),
+            NSCompoundPredicate(notPredicateWithSubpredicate:
+                HKQuery.predicateForObjects(withMetadataKey: HKMetadataKeyWasUserEntered, allowedValues: [true]))
+        ])
     }
 
     static func predicate(start: Date, end: Date, sources: Set<HKSource>?) -> NSPredicate {
         let interval = HKQuery.predicateForSamples(withStart: start, end: end)
         guard let sources else { return interval }
-        return NSCompoundPredicate(andPredicateWithSubpredicates: [
-            interval, HKQuery.predicateForObjects(from: sources)
-        ])
-    }
-
-    static func sourcePlan(
-        store: HKHealthStore, type: HKQuantityType, start: Date, end: Date
-    ) async throws -> SourcePlan {
-        let query = HKSourceQueryDescriptor(predicate: .quantitySample(type: type))
-        let all = Set(try await query.result(for: store))
-        let whoop = all.filter { $0.bundleIdentifier.lowercased() == "com.whoop.iphone" }
-        // Keep Apple's original cumulative query when WHOOP has never supplied Steps.
-        if whoop.isEmpty { return await SourcePlan(other: nil, entries: []) { _, _ in 0 } }
-        let other = all.subtracting(whoop)
-
-        let filter = predicate(start: start, end: end, sources: whoop)
-        let descriptor = HKSampleQueryDescriptor(
-            predicates: [.quantitySample(type: type, predicate: filter)],
-            sortDescriptors: [SortDescriptor(\.startDate)]
-        )
-        let samples = try await descriptor.result(for: store)
-        let entries: [Span] = try samples.compactMap { sample in
-            guard let steps = integerCount(from: sample.quantity) else { throw ReadError.invalidStepCount }
-            return steps > 0 ? Span(start: sample.startDate, end: sample.endDate, steps: steps) : nil
-        }
-        return try await SourcePlan(other: other, entries: entries) { from, to in
-            try Task.checkCancellation()
-            return try await total(store: store, type: type, start: from, end: to, sources: other) ?? 0
-        }
+        return NSCompoundPredicate(andPredicateWithSubpredicates: [interval, recordedSteps(sources)])
     }
 
     static func read(
@@ -106,8 +49,7 @@ enum HealthKitStepAggregates {
         type: HKQuantityType,
         context: FitFightHealthKitContext,
         trace: HealthKitSyncTrace,
-        timeZone: TimeZone = .current,
-        retryOnChange: Bool = true
+        timeZone: TimeZone = .current
     ) async throws -> FitFightHealthKitStepSync {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = timeZone
@@ -116,12 +58,7 @@ enum HealthKitStepAggregates {
         let groups = Dictionary(grouping: context.fightWindows) { window in
             context.sourceStepsFrom.map { window.startsAt >= $0 } == true
         }
-        func currentPlan() async throws -> SourcePlan? {
-            guard let windows = groups[true], let start = windows.map(\.startsAt).min(),
-                  let end = windows.map(\.cutoffAt).max() else { return nil }
-            return try await sourcePlan(store: store, type: type, start: start, end: end)
-        }
-        let plan = try await currentPlan()
+        let apple = groups[true] == nil ? nil : try await appleSources(store: store, type: type)
 
         // Share whole-day reads only between rounds with the same rule and time zone.
         var dailySteps: [Bool: [String: [String: Double]]] = [:]
@@ -140,7 +77,7 @@ enum HealthKitStepAggregates {
                 dailySteps[filtered, default: [:]][timeZone] = try await trace.measure(.healthKitDaily) {
                     try await HealthKitActivityAggregates.dailyTotals(
                         store: store, type: type, unit: .count(), start: start, end: end, calendar: calendar,
-                        sources: filtered ? plan?.other : nil
+                        sources: filtered ? apple : nil
                     )
                 }
             }
@@ -148,25 +85,20 @@ enum HealthKitStepAggregates {
 
         var fightAggregates: [FitFightHealthKitStepSync.FightAggregate] = []
         fightAggregates.reserveCapacity(context.fightWindows.count)
-        // Other steps in the same cycle may all fall outside this window.
-        var sawAccessibleSteps = plan?.sawWhoopSteps == true
+        var sawAccessibleSteps = false
         for window in context.fightWindows {
             try Task.checkCancellation()
-            let sources = context.sourceStepsFrom.map { window.startsAt >= $0 } == true ? plan : nil
-            let other = try await trace.measure(.healthKitFight) {
+            let sources = context.sourceStepsFrom.map { window.startsAt >= $0 } == true ? apple : nil
+            let reading = try await trace.measure(.healthKitFight) {
                 try await total(
                     store: store,
                     type: type,
                     start: window.startsAt,
-                    end: window.cutoffAt, sources: sources?.other
+                    end: window.cutoffAt, sources: sources
                 )
             }
-            let whoop = sources?.whoopSteps(from: window.startsAt, to: window.cutoffAt) ?? 0
-            let counted = (other ?? 0) + whoop
-            guard counted <= maxCount else { throw ReadError.invalidStepCount }
-            if other != nil {
-                sawAccessibleSteps = true
-            }
+            let counted = reading ?? 0
+            if reading != nil { sawAccessibleSteps = true }
             var checkpoints: [FightStepCheckpoint]? = nil
             if let timeZone = window.timeZone, let zone = TimeZone(identifier: timeZone) {
                 var calendar = Calendar(identifier: .gregorian)
@@ -180,7 +112,7 @@ enum HealthKitStepAggregates {
                     if checkpoints?.isEmpty == true {
                         // The first day starts at the Fight's start time, so it gets its own read.
                         steps = Double(try await trace.measure(.healthKitFight) {
-                            try await total(store: store, type: type, start: window.startsAt, end: nextDay, sources: sources?.other)
+                            try await total(store: store, type: type, start: window.startsAt, end: nextDay, sources: sources)
                         } ?? 0)
                     } else {
                         steps += dailySteps[sources != nil]?[timeZone]?[dayStamp(day, calendar: calendar)] ?? 0
@@ -189,7 +121,7 @@ enum HealthKitStepAggregates {
                     // checkpoint above a later one, so none may pass the score.
                     checkpoints?.append(FightStepCheckpoint(
                         day: dayStamp(day, calendar: calendar), cutoffAt: iso8601(nextDay),
-                        steps: min(Int(steps.rounded()) + (sources?.whoopSteps(from: window.startsAt, to: nextDay) ?? 0), counted)
+                        steps: min(Int(steps.rounded()), counted)
                     ))
                     day = nextDay
                 }
@@ -206,19 +138,18 @@ enum HealthKitStepAggregates {
                 cutoffAt: iso8601(window.cutoffAt),
                 steps: counted,
                 stepCheckpoints: checkpoints,
-                stepRule: sources == nil ? nil : "whoop_overlap_v1"
+                stepRule: sources == nil ? nil : "apple_device_v1"
             ))
         }
-        // HealthKit does not give separate queries a common snapshot.
-        if try await currentPlan() != plan {
-            guard retryOnChange else { throw ReadError.changedDuringRead }
-            return try await read(
-                store: store, type: type, context: context, trace: trace,
-                timeZone: timeZone, retryOnChange: false
-            )
-        }
         if !context.fightWindows.isEmpty && !sawAccessibleSteps {
-            throw ReadError.noAccessibleSteps
+            // An external-only window earns zero. An unreadable store must not erase a score.
+            for window in groups[true] ?? [] {
+                if try await total(store: store, type: type, start: window.startsAt, end: window.cutoffAt, sources: nil) != nil {
+                    sawAccessibleSteps = true
+                    break
+                }
+            }
+            guard sawAccessibleSteps else { throw ReadError.noAccessibleSteps }
         }
 
         return FitFightHealthKitStepSync(
@@ -226,7 +157,7 @@ enum HealthKitStepAggregates {
             timeZone: calendar.timeZone.identifier,
             mergedDays: mergedDays,
             fightAggregates: fightAggregates,
-            stepRule: context.sourceStepsFrom == nil ? nil : "whoop_overlap_v1"
+            stepRule: context.sourceStepsFrom == nil ? nil : "apple_device_v1"
         )
     }
 

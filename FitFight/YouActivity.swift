@@ -46,11 +46,13 @@ final class YouActivityStore: ObservableObject {
         let index = { (date: Date) in calendar.dateComponents([.day], from: start, to: calendar.startOfDay(for: date)).day ?? -1 }
 
         var longSteps = Array(repeating: 0.0, count: 56)
-        guard let collection = try? await Self.dailySteps(store: store, start: eightWeeksAgo, end: end) else { return }
-        collection.enumerateStatistics(from: eightWeeksAgo, to: end) { statistics, _ in
-            let i = (calendar.dateComponents([.day], from: eightWeeksAgo, to: statistics.startDate).day ?? -1)
-            if longSteps.indices.contains(i) { longSteps[i] = statistics.sumQuantity()?.doubleValue(for: .count()) ?? 0 }
-        }
+        do {
+            let collection = try await Self.dailySteps(store: store, start: eightWeeksAgo, end: end)
+            collection?.enumerateStatistics(from: eightWeeksAgo, to: end) { statistics, _ in
+                let i = (calendar.dateComponents([.day], from: eightWeeksAgo, to: statistics.startDate).day ?? -1)
+                if longSteps.indices.contains(i) { longSteps[i] = statistics.sumQuantity()?.doubleValue(for: .count()) ?? 0 }
+            }
+        } catch { return }
         let steps = Array(longSteps.suffix(31))
         var minutes: [HKWorkoutActivityType: [Double]] = [:]
         for workout in (try? await Self.workouts(store: store, start: start, end: end)) ?? [] {
@@ -102,11 +104,14 @@ final class YouActivityStore: ObservableObject {
         return values
     }
 
-    private static func dailySteps(store: HKHealthStore, start: Date, end: Date) async throws -> HKStatisticsCollection {
-        try await withCheckedThrowingContinuation { continuation in
+    private static func dailySteps(store: HKHealthStore, start: Date, end: Date) async throws -> HKStatisticsCollection? {
+        let type = HKQuantityType(.stepCount)
+        let sources = try await HealthKitStepAggregates.appleSources(store: store, type: type)
+        guard !sources.isEmpty else { return nil }
+        return try await withCheckedThrowingContinuation { continuation in
             let query = HKStatisticsCollectionQuery(
-                quantityType: HKQuantityType(.stepCount),
-                quantitySamplePredicate: HKQuery.predicateForSamples(withStart: start, end: end),
+                quantityType: type,
+                quantitySamplePredicate: HealthKitStepAggregates.predicate(start: start, end: end, sources: sources),
                 options: .cumulativeSum,
                 anchorDate: start,
                 intervalComponents: DateComponents(day: 1)

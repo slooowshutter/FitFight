@@ -90,13 +90,15 @@ struct FitFightHealthKitContext: Decodable, Equatable {
     var serverNow: Date
     var fightWindows: [FightWindow]
     var sourceStepsFrom: Date? = nil
-    var dailySourceStepsFrom: Date? = nil
+    var dailyStepsFrom: Date? = nil
+    var appleStepHistory: Bool? = nil
 
     enum CodingKeys: String, CodingKey {
         case serverNow = "server_now"
         case fightWindows = "fight_windows"
         case sourceStepsFrom = "source_steps_from"
-        case dailySourceStepsFrom = "daily_source_steps_from"
+        case dailyStepsFrom = "daily_steps_from"
+        case appleStepHistory = "apple_step_history"
     }
 }
 
@@ -142,7 +144,7 @@ struct FitFightHealthKitStepSync: Encodable, Equatable {
         var metric: String
         var value: Double
         var unit: String
-        var fightSteps: Int? = nil
+        var appleSteps: Int? = nil
 
         enum CodingKeys: String, CodingKey {
             case day
@@ -151,7 +153,29 @@ struct FitFightHealthKitStepSync: Encodable, Equatable {
             case metric
             case value
             case unit
-            case fightSteps = "fight_steps"
+            case appleSteps = "apple_steps"
+        }
+    }
+
+    struct StepHistoryDay: Encodable, Equatable {
+        struct Entry: Encodable, Equatable {
+            var source: String
+            var start: Int64
+            var end: Int64
+            var steps: Double
+        }
+
+        var day: String
+        var startsAt: String
+        var endsAt: String
+        var part: Int
+        var apple: [Double?]
+        var entries: [Entry]
+
+        enum CodingKeys: String, CodingKey {
+            case day, part, apple, entries
+            case startsAt = "starts_at"
+            case endsAt = "ends_at"
         }
     }
 
@@ -216,12 +240,14 @@ struct FitFightHealthKitActivityBatch: Encodable {
     var totals: [FitFightHealthKitStepSync.ActivityDay]
     var workouts: [FitFightHealthKitStepSync.Workout]
     var deletedWorkouts: [String]
+    var stepHistory: [FitFightHealthKitStepSync.StepHistoryDay]? = nil
 
     enum CodingKeys: String, CodingKey {
         case collectedAt = "collected_at"
         case timeZone = "time_zone"
         case totals, workouts
         case deletedWorkouts = "deleted_workouts"
+        case stepHistory = "step_history"
     }
 }
 
@@ -710,7 +736,8 @@ struct FitFightAPI {
             accessToken: accessToken,
             body: Self.encoder.encode(batch),
             trace: trace,
-            traceStage: .activityUpload
+            traceStage: .activityUpload,
+            history: batch.stepHistory != nil
         )
     }
 
@@ -1717,7 +1744,8 @@ struct FitFightAPI {
         expected: Set<Int> = [200],
         trace: HealthKitSyncTrace? = nil,
         traceStage: HealthKitSyncTrace.StageName? = nil,
-        headers: [String: String] = [:]
+        headers: [String: String] = [:],
+        history: Bool = false
     ) async throws -> Response {
         let span = traceStage.flatMap { trace?.begin($0) }
         var succeeded = false
@@ -1734,6 +1762,11 @@ struct FitFightAPI {
 
             var request = URLRequest(url: requestURL)
             request.httpMethod = method
+            if history {
+                request.allowsExpensiveNetworkAccess = false
+                request.allowsConstrainedNetworkAccess = false
+                request.networkServiceType = .background
+            }
             // Only sync requests carry a trace. A slow upload or server gets up to 2 minutes without data.
             // The refresh and background time limits still end the waits that people see.
             if trace != nil {

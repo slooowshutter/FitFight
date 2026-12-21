@@ -157,12 +157,12 @@ test("activity pages carry exact civil-day totals, unique workouts, and unambigu
     };
     assert.equal(healthKitActivityBatchSchema.safeParse(page).success, true, "History has no age cap");
     assert.equal(healthKitActivityBatchSchema.safeParse({
-        ...page, totals: [{ ...page.totals[0], fight_steps: 0 }],
+        ...page, totals: [{ ...page.totals[0], apple_steps: 0 }],
     }).success, true);
     for (const invalid of [
-        { ...page, totals: [{ ...page.totals[0], fight_steps: -1 }] },
-        { ...page, totals: [{ ...page.totals[0], fight_steps: 1.5 }] },
-        { ...page, totals: [{ ...page.totals[0], metric: "active_energy", unit: "kcal", fight_steps: 100 }] },
+        { ...page, totals: [{ ...page.totals[0], apple_steps: -1 }] },
+        { ...page, totals: [{ ...page.totals[0], apple_steps: 1.5 }] },
+        { ...page, totals: [{ ...page.totals[0], metric: "active_energy", unit: "kcal", apple_steps: 100 }] },
         { ...page, totals: [{ ...page.totals[0], value: 1.5 }] },
         { ...page, totals: [{ ...page.totals[0], unit: "count" }] },
         { ...page, totals: [{ ...page.totals[0], metric: "workout_count", unit: "count" }] },
@@ -183,4 +183,26 @@ test("activity pages carry exact civil-day totals, unique workouts, and unambigu
     ]) {
         assert.equal(healthKitActivityBatchSchema.safeParse(invalid).success, false);
     }
+});
+
+test("step history preserves native intervals, short days and partial quarters", () => {
+    const input = { collected_at: "2026-03-29T22:00:00Z", time_zone: "Europe/Paris" };
+    const day = {
+        day: "2026-03-29", starts_at: "2026-03-28T23:00:00Z", ends_at: input.collected_at, part: 0,
+        apple: Array(92).fill(null), entries: [],
+    };
+    const start = Date.parse(day.starts_at);
+    const sample = { source: "whoop", start, end: start + 86_400_000, steps: 15_000 };
+    const parse = (item: unknown) => healthKitActivityBatchSchema.safeParse({ ...input, step_history: [item] }).success;
+    assert.ok(parse({ ...day, entries: [sample] }));
+    assert.ok(!parse({ ...day, apple: Array(96).fill(0) }));
+    assert.ok(!parse({ ...day, apple: [-1, ...day.apple.slice(1)] }));
+    for (const change of [{ source: "apple" }, { start: start - 1 }, { steps: -1 }, { end: start - 1 }]) {
+        assert.ok(!parse({ ...day, entries: [{ ...sample, ...change }] }));
+    }
+    const now = "2026-03-28T23:16:00Z";
+    assert.ok(healthKitActivityBatchSchema.safeParse({
+        ...input, collected_at: now, step_history: [{ ...day, ends_at: now, apple: [3.2, null] }],
+    }).success);
+    assert.ok(!healthKitActivityBatchSchema.safeParse({ ...input, step_history: [day, day] }).success);
 });

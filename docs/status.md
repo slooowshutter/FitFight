@@ -6,6 +6,31 @@ Do **not** restore removed surfaces. Do **not** build Strava, Active Minutes, Wo
 
 ---
 
+## App Store 1.6.0 (245), submitted 22 Dec 2026
+
+[Apple confirmed submission](https://github.com/slooowshutter/FitFight/actions/runs/51070250677)
+with `WAITING_FOR_REVIEW` and `AFTER_APPROVAL`. The current public build
+remains 1.5.0 (242). The release tools are back in read-only mode.
+
+- [The feature](https://github.com/slooowshutter/FitFight/pull/472) reached
+  `develop` at `a6e44be9`. [The TestFlight merge](https://github.com/slooowshutter/FitFight/pull/473)
+  reached `preview` at `34b6a7bd`. [The production merge](https://github.com/slooowshutter/FitFight/pull/474)
+  reached `main` at `0f3b6379`. All three have the same files.
+- [The production upload](https://github.com/slooowshutter/FitFight/actions/runs/51056837185)
+  registered 1.6.0 (245) with `source_steps: true`. The first upload job
+  could not acquire a Mac. The retry succeeded. Apple marked the build
+  valid. The public release check activates the scoring cutoff only when
+  Apple distributes a compatible version.
+- [The database checks](https://github.com/slooowshutter/FitFight/actions/runs/51055259653)
+  passed. The staging and production health routes reported their
+  respective merge commits and `20261217175400`. Installed clients
+  retain the v1 response shapes. Staging listed 1.6.0 (243) for review
+  and internal testing before promotion. Both environments kept updates optional.
+- The production privacy and support pages served the updated English
+  and French copy. The published Apple privacy label still matches the
+  manifest. The release used simulated step tests without a physical
+  iPhone and Watch test, as Marc requested.
+
 ## App Store 1.6.0 draft, 21 Dec 2026
 
 The [listing check](https://github.com/slooowshutter/FitFight/actions/runs/50917359232)

@@ -404,7 +404,20 @@ class ReleaseGateTest < Minitest::Test
     def test_simulator_workflow_runs_the_same_iphone_tests
         assert jobs("ios-build.yml").values.any? { |job| job["uses"] == IPHONE_TESTS }
         steps = jobs("ios-tests.yml").fetch("tests").fetch("steps")
-        assert steps.any? { |step| step["run"] == "python3 scripts/check_localizations.py" }
+        assert steps.any? { |step| step["run"] == "scripts/check.sh static ios" }
         assert steps.none? { |step| step["continue-on-error"] }
+    end
+
+    # The branch rules wait for these five names. A path filter or a new name leaves a pull request waiting forever.
+    def test_required_checks_run_on_every_pull_request
+        names = %w[database.yml ios-build.yml web.yml].flat_map do |file|
+            workflow = YAML.safe_load_file(File.join(__dir__, "../.github/workflows", file))
+            # YAML reads the key "on" as true.
+            assert_nil workflow.fetch(true).fetch("pull_request"), "#{file} must run on every pull request"
+            workflow.fetch("jobs").map do |id, job|
+                job["uses"] ? "#{id} / #{jobs(File.basename(job["uses"])).fetch("tests").fetch("name")}" : job.fetch("name")
+            end
+        end
+        assert_equal ["Design tokens", "Migrations and RLS", "Simulator", "Typecheck and tests", "tests / iPhone tests"], names.sort
     end
 end

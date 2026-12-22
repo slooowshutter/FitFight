@@ -2,13 +2,9 @@
 """Run the production generation state with isolated account and API boundaries."""
 
 from pathlib import Path
-import os
 import platform
 import subprocess
 import tempfile
-
-if os.environ.get("CI") != "true":
-    raise SystemExit("Run native generation checks on GitHub-hosted macOS only")
 
 root = Path(__file__).resolve().parents[1]
 store = (root / "FitFight/AICompanionStore.swift").read_text()

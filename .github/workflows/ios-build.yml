@@ -2,49 +2,8 @@
 name: iOS simulator build
 
 on:
+    # Required checks: a path filter here would block or skip a merge.
     pull_request:
-        paths:
-            - "FitFight/**"
-            - "FitFightNotificationService/**"
-            - "FitFight.xcodeproj/**"
-            - "tests/**"
-            - "contracts/fixtures/**"
-            - "scripts/check_native_api_boundary.py"
-            - "scripts/check_remote_photo_loading.py"
-            - "scripts/test_fight_discovery.py"
-            - "scripts/test_profile_challenges.py"
-            - "scripts/test_profile_interactions.py"
-            - "scripts/test_onboarding_state.py"
-            - "scripts/test_profile_navigation.py"
-            - "scripts/test_profile_refresh.py"
-            - "scripts/test_ten_k_streak.py"
-            - "scripts/test_native_state.py"
-            - "scripts/test_account_preferences.py"
-            - "scripts/test_google_sign_in.py"
-            - "scripts/package_simulator_app.py"
-            - "scripts/test_fight_localization.py"
-            - "scripts/test_companion_state.py"
-            - "scripts/test_special_purchases.py"
-            - "scripts/test_custom_character_purchases.py"
-            - "scripts/apple-specials-notifications.rb"
-            - "scripts/test_ai_companion_state.py"
-            - "scripts/test_fight_live_updates.py"
-            - "scripts/test_fight_chart_scores.py"
-            - "scripts/test_healthkit_observer_wake.py"
-            - "scripts/test_push_state.py"
-            - "scripts/test_notification_preferences.py"
-            - "scripts/test_feedback_compatibility.py"
-            - "scripts/test_slide_haptics.py"
-            - "scripts/test_feed_activity.py"
-            - "scripts/test_trophy_streak.py"
-            - "scripts/test_past_rounds.py"
-            - "docs/design/source/tokens.json"
-            - "scripts/check_localizations.py"
-            - "fastlane/**"
-            - ".github/workflows/ios-build.yml"
-            - ".github/workflows/ios-tests.yml"
-            - ".github/workflows/ios-testflight.yml"
-            - ".github/workflows/ios-app-store.yml"
     push:
         branches: [main, develop, preview, profiles-friends-and-stats, build-onboarding]
         paths:
@@ -53,37 +12,8 @@ on:
             - "FitFight.xcodeproj/**"
             - "tests/**"
             - "contracts/fixtures/**"
-            - "scripts/check_native_api_boundary.py"
-            - "scripts/check_remote_photo_loading.py"
-            - "scripts/test_fight_discovery.py"
-            - "scripts/test_profile_challenges.py"
-            - "scripts/test_profile_interactions.py"
-            - "scripts/test_onboarding_state.py"
-            - "scripts/test_profile_navigation.py"
-            - "scripts/test_profile_refresh.py"
-            - "scripts/test_ten_k_streak.py"
-            - "scripts/test_native_state.py"
-            - "scripts/test_account_preferences.py"
-            - "scripts/test_google_sign_in.py"
-            - "scripts/package_simulator_app.py"
-            - "scripts/test_fight_localization.py"
-            - "scripts/test_companion_state.py"
-            - "scripts/test_special_purchases.py"
-            - "scripts/test_custom_character_purchases.py"
-            - "scripts/apple-specials-notifications.rb"
-            - "scripts/test_ai_companion_state.py"
-            - "scripts/test_fight_live_updates.py"
-            - "scripts/test_fight_chart_scores.py"
-            - "scripts/test_healthkit_observer_wake.py"
-            - "scripts/test_push_state.py"
-            - "scripts/test_notification_preferences.py"
-            - "scripts/test_feedback_compatibility.py"
-            - "scripts/test_slide_haptics.py"
-            - "scripts/test_feed_activity.py"
-            - "scripts/test_trophy_streak.py"
-            - "scripts/test_past_rounds.py"
+            - "scripts/**"
             - "docs/design/source/tokens.json"
-            - "scripts/check_localizations.py"
             - "fastlane/**"
             - ".github/workflows/ios-build.yml"
             - ".github/workflows/ios-tests.yml"
@@ -107,19 +37,8 @@ jobs:
               run: ruby fastlane/testflight_test.rb
             - name: Purchase notification setup syntax
               run: ruby -c scripts/apple-specials-notifications.rb
-            - name: Native API boundary
-              run: python3 scripts/check_native_api_boundary.py
-            - name: tokens.json is valid and in sync
-              run: |
-                  python3 - <<'PY'
-                  import json
-                  from pathlib import Path
-                  app = json.loads(Path("FitFight/DesignSystem/tokens.json").read_text())
-                  source = json.loads(Path("docs/design/source/tokens.json").read_text())
-                  if app != source:
-                      raise SystemExit("FitFight/DesignSystem/tokens.json must match docs/design/source/tokens.json")
-                  print("tokens ok", len(app.get("colors", {}).get("accents", {})), "accents")
-                  PY
+            - name: Localizations, native API boundary, SQL and tokens
+              run: scripts/check.sh static
 
     tests:
         uses: ./.github/workflows/ios-tests.yml

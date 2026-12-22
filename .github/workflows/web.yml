@@ -1,18 +1,15 @@
 name: Web API
 
 on:
+    # Required check: a path filter here would block or skip a merge.
     pull_request:
-        paths:
-            - "web/**"
-            - "contracts/**"
-            - "supabase/migrations/**"
-            - ".github/workflows/web.yml"
     push:
         branches: [main, develop, preview, profiles-friends-and-stats, exclusive-animal-avatars]
         paths:
             - "web/**"
             - "contracts/**"
             - "supabase/migrations/**"
+            - "scripts/check.sh"
             - ".github/workflows/web.yml"
 
 concurrency:
@@ -34,13 +31,9 @@ jobs:
                   node-version: "22"
                   cache: npm
                   cache-dependency-path: web/package-lock.json
-            - run: npm ci
-            - name: Generate Next.js route signatures
-              run: npx next typegen
-            - run: npm run typecheck
-            - run: npm test
-            - name: Parse API contracts
-              run: ruby -ryaml -e 'YAML.load_file("../contracts/openapi.yaml"); puts "API contract YAML parsed"'
+            - name: Install, typecheck, test and parse the API contract
+              working-directory: .
+              run: scripts/check.sh web
             - name: Render Profile privacy disclosures
               if: github.ref == 'refs/heads/profiles-friends-and-stats'
               run: node ../scripts/check-profile-privacy-pages.mjs

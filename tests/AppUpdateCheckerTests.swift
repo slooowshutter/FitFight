@@ -34,8 +34,6 @@ private final class ReleaseProtocol: URLProtocol {
 @MainActor
 private struct AppUpdateCheckerTests {
     static func main() async throws {
-        precondition(ProcessInfo.processInfo.environment["GITHUB_ACTIONS"] == "true",
-                     "Native checks run on GitHub-hosted macOS only")
         try await testTestFlightUpdates()
         try await testAppStoreUpdates()
         // Release metadata can offer an update but never locks the installed build.

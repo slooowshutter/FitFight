@@ -34,7 +34,7 @@ Run `scripts/check.sh` before you finish. It takes a part name (`static`, `web`,
 
 ## App and design
 
-- Every visible change starts in [the app mirror](docs/design/app-mirror.md), `docs/design/source/kit/app.html`. Propose there and touch no Swift until Marc picks. A native change that users can see updates the mirror in the same branch.
+- Design new UI in [the app mirror](docs/design/app-mirror.md), `docs/design/source/kit/app.html`, and touch no Swift until Marc picks an option. Every native change that users can see, also a small fix, updates the mirror in the same branch.
 - Every change that users can see adds a `ReleaseNote` in `FitFight/Changelog.swift` with the current marketing version. The version label stays at the top of Profile only, and the Versions button under Profile > Settings.
 - `project.pbxproj` lists files by hand: add each new `.swift` file, and each JSON file in `DesignSystem/` to the Resources build phase.
 - Use colours from `tokens.json` only. Moss is you/winning, Ember is urgency/losing, Gold is progress only.

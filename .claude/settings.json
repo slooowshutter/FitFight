@@ -1,11 +1,14 @@
 {
     "permissions": {
-        "deny": [
+        "ask": [
             "Bash(*supabase* --reveal*)",
             "Bash(*supabase* link*)",
-            "Bash(*supabase* --linked*)",
-            "Bash(*supabase* --db-url*)",
+            "Bash(*supabase* --linked*)"
+        ],
+        "deny": [
             "Bash(*supabase* db push*)",
+            "Bash(*supabase* db reset*--linked*)",
+            "Bash(*supabase* --db-url*)",
             "Bash(*supabase* branches delete*)",
             "Bash(*supabase* projects delete*)",
             "Read(//**/.env)",

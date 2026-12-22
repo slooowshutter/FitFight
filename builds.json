@@ -373,5 +373,11 @@
     "channel": "prod",
     "version": "1.6.0",
     "build": 244
+  },
+  {
+    "channel": "prod",
+    "version": "1.6.0",
+    "build": 245,
+    "source_steps": true
   }
 ]

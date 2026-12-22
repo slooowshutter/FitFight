@@ -13,7 +13,7 @@ Agents work in a cloud session or in a Conductor workspace on Marc's Mac. Releas
 
 | Workflow             | File                                         | When                                                                                                                                             | Runner          |
 | -------------------- | -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ | --------------- |
-| Simulator            | `.github/workflows/ios-build.yml`            | every PR + app push to `main`, `develop`, or `preview`. Also runs `Design tokens`.                                                               | `macos-26`      |
+| Simulator            | `.github/workflows/ios-build.yml`            | app PR + app push to `main`, `develop`, or `preview`. `Design tokens` and `iPhone checks` in this file run on every PR.                          | `macos-26`      |
 | iPhone tests         | `.github/workflows/ios-tests.yml`            | called by Simulator, TestFlight, and App Store candidate. Both uploads wait for it to pass.                                                      | `macos-26`      |
 | Screenshots          | `.github/workflows/ios-screenshots.yml`      | PR + push to `main`, `develop`, or `preview`                                                                                                     | `macos-26`      |
 | TestFlight           | `.github/workflows/ios-testflight.yml`       | push to `preview` (app/fastlane paths), plus optional `workflow_dispatch` on that branch. No cron. Feature branches and `develop` do not upload. | `macos-26`      |
@@ -22,7 +22,9 @@ Agents work in a cloud session or in a Conductor workspace on Marc's Mac. Releas
 | Web API              | `.github/workflows/web.yml`                  | every PR + web push to `main`, `develop`, or `preview`                                                                                           | `ubuntu-latest` |
 | Delete merged branch | `.github/workflows/delete-merged-branch.yml` | PR merged                                                                                                                                        | `ubuntu-latest` |
 
-`scripts/check.sh` is the one list of local checks, and CI runs the same script: `web` in Web API, `static` in `Design tokens`, `static ios` in the iPhone tests. The five required checks (`Migrations and RLS`, `tests / iPhone tests`, `Simulator`, `Typecheck and tests`, `Design tokens`) run on every PR. Do not give them a path filter: GitHub waits forever for a required check that never starts.
+`scripts/check.sh` is the one list of local checks, and CI runs the same script: `web` in Web API, `static` in `Design tokens`, `static ios` in the iPhone tests. The four required checks (`Migrations and RLS`, `Typecheck and tests`, `Design tokens`, `iPhone checks`) run on every PR. Do not give them a path filter: GitHub waits forever for a required check that never starts.
+
+`iPhone checks` stands for the two Mac jobs, `Simulator` and `tests / iPhone tests`. It passes when both passed, or when the PR changes no app file and both were skipped. A cancelled or failed Mac job turns it red. The app files are the `push` paths in `ios-build.yml`: add a path there when a Mac job starts to read a new file.
 
 The iOS workflows **must** stay GitHub-hosted. Never `self-hosted`. Apple requires **Xcode 26 / iOS 26 SDK** to upload (Xcode 16.4 / iOS 18.5 is rejected).
 
@@ -272,7 +274,13 @@ After a feature PR merges, CI deletes that branch. `main`, `develop`, `preview`,
 ## Agent limits on GitHub
 
 - On Marc's Mac, `gh` can open and merge PRs, start workflows and push workflow files. In a Cursor cloud session it is read-only for Actions, and PRs go through the PR tool.
-- Do not start a workflow or set a secret unless Marc asks.
+- Do not start a workflow or set a secret unless Marc asks. One exception: an agent may run a PR check again when its job never got a Mac. GitHub cancels such a job after 15 minutes or more, with no steps, and does not try again. That happened in 14 of 52 `ios-build.yml` runs from 1 to 22 Dec 2026. A TestFlight or App Store upload still needs Marc.
+
+  ```bash
+  gh run list --branch <branch> --workflow ios-build.yml --limit 1
+  gh run view <run id> --json jobs --jq '.jobs[] | "\(.name): \(.conclusion), \(.steps | length) steps"'
+  gh run rerun <run id> --failed   # only the jobs that did not pass; repeat if there is still no Mac
+  ```
 - Don’t merge unless Marc asks. Feature PRs go onto `develop`. TestFlight is merging `develop` → `preview`. Production is merging `preview` into `main`.
 
 ## After you push app changes

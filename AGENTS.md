@@ -12,6 +12,7 @@ Run `scripts/check.sh` before you finish. It takes a part name (`static`, `web`,
 - Merge into `develop`, `preview` or `main` only when Marc asks. A merge into `main` ships the backend and the migrations to production and uploads an App Store candidate.
 - Do the work yourself. Ask Marc only for what only he can do: Apple login, GitHub secrets, TestFlight testers, legal, the hosted Supabase dashboard.
 - `gh` on Marc's Mac can start workflows, and a manual TestFlight run uploads a build. Start a workflow only when Marc asks. A TestFlight build comes from a merge into `preview`: then tell Marc to open TestFlight and tap Update.
+- You may run a pull request check again when its job never got a Mac. GitHub cancels that job before its first step, and `iPhone checks` turns red. Use `gh run rerun <run id> --failed`, and repeat if needed. An upload to TestFlight or the App Store still needs Marc.
 - Read [shipping](docs/shipping.md) before you change a version, a release workflow or anything in App Store Connect.
 - Product ideas go in the [Notion Product Backlog](https://app.notion.com/p/3d38907c7ecf816facdff36cb59f463e), FitFight rows only. "Put X on the backlog" means: add a row there, not a GitHub issue.
 - Wait for that backlog before you build Active Minutes, Workout Count, Strava, WHOOP-based Fights, a new kind of payment, notification or social feature, or a new web surface. [System design](docs/system-design.md) shows how new work must fit. It is a guide, not a list of things to build.

@@ -1,13 +1,10 @@
 {
     "permissions": {
-        "ask": [
-            "Bash(*supabase* --reveal*)",
-            "Bash(*supabase* link*)",
-            "Bash(*supabase* --linked*)"
-        ],
         "deny": [
             "Bash(*supabase* db push*)",
             "Bash(*supabase* db reset*--linked*)",
+            "Bash(*supabase* migration up*--linked*)",
+            "Bash(*supabase* migration down*--linked*)",
             "Bash(*supabase* --db-url*)",
             "Bash(*supabase* branches delete*)",
             "Bash(*supabase* projects delete*)",

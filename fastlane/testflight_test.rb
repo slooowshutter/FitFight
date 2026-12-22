@@ -4,6 +4,7 @@ gem "minitest", "~> 5.0"
 require "minitest/autorun"
 require "minitest/mock"
 require "ostruct"
+require "tmpdir"
 require "yaml"
 
 # Exercise the real lane without signing, uploading, or contacting Apple.
@@ -425,16 +426,74 @@ class ReleaseGateTest < Minitest::Test
         assert steps.none? { |step| step["continue-on-error"] }
     end
 
-    # The branch rules wait for these five names. A path filter or a new name leaves a pull request waiting forever.
+    # The branch rules wait for these four names. A path filter or a new name leaves a pull request waiting forever.
     def test_required_checks_run_on_every_pull_request
-        names = %w[database.yml ios-build.yml web.yml].flat_map do |file|
+        {
+            "Design tokens" => "ios-build.yml", "iPhone checks" => "ios-build.yml",
+            "Migrations and RLS" => "database.yml", "Typecheck and tests" => "web.yml"
+        }.each do |name, file|
             workflow = YAML.safe_load_file(File.join(__dir__, "../.github/workflows", file))
             # YAML reads the key "on" as true.
             assert_nil workflow.fetch(true).fetch("pull_request"), "#{file} must run on every pull request"
-            workflow.fetch("jobs").map do |id, job|
-                job["uses"] ? "#{id} / #{jobs(File.basename(job["uses"])).fetch("tests").fetch("name")}" : job.fetch("name")
-            end
+            job = workflow.fetch("jobs").values.find { |candidate| candidate["name"] == name }
+            refute_nil job, "#{file} has no job with the name #{name}"
+            # GitHub counts a skipped job as passed, and skips a job when one that it needs fails.
+            assert_equal job.key?("needs"), job["if"] == "always()", "#{name} must never be skipped"
+            assert_includes [nil, "always()"], job["if"], "#{name} must never be skipped"
         end
-        assert_equal ["Design tokens", "Migrations and RLS", "Simulator", "Typecheck and tests", "tests / iPhone tests"], names.sort
+    end
+
+    def test_iphone_checks_pass_only_after_both_mac_jobs_or_without_app_files
+        step = jobs("ios-build.yml").fetch("iphone").fetch("steps").first
+        results = %w[success failure cancelled skipped]
+        states = ["true", "false", ""].product(results, results).map do |changed, tests, build|
+            values = {
+                "needs.design-previews.outputs.app_changed" => changed, "needs.tests.result" => tests, "needs.build.result" => build
+            }
+            step.fetch("env").fetch("STATE").gsub(/\$\{\{ (.+?) \}\}/) { values.fetch($1) }
+        end
+        shell = 'for STATE; do export STATE; (eval "$STEP") > /dev/null && echo "$STATE"; done'
+        passing = IO.popen({ "STEP" => step.fetch("run") }, ["bash", "-c", shell, "bash", *states], &:read)
+        assert_equal "true success success\nfalse skipped skipped\n", passing
+    end
+
+    def test_mac_jobs_skip_only_a_pull_request_without_app_files
+        all = jobs("ios-build.yml")
+        %w[tests build].each { |id| assert_equal "needs.design-previews.outputs.app_changed == 'true'", all.fetch(id)["if"] }
+        script = all.fetch("design-previews").fetch("steps").find { |step| step["id"] == "app" }.fetch("run")
+        Dir.mktmpdir do |repo|
+            git = lambda do |*args|
+                identity = %w[-c user.name=Test -c user.email=test@example.com]
+                assert system("git", *identity, *args, chdir: repo, out: File::NULL, err: File::NULL), args.join(" ")
+            end
+            commit = lambda do |file|
+                FileUtils.mkdir_p(File.dirname(File.join(repo, file)))
+                File.write(File.join(repo, file), "changed\n", mode: "a")
+                git.("add", ".")
+                git.("commit", "-m", file)
+            end
+            changed = lambda do |event|
+                output = File.join(repo, ".git/output")
+                File.write(output, "")
+                env = { "GITHUB_EVENT_NAME" => event, "GITHUB_OUTPUT" => output, "RUBYOPT" => nil }
+                assert system(env, "bash", "-ec", script, chdir: repo, err: File::NULL)
+                File.read(output).strip
+            end
+            git.("init", "-b", "develop")
+            FileUtils.mkdir_p(File.join(repo, ".github/workflows"))
+            FileUtils.cp(File.join(__dir__, "../.github/workflows/ios-build.yml"), File.join(repo, ".github/workflows"))
+            commit.("FitFight/App.swift")
+            assert_equal "changed=true", changed.("pull_request"), "A git error must start the Mac jobs"
+            git.("branch", "start")
+            commit.("FitFight/App.swift") # develop moves on, which is not a change of the pull request.
+            { "web/app/page.tsx" => false, "FitFight/New/Screen.swift" => true, "web/lib/google/google-clients.ts" => true }.each do |file, expected|
+                git.("checkout", "-B", "pull-request", "start")
+                commit.(file)
+                git.("checkout", "-B", "test-merge", "develop")
+                git.("merge", "--no-ff", "pull-request")
+                assert_equal "changed=#{expected}", changed.("pull_request"), file
+            end
+            assert_equal "changed=true", changed.("push"), "A push already passed the path filter"
+        end
     end
 end

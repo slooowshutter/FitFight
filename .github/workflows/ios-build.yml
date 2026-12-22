@@ -4,6 +4,7 @@ name: iOS simulator build
 on:
     # Required checks: a path filter here would block or skip a merge.
     pull_request:
+    # These are the app files: every file that the two Mac jobs read. "Design tokens" uses the same list.
     push:
         branches: [main, develop, preview, profiles-friends-and-stats, build-onboarding]
         paths:
@@ -14,6 +15,7 @@ on:
             - "contracts/fixtures/**"
             - "scripts/**"
             - "docs/design/source/tokens.json"
+            - "web/lib/google/google-clients.ts"
             - "fastlane/**"
             - ".github/workflows/ios-build.yml"
             - ".github/workflows/ios-tests.yml"
@@ -31,8 +33,22 @@ jobs:
         timeout-minutes: 5
         permissions:
             contents: read
+        outputs:
+            app_changed: ${{ steps.app.outputs.changed }}
         steps:
             - uses: actions/checkout@v4
+              with:
+                  fetch-depth: 2
+            # On a pull request, HEAD is GitHub's test merge and HEAD^1 is the branch it goes into.
+            # A git error counts as changed, so the Mac jobs run.
+            - name: Did an app file change?
+              id: app
+              run: |
+                  ruby -ryaml -e '
+                      files = YAML.load_file(".github/workflows/ios-build.yml")[true]["push"]["paths"].map { |path| ":(glob)#{path}" }
+                      same = ENV["GITHUB_EVENT_NAME"] == "pull_request" && system("git", "diff", "--quiet", "HEAD^1", "HEAD", "--", *files)
+                      puts "changed=#{!same}"
+                  ' >> "$GITHUB_OUTPUT"
             - name: Release availability
               run: ruby fastlane/testflight_test.rb
             - name: Purchase notification setup syntax
@@ -41,12 +57,16 @@ jobs:
               run: scripts/check.sh static
 
     tests:
+        needs: design-previews
+        if: needs.design-previews.outputs.app_changed == 'true'
         uses: ./.github/workflows/ios-tests.yml
         permissions:
             contents: read
 
     build:
         name: Simulator
+        needs: design-previews
+        if: needs.design-previews.outputs.app_changed == 'true'
         runs-on: macos-26
         timeout-minutes: 30
         permissions:
@@ -144,3 +164,24 @@ jobs:
                   name: FitFight-Simulator
                   path: FitFight-Simulator.zip
                   retention-days: 7
+
+    # Merging waits for this job, not for the two Mac jobs: GitHub cancels a job that gets no Mac in time,
+    # and it counts a skipped job as passed. always() starts this job after every result.
+    iphone:
+        name: iPhone checks
+        needs: [design-previews, tests, build]
+        if: always()
+        runs-on: ubuntu-latest
+        timeout-minutes: 5
+        permissions: {}
+        steps:
+            - name: No app file changed, or both Mac jobs passed
+              env:
+                  STATE: ${{ needs.design-previews.outputs.app_changed }} ${{ needs.tests.result }} ${{ needs.build.result }}
+              run: |
+                  echo "App file changed, iPhone tests, Simulator: $STATE"
+                  case "$STATE" in
+                      "true success success" | "false skipped skipped") exit 0 ;;
+                  esac
+                  echo "::error::Both Mac jobs must pass. A cancelled job with no steps never got a Mac. Run it again: gh run rerun $GITHUB_RUN_ID --failed"
+                  exit 1

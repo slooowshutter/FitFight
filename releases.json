@@ -15,15 +15,12 @@
   },
   "prod": {
     "latest": {
-      "version": "1.5.0",
-      "build": 242,
-      "update_url": "https://apps.apple.com/app/id6804230516"
-    },
-    "review": {
       "version": "1.6.0",
       "build": 245,
-      "update_url": "https://apps.apple.com/app/id6804230516"
+      "update_url": "https://apps.apple.com/app/id6804230516",
+      "source_steps": true
     },
+    "review": null,
     "internal": null,
     "enforced": true
   }

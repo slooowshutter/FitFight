@@ -277,10 +277,12 @@ After a feature PR merges, CI deletes that branch. `main`, `develop`, `preview`,
 - Do not start a workflow or set a secret unless Marc asks. One exception: an agent may run a PR check again when its job never got a Mac. GitHub cancels such a job after 15 minutes or more, with no steps, and does not try again. That happened in 14 of 52 `ios-build.yml` runs from 1 to 22 Dec 2026. A TestFlight or App Store upload still needs Marc.
 
   ```bash
-  gh run list --branch <branch> --workflow ios-build.yml --limit 1
+  gh run list --branch <branch> --workflow ios-build.yml --limit 3   # shows the event, push or pull_request
   gh run view <run id> --json jobs --jq '.jobs[] | "\(.name): \(.conclusion), \(.steps | length) steps"'
   gh run rerun <run id> --failed   # only the jobs that did not pass; repeat if there is still no Mac
   ```
+
+  A release PR (`develop` into `preview`, or `preview` into `main`) can have two `iPhone checks` on one commit: one from the `push` run and one from the `pull_request` run. GitHub marks both as required, so run both again.
 - Don’t merge unless Marc asks. Feature PRs go onto `develop`. TestFlight is merging `develop` → `preview`. Production is merging `preview` into `main`.
 
 ## After you push app changes

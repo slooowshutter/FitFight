@@ -5,6 +5,7 @@
             "Bash(*supabase* db reset*--linked*)",
             "Bash(*supabase* migration up*--linked*)",
             "Bash(*supabase* migration down*--linked*)",
+            "Bash(*supabase* migration repair*)",
             "Bash(*supabase* --db-url*)",
             "Bash(*supabase* branches delete*)",
             "Bash(*supabase* projects delete*)",

@@ -379,5 +379,11 @@
     "version": "1.6.0",
     "build": 245,
     "source_steps": true
+  },
+  {
+    "channel": "staging",
+    "version": "1.6.0",
+    "build": 246,
+    "source_steps": true
   }
 ]

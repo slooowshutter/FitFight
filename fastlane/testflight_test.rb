@@ -445,7 +445,8 @@ class ReleaseGateTest < Minitest::Test
 
     def test_iphone_checks_pass_only_after_both_mac_jobs_or_without_app_files
         step = jobs("ios-build.yml").fetch("iphone").fetch("steps").first
-        results = %w[success failure cancelled skipped]
+        # GitHub reports abandoned for a job that never got a Mac, although its page says cancelled.
+        results = %w[success failure cancelled skipped abandoned]
         states = ["true", "false", ""].product(results, results).map do |changed, tests, build|
             values = {
                 "needs.design-previews.outputs.app_changed" => changed, "needs.tests.result" => tests, "needs.build.result" => build

@@ -14,19 +14,47 @@ concurrency:
 jobs:
     audit:
         runs-on: ubuntu-latest
-        timeout-minutes: 20
+        timeout-minutes: 45
         permissions:
-            contents: read
+            contents: write
+        env:
+            FITFIGHT_RELEASE_VERSION: "1.6.0"
+            APP_STORE_CONNECT_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+            APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+            APP_STORE_CONNECT_API_KEY: ${{ secrets.APP_STORE_CONNECT_API_KEY }}
         steps:
             - uses: actions/checkout@v4
             - uses: ruby/setup-ruby@v1
               with:
                   ruby-version: "3.3"
                   bundler-cache: true
-            - name: Audit current release metadata and screenshots
-              env:
-                  FITFIGHT_RELEASE_VERSION: "1.6.0"
-                  APP_STORE_CONNECT_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
-                  APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
-                  APP_STORE_CONNECT_API_KEY: ${{ secrets.APP_STORE_CONNECT_API_KEY }}
-              run: bundle exec ruby scripts/app-store-release-audit.rb audit
+            - name: Verify that Apple has processed production build 245
+              run: |
+                  set -euo pipefail
+                  for attempt in $(seq 1 40); do
+                    bundle exec ruby scripts/app-store-release-audit.rb audit > /tmp/audit.txt
+                    if grep -q '"version":"245","processingState":"VALID"' /tmp/audit.txt; then
+                      ruby -rjson -e '
+                          rows = File.readlines("/tmp/audit.txt").map { |line| JSON.parse(line) }
+                          version = rows.first.fetch("versions").find { |v| v.dig("attributes", "versionString") == "1.6.0" }
+                          abort "Check draft" unless version.dig("attributes", "appStoreState") == "PREPARE_FOR_SUBMISSION"
+                          abort "Another build is selected" if rows.any? { |r| r["selected_build"] }
+                          abort "Check pending items" if rows.any? { |r| r.dig("review_submission", "state") == "READY_FOR_REVIEW" ||
+                              (r["in_app_purchase"] && r["versions"].any? { |v| %w[PREPARE_FOR_SUBMISSION READY_FOR_REVIEW].include?(v["state"]) }) }
+                          locales = rows.select { |r| r["locale"] }
+                          abort "Check languages" unless locales.map { |r| r.dig("locale", "locale") }.sort == %w[en-US fr-FR]
+                          abort "Check screenshots" unless locales.all? { |r| r.fetch("screenshots").any? { |s|
+                              s.fetch("files").length == 6 && s.fetch("files").all? { |f| f.dig("assetDeliveryState", "state") == "COMPLETE" } } }
+                          abort "Check review information" unless rows.any? { |r| r["contact_complete"] && !r.dig("review", "notes").to_s.empty? }
+                      '
+                      grep '"builds"' /tmp/audit.txt
+                      exit 0
+                    fi
+                    sleep 30
+                  done
+                  grep '"builds"' /tmp/audit.txt
+                  exit 1
+            - name: Select 1.6.0 build 245 and submit it for App Review with automatic release
+              run: bundle exec ruby scripts/app-store-release-audit.rb submit 245
+            - name: Admit the submitted build as the production review build
+              run: bash scripts/publish-app-releases.sh

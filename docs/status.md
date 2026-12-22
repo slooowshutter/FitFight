@@ -1,6 +1,6 @@
 # FitFight status: what works, what’s fake, what’s next
 
-Read this before building. Last updated **18 Oct 2026**. Production release: **1.1.2 (210)** (live release endpoint, 28 Sep).
+Read this before building. Last updated **22 Dec 2026**. Apple released **1.5.0 (242)**. Build **1.6.0 (245)** is waiting for review.
 
 Do **not** restore removed surfaces. Do **not** build Strava, Active Minutes, Workout Count, payments beyond the approved Specials and custom-character purchases, or a broader marketing site unless the [Notion Product Backlog](https://app.notion.com/p/3d38907c7ecf816facdff36cb59f463e) says so. The WHOOP connection (raw data pull) was approved on 18 Oct 2026; WHOOP-based Fights and other WHOOP UI still wait for the backlog. Fight posts, the Feedback tab, challenge-reminder pushes, and feed social notifications are in this build. On the web, the home page, the privacy and support pages, the invite and referral pages, and the signed-in web app at `/app` exist.
 
@@ -30,6 +30,19 @@ remains 1.5.0 (242). The release tools are back in read-only mode.
   and French copy. The published Apple privacy label still matches the
   manifest. The release used simulated step tests without a physical
   iPhone and Watch test, as Marc requested.
+
+[The TestFlight upload](https://github.com/slooowshutter/FitFight/actions/runs/51055164905)
+finished after the production upload because GitHub had limited Mac
+capacity. Staging listed 1.6.0 (246) for internal testing and retained
+1.6.0 (243) for review. It had no public beta. All 27 merge and branch
+runs passed after retries for runner capacity and a busy simulator.
+
+At 15:13 UTC on 22 Dec, [the read-only Apple check](https://github.com/slooowshutter/FitFight/actions/runs/51070879105)
+confirmed that both 245 and 246 are valid. Apple still selected production
+build 245 for review, with `WAITING_FOR_REVIEW` and `AFTER_APPROVAL`.
+The [production release policy](https://fitfight.app/api/app-release)
+listed 1.6.0 (245) for review and 1.5.0 (242) for the public. Neither
+environment enforced updates.
 
 ## App Store 1.6.0 draft, 21 Dec 2026
 

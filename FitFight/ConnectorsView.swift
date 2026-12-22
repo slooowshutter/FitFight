@@ -2,7 +2,7 @@ import AuthenticationServices
 import SwiftUI
 
 /// A watch or app whose steps reach FitFight through Apple Health. WHOOP also connects directly for
-/// sleep, recovery, strain and workouts; Fight steps still come only from Apple Health.
+/// sleep, recovery, strain and workouts. Neither connector scores new Fights.
 enum Connector: String, CaseIterable, Identifiable {
     case garmin, whoop
 
@@ -145,7 +145,7 @@ struct AppleHealthSheet: View {
 
             ScrollView {
                 VStack(alignment: .leading, spacing: theme.space.cardGap) {
-                    Text(String(appLocalized: "FitFight reads your activity from Apple Health. Any watch or app you connect to Apple Health counts too."))
+                    Text(String(appLocalized: "FitFight saves your step history privately, including 15-minute totals and entries from other apps. Recent days sync first."))
                         .ffType(.body)
                         .foregroundStyle(theme.textSecondary)
                     FFGroupedRows {
@@ -185,7 +185,7 @@ struct AppleHealthSheet: View {
                         }
                     }
                     FFSection(title: String(appLocalized: "Which steps count")) {
-                        Text(String(appLocalized: "Your iPhone counts steps, and so does your watch. When both count the same walk, Apple Health keeps one count, from the device at the top of its list. Put the one you wear all day at the top."))
+                        Text(String(appLocalized: "Only steps recorded by your iPhone or Apple Watch count in new fights. Apple Health combines them. Manual entries and steps from other apps are excluded."))
                             .ffType(.body)
                             .foregroundStyle(theme.textSecondary)
                         ConnectorSteps(steps: [
@@ -225,14 +225,13 @@ struct ConnectorGuideSheet: View {
                     switch connector {
                     case .garmin:
                         FFNotice(
-                            text: String(appLocalized: "Garmin stopped letting new apps connect to its data, so FitFight can’t link to Garmin directly. Your Garmin steps still count: Garmin Connect sends them to Apple Health, and FitFight reads them there."),
+                            text: String(appLocalized: "FitFight saves the Garmin steps you share through Apple Health. They do not count in new fights."),
                             tone: .neutral,
                             systemImage: "info.circle"
                         )
                         ConnectorSteps(steps: [
                             (String(appLocalized: "Turn on Apple Health in Garmin Connect"), String(appLocalized: "In Garmin Connect, tap More → Settings → Connected Apps → Apple Health, then turn on Steps.")),
-                            (String(appLocalized: "Open Garmin Connect to sync"), String(appLocalized: "Garmin sends steps to Apple Health only while Garmin Connect is open. After your watch syncs, open Garmin Connect, then FitFight. Do it once more before a fight ends.")),
-                            (String(appLocalized: "Put Garmin first in Health"), String(appLocalized: "Your iPhone counts steps too. In Health, tap Browse → Activity → Steps → Data Sources & Access → Edit, then drag Garmin to the top.")),
+                            (String(appLocalized: "Open Garmin Connect to sync"), String(appLocalized: "After your watch syncs, open Garmin Connect to send your steps to Apple Health.")),
                         ])
                     case .whoop:
                         Text(String(appLocalized: "Connect your WHOOP account and FitFight gets your sleep, recovery, strain and workouts straight from WHOOP, updated every hour."))
@@ -240,12 +239,11 @@ struct ConnectorGuideSheet: View {
                             .foregroundStyle(theme.textSecondary)
                         whoopAccount
                         FFSection(title: String(appLocalized: "Steps")) {
-                            Text(String(appLocalized: "WHOOP sends your steps and workouts to Apple Health, and FitFight reads them there."))
+                            Text(String(appLocalized: "FitFight saves the WHOOP steps you share through Apple Health. They do not count in new fights."))
                                 .ffType(.body)
                                 .foregroundStyle(theme.textSecondary)
                             ConnectorSteps(steps: [
                                 (String(appLocalized: "Turn on Apple Health in WHOOP"), String(appLocalized: "In the WHOOP app, turn on Apple Health and allow Steps.")),
-                                (String(appLocalized: "Put WHOOP first in Health"), String(appLocalized: "Your iPhone counts steps too. In Health, tap Browse → Activity → Steps → Data Sources & Access → Edit, then drag WHOOP to the top.")),
                             ])
                         }
                     }

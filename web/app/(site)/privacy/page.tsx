@@ -67,13 +67,12 @@ export default function PrivacyPage() {
                             <strong>Apple Health:</strong> with your permission,
                             FitFight reads Step Count and other movement types
                             (energy, distance, exercise, stand, flights, and
-                            workouts). It uploads Apple-merged daily totals
-                            across the history you allow FitFight to read,
-                            exact Fight-window Steps totals and chart
-                            checkpoints, workout summaries, and explicit
-                            workout deletion IDs. Only Steps score current
-                            Fights. Other activity stays private to your
-                            account.
+                            workouts). FitFight uploads the step history you
+                            allow, including daily totals, Fight totals and
+                            chart checkpoints. It saves 15-minute totals from
+                            your iPhone and Apple Watch, plus counts and times
+                            for manual entries, WHOOP and other imports. Only
+                            iPhone and Apple Watch steps score new Fights.
                         </li>
                         <li>
                             <strong>WHOOP:</strong> if you connect WHOOP, your
@@ -127,17 +126,14 @@ export default function PrivacyPage() {
                 <section>
                     <h2>Apple Health</h2>
                     <p>
-                        Apple Health access is read-only. FitFight uploads the
-                        supported individual activity samples you allow, with
-                        their HealthKit IDs, times, values, units, source name,
-                        source app identifier, source version, device model when
-                        available, and selected sync identifiers. It also stores
-                        merged daily totals, workout summaries, and explicit
-                        record deletions. FitFight does not read GPS routes or
-                        heart rate from Apple Health. Sync checkpoints stay on
-                        your phone. Raw
-                        samples are private and never added to Apple&apos;s
-                        merged Steps score or shown to Fight participants.
+                        Apple Health access is read-only. FitFight syncs
+                        recent steps first, then fills in older history.
+                        The 15-minute totals and individual entries stay
+                        private. Earlier versions may also upload workout
+                        summaries, sample IDs, source and device information
+                        and deletion records. FitFight does not read GPS
+                        routes or heart rate from Apple Health. Sync progress
+                        stays on your phone.
                     </p>
                     <p>
                         Participants in the same private Fight can see each

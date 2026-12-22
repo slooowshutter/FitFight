@@ -42,6 +42,7 @@ test("finalizing a fight uses a bounded number of writes as the roster grows", a
                             host_id: null,
                             friends: false,
                             round_days: 7,
+                            source_steps_required: false,
                         },
                     ]);
                 if (query.includes("from public.fight_members"))
@@ -132,6 +133,7 @@ function mockRecalculateDatabase(input: {
     endsAt: string;
     state?: "live" | "awaiting_final_sync";
     friends?: boolean;
+    filtered?: boolean;
     hostId?: string | null;
     roundDays?: number;
     graceEndsAt?: string | null;
@@ -170,6 +172,7 @@ function mockRecalculateDatabase(input: {
                         host_id: input.hostId ?? null,
                         friends: input.friends ?? false,
                         round_days: input.roundDays ?? 7,
+                        source_steps_required: input.filtered ?? false,
                     },
                 ]);
             if (query.includes("from public.fight_members"))
@@ -266,6 +269,28 @@ test("a lone missing member already ahead settles the fight at once on their las
         ]),
     );
     assert.ok(movedTo(queries, "final"));
+});
+
+test("a filtered leader waits for the final sync even when no one else can gain steps", async () => {
+    const { database, queries } = mockRecalculateDatabase({
+        endsAt, filtered: true, members: trio, snapshots: trioSnapshots("9000"),
+    });
+    await recalculateFight(fightId, new Date("2026-09-03T17:00:00.000Z"), database);
+    assert.ok(movedTo(queries, "awaiting_final_sync"));
+    assert.ok(!movedTo(queries, "final"));
+});
+
+test("filtered private and friend rounds keep the selected deadline", async () => {
+    for (const friends of [true, false]) {
+        for (const deadline of [null, "2026-09-04T16:06:35.093Z"]) {
+            const { database, queries } = mockRecalculateDatabase({
+                endsAt, filtered: true, friends, graceEndsAt: deadline, members: trio,
+                snapshots: trioSnapshots("0").slice(1),
+            });
+            await recalculateFight(fightId, new Date(Date.parse(endsAt) + 72 * 3_600_000), database);
+            assert.equal(movedTo(queries, "final"), deadline !== null);
+        }
+    }
 });
 
 test("a missing member who could still catch up keeps the fight open until its deadline", async () => {

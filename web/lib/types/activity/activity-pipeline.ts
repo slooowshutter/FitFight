@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { fightStepCheckpointSchema } from "@/lib/types/fights/fight-step-checkpoint";
 import { healthKitWorkoutSchema } from "@/lib/types/healthkit/healthkit-activity";
+import { stepRuleSchema } from "@/lib/types/healthkit/healthkit-aggregate";
 import { healthKitSampleSchema } from "@/lib/types/healthkit/healthkit-activity-batch";
 
 export const activityRecordKindValues = ["total", "workout", "sample", "deletion"] as const;
@@ -48,6 +49,7 @@ export const fightTotalPayloadSchema = z.object({
     cutoff_at: timestampSchema,
     time_zone: z.string().min(1),
     steps: z.number().int().nonnegative(),
+    step_rule: stepRuleSchema.nullish(),
     step_checkpoints: z.array(fightStepCheckpointSchema).nullable(),
 });
 

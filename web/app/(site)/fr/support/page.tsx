@@ -97,7 +97,7 @@ export default function SupportPage() {
                     <h2>Pas de Santé d’Apple</h2>
                     <p>
                         Dans FitFight, ouvrez{" "}
-                        <strong>Profil → Santé d’Apple</strong> pour autoriser la
+                        <strong>Profil → Réglages → Connexions → Santé d’Apple</strong> pour autoriser la
                         lecture du nombre de pas ou relancer une
                         synchronisation. FitFight lit les pas agrégés pendant
                         les périodes de défi actives ainsi que les totaux
@@ -138,11 +138,12 @@ export default function SupportPage() {
                 <section>
                     <h2>Scores et durée du défi</h2>
                     <p>
-                        FitFight compare le nombre de pas fusionné par Santé
-                        d’Apple sur la même période exacte pour chaque
-                        participant. Ouvrez l’app pour actualiser les pas. Les
-                        pas effectués après l’heure de fin ne comptent pas dans
-                        le résultat.
+                        Seuls les pas enregistrés par votre iPhone ou votre
+                        Apple Watch comptent dans les nouveaux défis. Santé
+                        peut aussi inclure les pas saisis à la main ou importés.
+                        Les défis précédents gardent leurs règles. Ouvrez
+                        FitFight pour synchroniser votre score. L’historique
+                        se complète selon la batterie et la connexion.
                     </p>
                 </section>
 

@@ -34,13 +34,15 @@ export async function recalculateFight(
         // Without closes_after_grace the Fight has no deadline: it waits for everyone's final Steps.
         const fights = await sql`
             select state::text, starts_at::text, ends_at::text,
+                exists (select 1 from private.step_scoring_release where created_at <= fight.starts_at)
+                    as source_steps_required,
                 (case when closes_after_grace
                     then ends_at + final_sync_grace_seconds * interval '1 second' end)::text as grace_ends_at,
                 outcome_rule::text, stake_minor, default_goal_value::text, host_id, friends,
                 case when friends or host_id is not null then
                     (ends_at at time zone time_zone)::date - (starts_at at time zone time_zone)::date
                     else 0 end as round_days
-            from public.fights where id = ${fightId}
+            from public.fights as fight where id = ${fightId}
             for update
         `;
         if (!fights[0]) return;
@@ -97,10 +99,8 @@ export async function recalculateFight(
                 };
             }),
         };
-        // Members without final Steps keep their last synced total. Steps only go up, so a lone
-        // missing member already ahead of everyone else cannot change any rank.
-        // NOTE: awaitingDueAt in the closer mirrors this rule to pick which Fights to recalculate,
-        // except that it waits out a held lone leader's hold too.
+        // A late overlap can lower a filtered score. Only earlier rounds can settle a lone leader.
+        // awaitingDueAt in the closer mirrors these rules.
         const missing = scoreInput.members.filter((member) => !member.complete);
         const graceEndsMs = fight.grace_ends_at === null ? null : Date.parse(fight.grace_ends_at);
         const nextState = nextFightState({
@@ -112,7 +112,7 @@ export async function recalculateFight(
             resultSettled:
                 members.length > 0 &&
                 (missing.length === 0 ||
-                    (fight.outcome_rule === "highest_total" &&
+                    (!fight.source_steps_required && fight.outcome_rule === "highest_total" &&
                         missing.length === 1 &&
                         scoreInput.members.length > 1 &&
                         scoreInput.members.every(

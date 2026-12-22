@@ -121,7 +121,8 @@ def record_uploaded_release(channel, version, build_number)
         JSON.pretty_generate(
             "channel" => channel,
             "version" => version.to_s,
-            "build" => Integer(build_number)
+            "build" => Integer(build_number),
+            "source_steps" => true
         ) + "\n"
     )
     UI.message("Registered #{channel} candidate #{version} (#{build_number}); it is not yet mandatory")
@@ -224,6 +225,12 @@ def available_app_releases(app, registered, previous)
         update_url = channel == "staging" ? "itms-beta://" : "https://apps.apple.com/app/id#{app.id}"
         latest = build && { "version" => version, "build" => Integer(build.version), "update_url" => update_url }
         known = registered_release?(registered, channel, version, latest&.fetch("build"))
+        if latest && registered.any? { |entry|
+            entry["channel"] == channel && entry["version"] == version &&
+                entry["build"] == latest["build"] && entry["source_steps"] == true
+        }
+            latest["source_steps"] = true
+        end
         was_enforced = previous.dig(channel, "enforced") == true
         if was_enforced && latest && !known
             UI.user_error!("#{channel} latest build lacks the required-update implementation; refusing to require it")

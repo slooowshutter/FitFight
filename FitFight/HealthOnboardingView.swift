@@ -54,7 +54,7 @@ struct HealthOnboardingView: View {
             } else {
                 OnboardingHeading(
                     title: String(appLocalized: "onboarding.health.title", defaultValue: "Let your steps\ndo the talking."),
-                    subtitle: String(appLocalized: "Connect Apple Health to count your steps in Fights."),
+                    subtitle: String(appLocalized: "Connect Apple Health to count iPhone and Apple Watch steps in new fights."),
                     centered: false
                 )
                 HStack(spacing: 48) {
@@ -69,7 +69,7 @@ struct HealthOnboardingView: View {
                              tone: .moss, systemImage: "gift")
                 }
                 ForEach([
-                    ["figure.walk", String(appLocalized: "Uploads the Apple Health activity you allow, including individual records and workouts. Stored privately.")],
+                    ["figure.walk", String(appLocalized: "FitFight privately saves your step history, including 15-minute totals, manual entries and steps from other apps.")],
                     ["person.2", String(appLocalized: "Fight participants see your steps and standings.")],
                     ["lock", String(appLocalized: "You control access in Apple Health.")]
                 ], id: \.first) { row in

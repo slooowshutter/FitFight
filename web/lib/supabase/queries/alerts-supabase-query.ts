@@ -40,10 +40,10 @@ export async function readAlertFacts(
                 select distinct on (metric.day) metric.value
                 from private.activity_metrics as metric
                 join public.data_sources as source on source.id = metric.source_id
-                where metric.user_id = p.user_id and metric.scope = 'day' and metric.metric = 'steps'
+                where metric.user_id = p.user_id and metric.scope = 'day' and metric.metric in ('steps', 'apple_steps')
                     and source.provider = 'apple_health'
                     and metric.day >= current_date - 7 and metric.day < current_date
-                order by metric.day, metric.updated_at desc
+                order by metric.day, (metric.metric = 'apple_steps') desc, metric.updated_at desc
             ) as latest) as steps_last_7_days,
             array(select distinct response.alert_id from private.alert_responses as response
                 where response.user_id = p.user_id and response.response in ('tapped', 'dismissed')

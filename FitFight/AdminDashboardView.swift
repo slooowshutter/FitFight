@@ -794,6 +794,8 @@ private struct AdminChart: View {
                 Text(verbatim: "No data yet")
                     .ffType(.body)
                     .foregroundStyle(theme.textSecondary)
+            } else if chart.kind == "table" && chart.id == "metrics_by_source" {
+                scoringTable(marks)
             } else if chart.kind == "heatmap" {
                 heatmap
             } else if chart.xKind == "date" {
@@ -813,7 +815,7 @@ private struct AdminChart: View {
             } else {
                 rows(marks)
             }
-            if hasData, chart.kind != "heatmap", chart.series.count > 1 {
+            if hasData, chart.kind != "heatmap", chart.id != "metrics_by_source", chart.series.count > 1 {
                 legend(colors)
             }
         }
@@ -982,6 +984,33 @@ private struct AdminChart: View {
         .chartYAxis { valueAxis }
         .modifier(AdminChartSelection(enabled: interactive, selected: $selected))
         .frame(height: height)
+    }
+
+    private func scoringTable(_ marks: [AdminMark]) -> some View {
+        var labels: [String] = []
+        for mark in marks where !labels.contains(mark.label) { labels.append(mark.label) }
+        return ScrollView(.horizontal) {
+            Grid(alignment: .trailing, horizontalSpacing: 12, verticalSpacing: 12) {
+                GridRow {
+                    Text(verbatim: "Source and metric").gridColumnAlignment(.leading)
+                    ForEach(chart.series.indices, id: \.self) { index in
+                        Text(verbatim: chart.series[index].name)
+                    }
+                }
+                .foregroundStyle(theme.textSecondary)
+                ForEach(labels, id: \.self) { label in
+                    GridRow {
+                        Text(verbatim: label).frame(width: 152, alignment: .leading)
+                        ForEach(chart.series.indices, id: \.self) { index in
+                            let point = chart.series[index].points.first { $0.x == label }
+                            Text(verbatim: point.map { adminValue($0.y, unit: chart.unit) } ?? "-")
+                        }
+                    }
+                }
+            }
+            .ffType(.caption)
+            .monospacedDigit()
+        }
     }
 
     /// Horizontal bars so long labels read in full, with each value at the bar's end.

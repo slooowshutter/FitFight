@@ -1,21 +1,30 @@
 import Foundation
 
 // API_MODELS
+typealias HKSource = String
 struct HKQuantityType {}
 struct HKUnit { static func count() -> HKUnit { HKUnit() } }
 final class HKHealthStore {
     var samples: [(Date, Int)] = []
+    struct Span { let start: Date; let end: Date; let steps: Int }
+    var whoop: [Span] = []
     var reads: [(Date, Date)] = []
     var dailyReads: [(Date, Date)] = []
 }
 enum HealthKitActivityAggregates {
     static func dailyTotals(
-        store: HKHealthStore, type: HKQuantityType, unit: HKUnit, start: Date, end: Date, calendar: Calendar
+        store: HKHealthStore, type: HKQuantityType, unit: HKUnit, start: Date, end: Date, calendar: Calendar,
+        sources: Set<HKSource>? = nil
     ) async throws -> [String: Double] {
         store.dailyReads.append((start, end))
         var totals: [String: Double] = [:]
         for (date, steps) in store.samples where date >= start && date < end {
             totals[HealthKitStepAggregates.dayStamp(date, calendar: calendar), default: 0] += Double(steps)
+        }
+        if sources == nil {
+            for span in store.whoop where span.start >= start && span.start < end {
+                totals[HealthKitStepAggregates.dayStamp(span.start, calendar: calendar), default: 0] += Double(span.steps)
+            }
         }
         return totals
     }
@@ -26,12 +35,19 @@ struct HealthKitSyncTrace {
 }
 
 enum HealthKitStepAggregates {
-    enum ReadError: Error { case noAccessibleSteps }
+    static let maxCount = 2_147_483_647
+    enum ReadError: Error { case noAccessibleSteps, invalidStepCount, changedDuringRead }
+    static func appleSources(store: HKHealthStore, type: HKQuantityType) async throws -> Set<HKSource> {
+        store.samples.isEmpty ? [] : ["phone", "watch"]
+    }
     // PRODUCTION_METHODS
 
-    private static func total(store: HKHealthStore, type: HKQuantityType, start: Date, end: Date) async throws -> Int? {
+    private static func total(store: HKHealthStore, type: HKQuantityType, start: Date, end: Date, sources: Set<HKSource>?) async throws -> Int? {
         store.reads.append((start, end))
-        return store.samples.filter { $0.0 >= start && $0.0 < end }.reduce(0) { $0 + $1.1 }
+        let imported = sources == nil ? store.whoop.filter { $0.start < end && $0.end > start }.reduce(0) { $0 + $1.steps } : 0
+        let visible = store.samples.filter { $0.0 >= start && $0.0 < end }
+        if visible.isEmpty && imported == 0 { return nil }
+        return imported + visible.reduce(0) { $0 + $1.1 }
     }
 
 }
@@ -95,6 +111,45 @@ enum HealthKitStepAggregates {
         context.fightWindows[0].timeZone = nil
         let legacy = try await HealthKitStepAggregates.read(store: store, type: HKQuantityType(), context: context, trace: HealthKitSyncTrace())
         precondition(legacy.fightAggregates[0].stepCheckpoints == nil, "An older backend receives its original upload contract")
+        precondition(aggregates[0]["step_rule"] == nil)
+        var mixed = overlapping
+        let activation = mixed.fightWindows[1].startsAt
+        mixed.sourceStepsFrom = activation
+        store.whoop = [.init(start: start, end: cutoff, steps: 12000)]
+        let scores = try await HealthKitStepAggregates.read(store: store, type: HKQuantityType(), context: mixed, trace: HealthKitSyncTrace())
+        precondition(scores.fightAggregates.map(\.steps) == [21000, 9000])
+        precondition(scores.fightAggregates[0].stepRule == nil)
+        precondition(scores.fightAggregates[1].stepRule == "apple_device_v1")
+        precondition(scores.fightAggregates[1].stepCheckpoints?.map(\.steps) == [4000, 7000, 9000])
+        let payload = try JSONSerialization.jsonObject(with: JSONEncoder().encode(scores)) as! [String: Any]
+        let windows = payload["fight_aggregates"] as! [[String: Any]]
+        precondition(payload["step_rule"] as? String == "apple_device_v1")
+        precondition(windows[0]["step_rule"] == nil)
+        precondition(windows[1]["step_rule"] as? String == "apple_device_v1")
+
+        let id = "96cf2d53-466a-494a-98f9-f871ccf5094c"
+        precondition(HealthKitStepAggregates.deviceSource("com.apple.health." + id))
+        for bundle in ["com.apple.Health", "com.apple.health", "com.apple.health.fake", "com.whoop.iphone",
+                       "com.garmin.connect", "net.other.com.apple.health." + id] {
+            precondition(!HealthKitStepAggregates.deviceSource(bundle))
+        }
+        mixed.fightWindows.removeFirst()
+        store.whoop = [.init(start: activation, end: cutoff, steps: 15000)]
+        store.samples = [(activation, 500)]
+        let filtered = try await HealthKitStepAggregates.read(store: store, type: HKQuantityType(), context: mixed, trace: HealthKitSyncTrace())
+        precondition(filtered.fightAggregates[0].steps == 500, "Only the Apple device steps count")
+        precondition(filtered.fightAggregates[0].stepCheckpoints?.last?.steps == 500)
+        store.samples = []
+        let imported = try await HealthKitStepAggregates.read(store: store, type: HKQuantityType(), context: mixed, trace: HealthKitSyncTrace())
+        precondition(imported.fightAggregates[0].steps == 0, "A readable store with only imported steps earns zero")
+        store.whoop = []
+        let friends = FitFightHealthKitContext(serverNow: cutoff, fightWindows: [], sourceStepsFrom: activation)
+        let empty = try await HealthKitStepAggregates.read(store: store, type: HKQuantityType(), context: friends, trace: HealthKitSyncTrace())
+        precondition(empty.stepRule == "apple_device_v1" && empty.fightAggregates.isEmpty)
+        do {
+            _ = try await HealthKitStepAggregates.read(store: store, type: HKQuantityType(), context: mixed, trace: HealthKitSyncTrace())
+            preconditionFailure("An unreadable store must not overwrite a score with zero")
+        } catch HealthKitStepAggregates.ReadError.noAccessibleSteps {}
         print("HealthKit checkpoints: noon start, cutoff, DST, midnight, encoding, and older backend passed")
     }
 }

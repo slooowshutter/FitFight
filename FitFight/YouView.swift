@@ -294,7 +294,7 @@ struct YouView: View {
                         ) { self.connector = connector }
                     }
                 }
-                Text(String(appLocalized: "FitFight reads Apple Health. Connect your watch or app to Apple Health and it counts here too."))
+                Text(String(appLocalized: "New fights count steps from your iPhone and Apple Watch only."))
                     .ffType(.caption)
                     .foregroundStyle(theme.textSecondary)
                     .padding(.horizontal, 16)

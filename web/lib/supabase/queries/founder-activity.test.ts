@@ -25,11 +25,29 @@ const batch = {
     ],
 };
 
+const scored = {
+    ...batch,
+    totals: [{ ...batch.totals[0], apple_steps: 2_500 }],
+};
+
+const history = [{
+    day: batch.totals[0].day,
+    starts_at: batch.totals[0].starts_at,
+    ends_at: batch.totals[0].ends_at,
+    part: 0,
+    apple: Array.from({ length: 48 }, () => 50),
+    entries: [],
+}];
+
 for (const entry of [
-    { user: founderUserIds.beta, copied: true },
-    { user: "4f1c2a8e-6b0d-4c3e-9a7f-2d5e8b1c0a93", copied: false },
+    { user: founderUserIds.beta, input: { ...scored, step_history: history }, copies: [scored], name: "private history stays on staging" },
+    { user: founderUserIds.beta, input: { ...batch, totals: [], step_history: history }, copies: [], name: "no copy for history alone" },
+    { user: founderUserIds.beta, input: batch, copies: [batch], name: "original daily totals" },
+    { user: "4f1c2a8e-6b0d-4c3e-9a7f-2d5e8b1c0a93", input: batch, copies: [], name: "no copy for another user" },
+    { user: founderUserIds.beta, input: scored, copies: [scored], name: "new daily totals" },
+    { user: founderUserIds.beta, input: scored, copies: [scored, batch], name: "earlier production schema" },
 ]) {
-    test(`a staging activity sync by ${entry.copied ? "the founder is" : "anyone else is not"} copied to production after responding`, async () => {
+    test(`founder activity forwarding after responding: ${entry.name}`, async () => {
         const callbacks: Array<() => Promise<void>> = [];
         const copies: Array<{ url: string; init: RequestInit }> = [];
         const exports: Record<string, unknown> = {};
@@ -49,6 +67,9 @@ for (const entry of [
             process: { env: { CRON_SECRET: "secret" } },
             fetch: async (url: string, init: RequestInit) => {
                 copies.push({ url, init });
+                if (entry.copies.length === 2 && copies.length === 1) {
+                    return Response.json({ error: 'totals.0: Unrecognized key: "apple_steps"' }, { status: 400 });
+                }
                 return Response.json({ processing: "processed" });
             },
             require(specifier: string) {
@@ -82,7 +103,7 @@ for (const entry of [
                     {
                         method: "POST",
                         headers: { "Content-Type": "application/json" },
-                        body: JSON.stringify(batch),
+                        body: JSON.stringify(entry.input),
                     },
                 ),
                 { params: Promise.resolve({}) },
@@ -98,15 +119,11 @@ for (const entry of [
                 authorization: new Headers(init.headers).get("authorization"),
                 body: JSON.parse(String(init.body)),
             })),
-            entry.copied
-                ? [
-                      {
-                          url: "https://fitfight.app/api/internal/founder-activity",
-                          authorization: "Bearer secret",
-                          body: batch,
-                      },
-                  ]
-                : [],
+            entry.copies.map((body) => ({
+                url: "https://fitfight.app/api/internal/founder-activity",
+                authorization: "Bearer secret",
+                body,
+            })),
         );
     });
 }

@@ -18,13 +18,13 @@
                 "en": {
                     "stringUnit": {
                         "state": "translated",
-                        "value": "FitFight reads your Apple Health steps and other movement: energy, distance, exercise, stand, flights, and workouts. Steps fights share only your step totals with accepted participants. Other activity stays on your account until a future challenge type uses it."
+                        "value": "FitFight reads steps, workouts and movement for your profile and fights. It privately saves your step history, including 15-minute totals and imported entries. Other players see only step totals."
                     }
                 },
                 "fr": {
                     "stringUnit": {
                         "state": "translated",
-                        "value": "FitFight lit tes pas Santé d’Apple et d’autres mouvements : énergie, distance, exercice, debout, étages et entraînements. Les défis de pas partagent seulement tes totaux de pas avec les participants acceptés. Le reste reste sur ton compte jusqu’à un futur type de défi."
+                        "value": "FitFight lit tes pas, tes entraînements et ton activité pour ton profil et tes défis. Ton historique de pas reste privé, y compris les totaux par quart d’heure et les relevés importés. Les autres joueurs voient uniquement les totaux de pas."
                     }
                 }
             }

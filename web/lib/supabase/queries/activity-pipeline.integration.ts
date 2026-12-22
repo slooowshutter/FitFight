@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, test, type TestContext } from "node:test";
+import { createClient } from "@supabase/supabase-js";
 import postgres from "postgres";
 import { civilDayBounds, civilDayStamp } from "@/lib/scoring/civil-day";
+import type { FightStepCheckpoint } from "@/lib/types/fights/fight-step-checkpoint";
 import { databaseTestEnvironmentSchema } from "@/lib/types/testing/database";
 import { healthKitActivityBatchSchema } from "@/lib/types/healthkit/healthkit-activity-batch";
 import { healthKitAggregateSyncSchema } from "@/lib/types/healthkit/healthkit-aggregate";
@@ -10,7 +12,9 @@ import {
     processActivity,
     receiveHealthKitActivity,
 } from "./activity-pipeline-supabase-query";
+import { closeDueFightsForUser } from "./close-due-fights-supabase-query";
 import { syncHealthKitAggregates } from "./healthkit-aggregates-supabase-query";
+import { activateStepScoring, getProviderUploadContext } from "./provider-uploads-supabase-query";
 import { readSharedProfile } from "./shared-profiles-supabase-query";
 
 const env = databaseTestEnvironmentSchema.parse(process.env);
@@ -132,6 +136,140 @@ test("an installed build's Steps upload is received, resolved, and published lik
     const [afterRetry] = await database`select count(*)::int as rows from private.activity_raw where user_id = ${f.owner}`;
     assert.equal(afterRetry.rows, before.rows, "An exact retry adds no raw rows");
     assert.deepEqual(await metrics(f.owner), resolved, "A retry never increments a total");
+});
+
+test("source scoring starts once, preserves older rounds and rejects legacy replays on both scoring paths", async (t) => {
+    const older = await fixture(t);
+    const current = await fixture(t);
+    const friends = await fixture(t);
+    const founder = await fixture(t);
+    await database`update public.fights set host_id = ${founder.owner} where id = ${founder.fightId}`;
+    await database`update public.fights set friends = true where id = ${friends.fightId}`;
+    await database`update public.fights set starts_at = starts_at - interval '1 millisecond' where id = ${older.fightId}`;
+    assert.equal((await getProviderUploadContext(current.owner, database)).source_steps_from, undefined);
+    assert.equal((await getProviderUploadContext(friends.owner, database)).daily_steps_from, friends.startsAt);
+    await database`insert into private.step_scoring_release (build, created_at) values (500, ${current.startsAt})`;
+    t.after(() => database`delete from private.step_scoring_release where build = 500`);
+    await activateStepScoring(501, database);
+    assert.equal((await getProviderUploadContext(current.owner, database)).source_steps_from, current.startsAt);
+
+    const at = new Date(Date.now() - 3_000).toISOString();
+    const later = new Date(Date.now() - 1_000).toISOString();
+    const checkpoints: FightStepCheckpoint[] = [];
+    let cursor = Date.parse(current.startsAt);
+    while (cursor < Date.parse(at)) {
+        const day = civilDayStamp(new Date(cursor), zone);
+        cursor = Math.min(civilDayBounds(day, zone).endsAt.getTime(), Date.parse(at));
+        checkpoints.push({ day, cutoff_at: new Date(cursor).toISOString(), steps: 4_500 });
+    }
+    const upload = async (owner: string, time: string, updated: boolean) => {
+        const { fight_windows } = await getProviderUploadContext(owner, database, new Date(time));
+        return syncHealthKitAggregates(owner, healthKitAggregateSyncSchema.parse({
+            complete_through: time, time_zone: zone, merged_days: [],
+            fight_aggregates: fight_windows.map(({ fight_id, starts_at, ends_at, cutoff_at }) => ({
+                fight_id, starts_at, ends_at, cutoff_at, steps: updated ? 4_500 : 9_000,
+                ...(updated && { step_rule: "apple_device_v1", step_checkpoints: checkpoints }),
+            })),
+        }), database);
+    };
+    assert.equal((await upload(older.owner, at, false)).synced_fights, 1);
+    assert.equal((await upload(current.owner, later, false)).synced_fights, 0);
+    assert.equal((await upload(current.owner, at, true)).synced_fights, 1);
+    assert.equal((await upload(current.owner, later, false)).synced_fights, 0);
+
+    const day = civilDayStamp(new Date(Date.parse(at) - 86_400_000), zone);
+    const synced = new Map<string, string>();
+    for (const [time, value, updated] of [[at, 9_000, false], [at, 9_000, true], [later, 10_000, false]] as const) {
+        const page = healthKitActivityBatchSchema.parse({
+            collected_at: time, time_zone: zone,
+            totals: [{ ...dayTotal("steps", day, value, time), ...(updated && { apple_steps: 4_500 }) }],
+        });
+        for (const user of [friends.owner, founder.owner]) {
+            assert.deepEqual(await receiveHealthKitActivity(user, page, database),
+                { received: 1, processing: "processed" });
+            const [member] = await database<{ at: string }[]>`
+                select last_synced_at::text as at from public.fight_members where user_id = ${user}
+            `;
+            if (updated) {
+                assert.ok(member.at);
+                synced.set(user, member.at);
+            }
+            if (time === later) assert.equal(member.at, synced.get(user), "Old days cannot refresh the score");
+        }
+        if (time === at && !updated) {
+            await database`
+                update public.fight_members as member set selected_source_id = source.id
+                from public.data_sources as source
+                where member.fight_id = ${founder.fightId} and member.user_id = ${founder.owner}
+                    and source.user_id = member.user_id and source.provider = 'apple_health'
+            `;
+        }
+    }
+    assert.equal((await metrics(friends.owner)).find((row) => row.metric === "steps")?.value, 10_000);
+    await database`update public.profiles set time_zone = ${zone} where user_id = ${friends.owner}`;
+    const shared = await readSharedProfile(friends.owner, friends.owner, undefined, database);
+    assert.equal(shared.step_statistics?.best_day?.steps, 4_500, "A later legacy upload cannot replace Apple steps");
+    for (const f of [older, current, friends, founder]) {
+        const [member] = await database`
+            select current_value::int as steps, rank from public.fight_members
+            where fight_id = ${f.fightId} and user_id = ${f.owner}
+        `;
+        assert.deepEqual(member, { steps: f === older ? 9_000 : 4_500, rank: 1 });
+        const snapshots = await database`
+            select 1 from private.fight_score_snapshots where fight_id = ${f.fightId} and user_id = ${f.owner}
+        `;
+        assert.equal(snapshots.length, 1, "Only the eligible reading can publish a snapshot");
+    }
+
+    const admin = createClient(env.SUPABASE_TEST_URL, env.SUPABASE_TEST_SERVICE_KEY, {
+        auth: { persistSession: false, autoRefreshToken: false },
+    });
+    for (const daily of [false, true]) {
+        const f = await fixture(t);
+        await database`update public.fights set friends = ${daily}, closes_after_grace = false where id = ${f.fightId}`;
+        await database`update public.fight_members set accepted_at = ${f.startsAt} where fight_id = ${f.fightId}`;
+        for (const user of [f.owner, f.rival]) {
+            assert.equal((await upload(user, at, false)).synced_fights, 0);
+        }
+        const check = (hours: number) => closeDueFightsForUser(
+            f.owner, admin, new Date(Date.parse(f.endsAt) + hours * 3_600_000), database,
+        );
+        assert.deepEqual((await check(0)).fightIds, [f.fightId]);
+        assert.deepEqual((await check(23)).fightIds, []);
+        assert.deepEqual((await check(24)).fightIds, []);
+        assert.deepEqual((await check(72)).fightIds, []);
+        const [result] = await database`select state from public.fights where id = ${f.fightId}`;
+        assert.equal(result.state, "awaiting_final_sync");
+    }
+});
+
+test("quarter hours and imported steps stay private and cannot produce scores", async (t) => {
+    const f = await fixture(t);
+    const at = new Date(Date.now() - 1_000).toISOString();
+    const day = civilDayStamp(new Date(Date.now() - 86_400_000), zone);
+    const { startsAt, endsAt } = civilDayBounds(day, zone);
+    const apple = Array((endsAt.getTime() - startsAt.getTime()) / 900_000).fill(null);
+    apple[10] = 500;
+    const history = {
+        day, starts_at: startsAt.toISOString(), ends_at: endsAt.toISOString(), part: 0, apple,
+        entries: ["whoop", "other", "manual"].map((source) => ({
+            source, start: startsAt.getTime(), end: endsAt.getTime() + 60_000, steps: 15_000,
+        })),
+    };
+    const input = healthKitActivityBatchSchema.parse({ collected_at: at, time_zone: zone, step_history: [history] });
+    for (let i = 0; i < 2; i++) {
+        assert.deepEqual(await receiveHealthKitActivity(f.owner, input, database), { received: 1, processing: "processed" });
+    }
+    const raw = await database`
+        select payload, processing_state from private.activity_raw
+        where user_id = ${f.owner} and record_type = 'step_history'
+    `;
+    assert.equal(raw.length, 1);
+    assert.deepEqual(raw[0].payload, history);
+    assert.equal(raw[0].processing_state, "processed");
+    assert.equal((await metrics(f.owner)).length, 0);
+    const [scores] = await database`select count(*)::int as rows from private.fight_score_snapshots where user_id = ${f.owner}`;
+    assert.equal(scores.rows, 0);
 });
 
 test("raw HealthKit samples retain provenance, delete by UUID, and never add to merged Steps", async (t) => {

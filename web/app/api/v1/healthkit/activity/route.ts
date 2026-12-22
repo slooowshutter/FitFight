@@ -21,15 +21,15 @@ export const POST = apiRoute(async (request, { timing }) => {
     );
     const body = await readJson(request);
     const input = healthKitActivityBatchSchema.parse(body);
-    after(() => rewardReferrals(userId));
+    if (input.totals.length > 0 || !input.step_history) after(() => rewardReferrals(userId));
     const received = await measureRequestStage(timing, "db", () =>
         receiveHealthKitActivity(userId, input),
     );
     // Marc syncs from TestFlight, so production would never get his Steps for
     // his profile and the founder rounds it scores from them.
-    if (userId === founderUserIds.beta) {
+    if (userId === founderUserIds.beta && input.totals.length > 0) {
         after(async () => {
-            const response = await fetch(
+            const copy = (payload: string) => fetch(
                 "https://fitfight.app/api/internal/founder-activity",
                 {
                     method: "POST",
@@ -37,9 +37,19 @@ export const POST = apiRoute(async (request, { timing }) => {
                         "Content-Type": "application/json",
                         Authorization: `Bearer ${process.env.CRON_SECRET}`,
                     },
-                    body: JSON.stringify(body),
+                    body: payload,
                 },
             );
+            // Only the founder's daily scores belong in the other environment.
+            const daily = JSON.stringify(body, (key, value: unknown) => key === "step_history" ? undefined : value);
+            let response = await copy(daily);
+            // TestFlight can lead production. The previous strict daily schema rejects apple_steps.
+            if (response.status === 400 && input.totals.some((total) => total.apple_steps !== undefined) &&
+                (await response.text()).includes("apple_steps")) {
+                response = await copy(JSON.stringify(body, (key, value: unknown) =>
+                    key === "apple_steps" || key === "step_history" ? undefined : value,
+                ));
+            }
             if (!response.ok) {
                 throw new Error(
                     `Copying the founder's activity to production failed with HTTP ${response.status}`,

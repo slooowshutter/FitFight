@@ -49,8 +49,11 @@ export async function grantReferralFreeCharacters(
                     where given.operation_key = referral.referred_user_id and given.user_id = referral.referrer_user_id)
                 and exists (select 1 from private.activity_metrics as metric
                     join public.data_sources as source on source.id = metric.source_id and source.provider = 'apple_health'
+                    left join private.activity_metrics as recorded
+                        on recorded.source_id = metric.source_id and recorded.scope = 'day'
+                        and recorded.scope_key = metric.scope_key and recorded.metric = 'apple_steps'
                     where metric.user_id = referral.referred_user_id and metric.scope = 'day'
-                        and metric.metric = 'steps' and metric.value > 0)
+                        and metric.metric = 'steps' and coalesce(recorded.value, metric.value) > 0)
         ), granted as (
             insert into private.free_character_grants (user_id, quantity, reason, granted_by, operation_key)
             select referrer_user_id, 1, 'referral', referred_user_id, referred_user_id from owed

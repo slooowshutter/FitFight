@@ -443,7 +443,7 @@ const en = {
             ],
             [
                 "How are my steps counted?",
-                "FitFight reads Steps from Apple Health, the same total you see in the Health app. Apple merges iPhone and Apple Watch steps, so nothing counts twice.",
+                "For new fights, Apple Health combines steps recorded by your iPhone and Apple Watch. Manual entries and steps from other apps do not count.",
             ],
             [
                 "Do my friends need the app?",
@@ -471,7 +471,7 @@ const en = {
             ],
             [
                 "Does it work with WHOOP?",
-                "Yes. In the app, open Profile, then Settings, then Connectors, and connect WHOOP. FitFight gets your sleep, recovery, strain and workouts, updated every hour. Fight steps still come from Apple Health, so turn on Apple Health in the WHOOP app to count your WHOOP steps.",
+                "Yes. In the app, open Profile, then Settings, then Connectors, and connect WHOOP. FitFight gets your sleep, recovery, strain and workouts, updated every hour. WHOOP steps do not count in new fights.",
             ],
             [
                 "Is there an Android app?",
@@ -1017,7 +1017,7 @@ const fr: typeof en = {
             ],
             [
                 "Comment mes pas sont-ils comptés ?",
-                "FitFight lit les pas de Santé d’Apple, le même total que dans l’app Santé. Apple fusionne les pas de l’iPhone et de l’Apple Watch, donc rien n’est compté deux fois.",
+                "Pour les nouveaux défis, Santé combine les pas enregistrés par votre iPhone et votre Apple Watch. Les saisies manuelles et les pas des autres apps sont exclus.",
             ],
             [
                 "Mes amis ont-ils besoin de l’app ?",
@@ -1045,7 +1045,7 @@ const fr: typeof en = {
             ],
             [
                 "Est-ce que ça marche avec WHOOP ?",
-                "Oui. Dans l’app, ouvrez Profil, puis Réglages, puis Connexions, et connectez WHOOP. FitFight récupère votre sommeil, votre récupération, votre effort et vos entraînements, mis à jour toutes les heures. Les pas des défis viennent toujours de Santé d’Apple : activez Santé d’Apple dans l’app WHOOP pour que vos pas WHOOP comptent.",
+                "Oui. Dans l’app, ouvrez Profil, puis Réglages, puis Connexions, et connectez WHOOP. FitFight récupère votre sommeil, votre récupération, votre effort et vos entraînements, mis à jour toutes les heures. Les pas WHOOP ne comptent pas dans les nouveaux défis.",
             ],
             [
                 "Existe-t-il une app Android ?",

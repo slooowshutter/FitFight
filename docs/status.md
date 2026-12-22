@@ -1,10 +1,71 @@
 # FitFight status: what works, what’s fake, what’s next
 
-Read this before building. Last updated **14 Dec 2026**. Apple released **1.5.0 (242)**.
+Read this before building. Last updated **21 Dec 2026**. Apple released **1.5.0 (242)**.
 
 Do **not** restore removed surfaces. Do **not** build Strava, Active Minutes, Workout Count, payments beyond the approved Specials and custom-character purchases, or a broader marketing site unless the [Notion Product Backlog](https://app.notion.com/p/3d38907c7ecf816facdff36cb59f463e) says so. The WHOOP connection (raw data pull) was approved on 18 Oct 2026; WHOOP-based Fights and other WHOOP UI still wait for the backlog. Fight posts, the Feedback tab, challenge-reminder pushes, and feed social notifications are in this build. On the web, the home page, the privacy and support pages, the invite and referral pages, and the signed-in web app at `/app` exist.
 
 ---
+
+## Apple device scoring and private step history, prepared 21 Dec 2026
+
+**Code.** This replaces the 20 Dec proposal to compare overlapping WHOOP
+and Apple counts. For new rounds, 500 iPhone steps and 15,000 imported
+WHOOP steps now score 500. The phone asks HealthKit for one combined
+iPhone and Apple Watch count. Manual entries and third-party writes are
+excluded. Direct WHOOP data remains separate. Profiles prefer Apple
+device days when available. Earlier rounds keep their original rule.
+Final scores and deadlines do not change. A new round can wait for a
+provisional leader's final reading because late corrections can lower it.
+
+**Compatibility.** Both `/api/v1/healthkit/steps` and
+`/api/v1/healthkit/activity` keep their response shapes. Updated apps
+read optional upload context fields and send the [new fields](backend.md#apple-device-steps-and-history)
+only when supported. A later old upload cannot replace a filtered day.
+A phone must update and sync to score in rounds starting at or after
+`source_steps_from`. Private and friend rounds without a deadline can
+still wait for a member. The single update reminder is unchanged.
+
+**Upload.** Live scores and recent totals go first. The phone fills in
+[private history](backend.md#private-history) over multiple syncs. Apple
+totals cover 15-minute intervals. Imported and manual entries keep their
+actual times. They never enter standings. The iPhone, mirror, support
+and privacy copy describe these changes.
+
+**Cloud checks on 21 Dec.** The [web run](https://github.com/slooowshutter/FitFight/actions/runs/50899544738)
+passed type checking, 622 tests and the API contract check. The
+[iOS run](https://github.com/slooowshutter/FitFight/actions/runs/50899545046)
+passed the simulator build, Swift tests and 24 release checks. Simulated
+readings covered mixed sources, an unreadable store, daylight saving
+changes and dense days. The production sync loop ran with 70 days of
+test data. It resumed after a short receipt, skipped unchanged history
+and sent one corrected day. Both mirror scripts parsed. The
+[screen run](https://github.com/slooowshutter/FitFight/actions/runs/50899544995)
+rendered the app in English and French, ran the design comparison and
+validated six screenshots per language.
+
+The [database run](https://github.com/slooowshutter/FitFight/actions/runs/50899545655)
+applied the migration to a disposable database. Build 113 compatibility,
+schema and permission checks passed. All 173 transaction tests passed
+with current permissions. With direct client access closed, 168 passed
+and five unrelated Fight edits were skipped by design. Both runs tested
+old-client replays, filtered scores, friend and founder rounds, profile
+totals and private history. Identical history uploads stored one copy
+and produced no measurement or score.
+
+**Live checks on 21 Dec.** Production `/api/app-release` listed public
+1.5.0 (242) with no review or internal build. Staging listed 1.6.0 (243)
+for review and internal testers with no public build. Both had enforcement
+off. Both builds use the legacy request. Production `/api/health` reported
+`a6e81a63` and staging reported `29bb7a62`. Both still reported migration
+`20261213160400`. No hosted database, build or live score changed.
+
+**Rollout.** Apply `20261217175400`, deploy the compatible backend, then
+distribute the updated 1.6.0 build. The first compatible public release
+check sets each environment's cutoff once. An internal or review build
+alone does not activate scoring. Check the actual writer identifiers,
+combined counts, late Watch readings and upload timing on hardware
+before release. The server validates the rule and windows but has no
+independent proof of the phone's readings.
 
 ## Fight result alerts on staging and version 1.6.0, 14 Dec 2026
 

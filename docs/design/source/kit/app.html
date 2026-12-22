@@ -328,7 +328,7 @@
         <script>
             "use strict";
             // Which app this page matches. Update both lines whenever a Swift change is mirrored here.
-            const MIRROR = { matches: "Fight result alerts · 1.6.0", updated: "14 Dec 2026" };
+            const MIRROR = { matches: "Apple device steps · 1.6.0", updated: "21 Dec 2026" };
             const STORE_KEY = "fitfight-app-mirror";
             // Bump when the fake data shape changes, so saved data from an older page is replaced.
             const DATA_VERSION = 5;
@@ -1312,11 +1312,11 @@
                 + `<p class="t-caption c-2">2 to 30 characters. Letters, numbers and underscores.</p>`;
             actions = FF.cta("That's me", { enabled: /^[a-z0-9_]{2,30}$/.test(stripped) && !busy, busy, on: "rootObSaveHandle" });
         } else if (current === "health") {
-            content = heading("Let your steps\ndo the talking.", "Connect Apple Health to count your steps in Fights.", false)
+            content = heading("Let your steps\ndo the talking.", "Connect Apple Health to count iPhone and Apple Watch steps in new fights.", false)
                 + `<div class="rt-health-art"><span class="heart">${icon("heart.fill")}</span><img src="${companionArt(animal)}" alt=""></div>`
                 + (s.referral ? FF.notice("Connect Apple Health to get the free character from your friend's invite. You can use it on the next step.", { tone: "moss", icon: "gift" }) : "")
                 + [
-                    ["figure.walk", "Uploads the Apple Health activity you allow, including individual records and workouts. Stored privately."],
+                    ["figure.walk", "FitFight privately saves your step history, including 15-minute totals, manual entries and steps from other apps."],
                     ["person.2", "Fight participants see your steps and standings."],
                     ["lock", "You control access in Apple Health."],
                 ].map(([glyph, text]) => `<div class="rt-health-row">${icon(glyph)}<span>${esc(text)}</span></div>`).join("")
@@ -6855,6 +6855,7 @@
 
     // Changelog.swift, the 12 newest rows verbatim (newest first). Changelog.current is the first row of this marketing version.
     const CHANGELOG = [
+        ["1.6.0", "2026-12-21", "New fights count only steps recorded by your iPhone or Apple Watch. Recent steps sync first. Older history fills in over time."],
         ["1.6.0", "2026-12-14", "When several old fights close at once, you can still see the results in History without a burst of late alerts."],
         ["1.5.0", "2026-12-14", "Your 10K streak now checks the date of your steps after midnight. We also fixed a mix-up when a purchase arrives late."],
         ["1.5.0", "2026-12-14", "You can block someone from their profile, even if they only sent a friend request or left a comment."],
@@ -7399,9 +7400,9 @@
     // FitFight reads only Apple Health. Each connector is a watch or app and how it gets into Apple Health.
     const SOURCES = [
         { id: "garmin", name: "Garmin", app: "Garmin Connect", logo: `${ROOT}FitFight/Assets.xcassets/Connector-Garmin.imageset/garmin.svg`, gives: "Steps and workouts",
-            why: "Garmin stopped letting new apps connect to its data, so FitFight can’t link to Garmin directly. Your Garmin steps still count: Garmin Connect sends them to Apple Health, and FitFight reads them there.",
+            why: "FitFight saves the Garmin steps you share through Apple Health. They do not count in new fights.",
             setup: "In Garmin Connect, tap More → Settings → Connected Apps → Apple Health, then turn on Steps.",
-            sync: "Garmin sends steps to Apple Health only while Garmin Connect is open. After your watch syncs, open Garmin Connect, then FitFight. Do it once more before a fight ends." },
+            sync: "After your watch syncs, open Garmin Connect to send your steps to Apple Health." },
         { id: "whoop", name: "WHOOP", app: "WHOOP", logo: asset("Connector-WHOOP"), gives: "Sleep, recovery, strain and workouts", setup: "In the WHOOP app, turn on Apple Health and allow Steps." },
     ];
     // What HealthKitActivityAggregates.readTypes asks for, grouped the way people say it.
@@ -7416,7 +7417,7 @@
         const status = (s) => (s.id === "whoop" && whoopState(p).connected ? "Connected · Updates every hour" : null);
         const rows = SOURCES.map((s) => `<button type="button" class="ff-grow" data-on="present:sourceGuide?id=${s.id}"><img class="pf-logo" src="${s.logo}" alt=""><span class="grow vstack"><span class="title">${esc(s.name)}</span><span class="subtitle" style="color:var(${status(s) ? "--mossText" : "--textSecondary"})">${esc(status(s) || s.gives)}</span></span>${FF.chevron()}</button>`);
         return FF.grouped([healthRow(healthState(p), "pfHealthOpen"), ...rows])
-            + `<p class="t-caption c-2 pf-footer">FitFight reads Apple Health. Connect your watch or app to Apple Health and it counts here too.</p>`;
+            + `<p class="t-caption c-2 pf-footer">New fights count steps from your iPhone and Apple Watch only.</p>`;
     }
     // Opening Apple Health from a link-only state (`settings?health=...`) carries that state into the sheet.
     action("pfHealthOpen", () => {
@@ -7430,14 +7431,14 @@
         render: (p) => {
             if (p.health) { Object.assign(PD().health, HEALTH_STATES[p.health] || {}); delete p.health; }
             const h = PD().health;
-            const body = `<p class="t-body c-2">FitFight reads your activity from Apple Health. Any watch or app you connect to Apple Health counts too.</p>`
+            const body = `<p class="t-body c-2">FitFight saves your step history privately, including 15-minute totals and entries from other apps. Recent days sync first.</p>`
                 + FF.grouped([healthRow(h, h.connection === "syncing" ? null : `pfHealthSync:${h.hasAsked ? "" : "ask"}`)])
                 + FF.section("Access", FF.grouped([
                     FF.groupedRow({ title: "Review access", subtitle: "Choose what FitFight can read.", icon: "heart.circle", subtitleTone: "neutral", trailing: FF.chevron(), on: "pfHealthSync:ask" }),
                     openHealthRow("Change access in Health", "In Health, tap your profile → Apps → FitFight.", "hand.raised"),
                 ]))
                 + FF.section("FitFight asks to read", FF.grouped(HEALTH_READS.map(([glyph, title, note]) => FF.groupedRow({ title, subtitle: note, icon: glyph }))))
-                + FF.section("Which steps count", `<p class="t-body c-2">Your iPhone counts steps, and so does your watch. When both count the same walk, Apple Health keeps one count, from the device at the top of its list. Put the one you wear all day at the top.</p>`
+                + FF.section("Which steps count", `<p class="t-body c-2">Only steps recorded by your iPhone or Apple Watch count in new fights. Apple Health combines them. Manual entries and steps from other apps are excluded.</p>`
                     + guideSteps([["Open Health and tap Browse", "Then tap Activity → Steps → Data Sources & Access."], ["Tap Edit", "Drag the device you wear all day to the top, then tap Done."]]));
             return FF.screen(body, { top: sheetHead("Apple Health"), clearance: false, bodyStyle: "padding-top:0" });
         },
@@ -7447,12 +7448,12 @@
         title: "Connector",
         render: (p) => {
             const s = SOURCES.find((x) => x.id === p.id) || SOURCES[0];
-            const steps = guideSteps([[`Turn on Apple Health in ${s.app}`, s.setup], ...(s.sync ? [[`Open ${s.app} to sync`, s.sync]] : []), [`Put ${s.name} first in Health`, `Your iPhone counts steps too. In Health, tap Browse → Activity → Steps → Data Sources & Access → Edit, then drag ${s.name} to the top.`]]);
+            const steps = guideSteps([[`Turn on Apple Health in ${s.app}`, s.setup], ...(s.sync ? [[`Open ${s.app} to sync`, s.sync]] : [])]);
             // WHOOP also connects directly for sleep, recovery, strain and workouts; its steps still come through Apple Health.
             const body = s.id === "whoop"
                 ? `<p class="t-body c-2">Connect your WHOOP account and FitFight gets your sleep, recovery, strain and workouts straight from WHOOP, updated every hour.</p>`
                     + whoopAccount(whoopState(p))
-                    + FF.section("Steps", `<p class="t-body c-2">WHOOP sends your steps and workouts to Apple Health, and FitFight reads them there.</p>` + steps)
+                    + FF.section("Steps", `<p class="t-body c-2">FitFight saves the WHOOP steps you share through Apple Health. They do not count in new fights.</p>` + steps)
                     + FF.grouped([openHealthRow()])
                 : FF.notice(s.why, { tone: "neutral", icon: "info.circle" }) + steps + FF.grouped([openHealthRow()]);
             return FF.screen(body, { top: sheetHead(s.name), clearance: false, bodyStyle: "padding-top:0" });
@@ -10411,6 +10412,7 @@
     const charactersOn = (t, env) => Math.round((6 + 4 * noise(`ai${env}`, t)) * weekday(t) * (env === "production" ? 1 : 0.12));
     const fightImagesOn = (t, env) => Math.round(fightsOn(t, env) * 0.6);
     const aiPoints = (w, fn) => points(w, (ts) => { const live = ts.filter((t) => t >= AI_FROM); return live.length ? fn(live) : NaN; }).filter((p) => !Number.isNaN(p.y));
+    const scoringNote = "New rounds count only iPhone and Apple Watch steps. Friend and founder scores use apple_steps. Earlier rounds keep their original totals. Imported and manual entries are stored separately.";
     const SECTIONS = [
         { id: "overview", cards: overviewCards, charts: [
             totalUsersChart, newUsersChart,
@@ -10834,6 +10836,25 @@
                     .map(([name, base]) => ({ name, previous: false, points: aiPoints(w, (ts) => base * (0.9 + 0.2 * noise(`st${name}`, ts[ts.length - 1]))) })),
             }),
         ] },
+        { id: "metrics", cards: [], charts: [
+            chart("metrics_by_source", "Cleaned metrics by source, all time", "table", "count", "label", {
+                definition: () => "Rows, people and days since the latest reading for each metric. " + scoringNote,
+                note: () => scoringNote,
+                series: (env) => {
+                    const rows = [
+                        ["Apple Health: steps (earlier rounds)", 12840, 87, 0],
+                        ["Apple Health: steps (Fight windows)", 620, 65, 0],
+                        ["Apple Health: apple_steps (new rounds)", 388, 52, 0],
+                        ["Apple Health: active_energy", 226, 11, 12],
+                    ];
+                    return ["Rows", "People", "Days since latest"].map((name, i) => ({
+                        name, previous: false, points: rows.map((row) => ({
+                            x: row[0], y: i === 2 || env === "production" ? row[i + 1] : Math.ceil(row[i + 1] / 4),
+                        })),
+                    }));
+                },
+            }),
+        ] },
     ];
     const SECTION_TITLES = Object.fromEntries(SECTIONS.map((s) => [s.id, s.id === "ai" ? "AI" : s.id[0].toUpperCase() + s.id.slice(1)]));
     // Signup cohorts, newest first: W0 is 100%, then each later week keeps fewer people.
@@ -11053,6 +11074,14 @@
         const hasData = c.kind === "heatmap" ? c.cells.some((x) => x.value !== 0) : c.series.some((s) => s.points.some((p) => p.y !== 0));
         let body;
         if (!hasData) body = '<p class="t-body c-2">No data yet</p>';
+        else if (c.kind === "table") {
+            const header = c.series.map((s) => `<th style="padding:6px;text-align:right">${esc(s.name)}</th>`).join("");
+            const rows = c.series[0].points.map((p, i) => {
+                const cells = c.series.map((s) => `<td style="padding:6px;text-align:right">${esc(adminValue(s.points[i].y, c.unit))}</td>`).join("");
+                return `<tr><th style="text-align:left;padding-block:8px">${esc(p.x)}</th>${cells}</tr>`;
+            }).join("");
+            body = `<div style="overflow-x:auto"><table class="t-caption" style="width:100%;font-variant-numeric:tabular-nums"><thead class="c-2"><tr><th style="text-align:left">Source and metric</th>${header}</tr></thead><tbody>${rows}</tbody></table></div>`;
+        }
         else if (c.kind === "heatmap") body = heatmap(c);
         else if (c.xKind === "date") body = dateChart(c, w, { height, focus: o.focus });
         else if (c.kind === "line") body = labelLine(c, { height });
@@ -11759,6 +11788,7 @@
         ["Slide haptics, presets", "#you/~slideHaptics", { ...A, note: "Settings > Developer" }],
         ["Slide haptics, custom", "#you/~slideHaptics?tab=custom", A],
         ["Dashboard, Admin tab", "#you/adminDashboard", { ...A, note: "Profile > Dashboard > Admin" }],
+        ["Metrics tab, scoring totals", "#you/adminDashboard?section=metrics", A],
         ["Admin tab, Staging", "#you/adminDashboard?server=staging", A],
         ["Users tab: newest users table", "#you/adminDashboard?section=users", { ...A, note: "Show 20 more; the handle stays while the table scrolls" }],
         ["AI tab: spend, times, models and every model call", "#you/adminDashboard?section=ai", { ...A, note: "Four tables after the charts; Every model call is the trace of each run" }],

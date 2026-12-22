@@ -8,6 +8,7 @@ const timestampSchema = z
 export const healthKitAggregateSourceSchema = z.object({
     id: z.string().uuid(),
     complete_through: timestampSchema,
+    source_steps_through: timestampSchema.nullable(),
     server_now: timestampSchema,
 });
 
@@ -19,7 +20,11 @@ export const healthKitAggregateFightSchema = fightCalculationRowSchema
         stake_minor: true,
         default_goal_value: true,
     })
-    .extend({ fight_id: z.string().uuid(), time_zone: z.string() });
+    .extend({
+        fight_id: z.string().uuid(),
+        time_zone: z.string(),
+        source_steps_required: z.boolean(),
+    });
 
 export const healthKitAggregateMemberSchema = z.object({
     fight_id: z.string().uuid(),

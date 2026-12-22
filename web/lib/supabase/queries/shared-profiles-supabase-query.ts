@@ -115,10 +115,11 @@ async function loadStepDays(sql: TransactionSql, userId: string, from: string | 
     return activityDaySchema.array().parse(await sql`
         with days as (
             select metric.day, metric.value, metric.time_zone, metric.updated_at,
-                metric.observed_through >= metric.ends_at as finalized, 1 as priority
+                metric.observed_through >= metric.ends_at as finalized,
+                case when metric.metric = 'apple_steps' then 2 else 1 end as priority
             from private.activity_metrics as metric
             join public.data_sources as source on source.id = metric.source_id
-            where metric.user_id = ${userId} and metric.scope = 'day' and metric.metric = 'steps'
+            where metric.user_id = ${userId} and metric.scope = 'day' and metric.metric in ('steps', 'apple_steps')
                 and source.provider = 'apple_health'
             union all
             select legacy.day, legacy.value, legacy.time_zone, legacy.updated_at,
@@ -132,7 +133,7 @@ async function loadStepDays(sql: TransactionSql, userId: string, from: string | 
             days.time_zone, days.updated_at::text, days.finalized
         from days
         ${from === null ? sql`` : sql`where days.day >= ${from}::date`}
-        order by days.day, days.updated_at desc, days.priority desc
+        order by days.day, (days.priority = 2) desc, days.updated_at desc, days.priority desc
     `);
 }
 
@@ -190,10 +191,11 @@ export async function readSharedProfile(
         const values = access.activity ? activityDaySchema.array().parse(await sql`
             with days as (
                 select metric.day, metric.value, metric.time_zone, metric.updated_at,
-                    metric.observed_through >= metric.ends_at as finalized, 1 as priority
+                    metric.observed_through >= metric.ends_at as finalized,
+                    case when metric.metric = 'apple_steps' then 2 else 1 end as priority
                 from private.activity_metrics as metric
                 join public.data_sources as source on source.id = metric.source_id
-                where metric.user_id = ${targetId} and metric.scope = 'day' and metric.metric = 'steps'
+                where metric.user_id = ${targetId} and metric.scope = 'day' and metric.metric in ('steps', 'apple_steps')
                     and source.provider = 'apple_health'
                 union all
                 select legacy.day, legacy.value, legacy.time_zone, legacy.updated_at,
@@ -208,7 +210,7 @@ export async function readSharedProfile(
             from days
             where days.day >= ${context.today}::date - ${row.settings.activity_days - 1}::integer
                 and days.day <= ${context.today}::date
-            order by days.day, days.updated_at desc, days.priority desc
+            order by days.day, (days.priority = 2) desc, days.updated_at desc, days.priority desc
         `) : [];
         let statistics: SharedProfile["step_statistics"] = null;
         let streak: SharedProfile["ten_k_streak"] = null;

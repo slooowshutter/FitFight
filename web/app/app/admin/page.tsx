@@ -512,7 +512,9 @@ function ChartCard({ chart }: { chart: AdminDashboardChart }) {
                     <Table className="tabular-nums">
                         <TableHeader>
                             <TableRow>
-                                <TableHead />
+                                <TableHead>
+                                    {chart.id === "metrics_by_source" ? "Source and metric" : null}
+                                </TableHead>
                                 {chart.series.map((series) => (
                                     <TableHead
                                         key={series.name}

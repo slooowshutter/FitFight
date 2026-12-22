@@ -60,6 +60,12 @@ final class HealthKitStepsStore: ObservableObject {
         let readAt: Date
         let timeZone: TimeZone
 
+        // A cached total from an older app may include imported steps.
+        private enum CodingKeys: String, CodingKey {
+            case count = "appleCount"
+            case readAt, timeZone
+        }
+
         func countToday(in zone: TimeZone, now: Date = .now) -> Int? {
             guard timeZone == zone else { return nil }
             var calendar = Calendar(identifier: .gregorian)
@@ -196,10 +202,10 @@ final class HealthKitStepsStore: ObservableObject {
                             gate.finish()
                             return
                         }
-                        // While an upload runs, answer HealthKit at once and record nothing. Otherwise always
-                        // upload: in the background iOS wakes the app at most hourly, so a skipped wake can hold
-                        // a fight's final Steps back for an hour or more, even right after the app was opened.
+                        // A change can arrive after the last read. Finish this wake immediately
+                        // and let the existing upload loop read the latest steps once more.
                         if self.inFlightSync != nil {
+                            self.rerunRequested = true
                             gate.finish()
                             return
                         }
@@ -458,13 +464,17 @@ final class HealthKitStepsStore: ObservableObject {
             guard activeUserId == userId, session.authSession?.user.id == userId else { throw CancellationError() }
             let context = try await api.healthKitUploadContext(accessToken: contextToken, trace: trace)
             let timeZone = session.profile?.calendarTimeZone ?? .current
-            let sync = try await HealthKitStepAggregates.read(
-                store: store,
-                type: stepsType,
-                context: context,
-                trace: trace,
-                timeZone: timeZone
-            )
+            let sync: FitFightHealthKitStepSync
+            do {
+                sync = try await HealthKitStepAggregates.read(
+                    store: store, type: stepsType, context: context, trace: trace, timeZone: timeZone
+                )
+            } catch HealthKitStepAggregates.ReadError.noAccessibleSteps {
+                // A just-started Fight can have no readings even when previous days are available.
+                guard !Task.isCancelled, activeUserId == userId else { throw CancellationError() }
+                startActivitySync(session: session, userId: userId, context: context, timeZone: timeZone, trigger: trigger)
+                throw HealthKitStepAggregates.ReadError.noAccessibleSteps
+            }
             let syncToken = try await trace.measure(.session) { try await session.freshAccessToken() }
             guard activeUserId == userId, session.authSession?.user.id == userId else { throw CancellationError() }
             _ = try await api.syncHealthKitSteps(sync, accessToken: syncToken, trace: trace)
@@ -503,8 +513,7 @@ final class HealthKitStepsStore: ObservableObject {
         }
     }
 
-    /// Other activity, including the first full history import, can take many requests.
-    /// It runs on its own so Steps and fights never wait for it; progress is saved page by page.
+    /// Daily totals and history run separately so exact Fight scores never wait for them.
     private func startActivitySync(
         session: SessionStore,
         userId: UUID,
@@ -527,7 +536,8 @@ final class HealthKitStepsStore: ObservableObject {
                     let processed = try await trace.measure(.healthKitActivity) {
                         try await HealthKitActivitySync.synchronize(
                             store: self.store, api: self.api, session: next.session, userId: next.userId,
-                            context: next.context, timeZone: next.timeZone, trace: trace
+                            context: next.context, timeZone: next.timeZone, trace: trace,
+                            hasNewerSync: { self.pendingActivity != nil }
                         )
                     }
                     processingPending = !processed
@@ -538,7 +548,7 @@ final class HealthKitStepsStore: ObservableObject {
                     Self.logger.error("healthkit_activity_sync_failed reference=\(reference, privacy: .public)")
                 }
                 guard activeUserId == next.userId, !Task.isCancelled else { continue }
-                if failure == nil && !processingPending {
+                if failure == nil && !processingPending && connection != .noAccessibleSteps && connection != .syncFailed {
                     UserDefaults.standard.removeObject(forKey: Self.pendingSyncKey)
                 } else {
                     UserDefaults.standard.set(true, forKey: Self.pendingSyncKey)
@@ -547,7 +557,7 @@ final class HealthKitStepsStore: ObservableObject {
                     $0.activitySyncFailed = failure != nil
                     $0.activityProcessingPending = processingPending
                     // A newer Steps failure owns the error fields.
-                    guard connection != .syncFailed else { return }
+                    guard connection != .syncFailed, connection != .noAccessibleSteps else { return }
                     $0.errorCode = failure.map { Self.errorCode(for: $0) }
                     $0.failureReference = failure.map { HealthKitSyncTrace.Failure($0).reference }
                     $0.failureDetail = failure == nil
@@ -691,9 +701,9 @@ final class HealthKitStepsStore: ObservableObject {
         let now = Date()
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = timeZone
-        let predicate = HKQuery.predicateForSamples(
-            withStart: calendar.startOfDay(for: now), end: now, options: .strictStartDate
-        )
+        let sources = try await HealthKitStepAggregates.appleSources(store: store, type: type)
+        guard !sources.isEmpty else { return nil }
+        let predicate = HealthKitStepAggregates.predicate(start: calendar.startOfDay(for: now), end: now, sources: sources)
         let descriptor = HKStatisticsQueryDescriptor(
             predicate: .quantitySample(type: type, predicate: predicate), options: [.cumulativeSum]
         )

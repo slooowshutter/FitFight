@@ -35,7 +35,8 @@ enum HealthKitActivityAggregates {
         start: Date,
         end: Date,
         calendar: Calendar,
-        zeroDays: Set<String>
+        zeroDays: Set<String>,
+        appleSources: Set<HKSource>? = nil
     ) async throws -> [FitFightHealthKitStepSync.ActivityDay] {
         let totals: [String: Double]
         if let quantityType = kind.type as? HKQuantityType, let unit = kind.unit {
@@ -46,10 +47,17 @@ enum HealthKitActivityAggregates {
         } else {
             totals = try await standHours(store: store, start: start, end: end, calendar: calendar)
         }
+        var recorded: [String: Double] = [:]
+        if let appleSources, kind.metric == "steps", let type = kind.type as? HKQuantityType {
+            recorded = try await dailyTotals(
+                store: store, type: type, unit: .count(), start: start,
+                end: end, calendar: calendar, sources: appleSources
+            )
+        }
         var days: [FitFightHealthKitStepSync.ActivityDay] = []
         var cursor = start
         while cursor < end {
-            guard let nextDay = calendar.date(byAdding: .day, value: 1, to: cursor) else { break }
+            guard let nextDay = calendar.dateInterval(of: .day, for: cursor)?.end else { break }
             let day = HealthKitStepAggregates.dayStamp(cursor, calendar: calendar)
             if let measured = totals[day] ?? (zeroDays.contains(day) ? 0 : nil) {
                 days.append(FitFightHealthKitStepSync.ActivityDay(
@@ -58,12 +66,87 @@ enum HealthKitActivityAggregates {
                     endsAt: HealthKitStepAggregates.iso8601(min(nextDay, end)),
                     metric: kind.metric,
                     value: kind.metric == "steps" ? measured.rounded() : measured,
-                    unit: kind.unitName
+                    unit: kind.unitName,
+                    appleSteps: appleSources == nil ? nil : Int((recorded[day] ?? 0).rounded())
                 ))
             }
             cursor = nextDay
         }
         return days
+    }
+
+    static func stepHistory(
+        store: HKHealthStore, type: HKQuantityType, sources: Set<HKSource>,
+        start: Date, end: Date, calendar: Calendar
+    ) async throws -> [FitFightHealthKitStepSync.StepHistoryDay] {
+        let interval = HKQuery.predicateForSamples(withStart: start, end: end, options: .strictStartDate)
+        var filters = [interval]
+        if !sources.isEmpty {
+            filters.append(NSCompoundPredicate(notPredicateWithSubpredicate: HealthKitStepAggregates.recordedSteps(sources)))
+        }
+        let query = HKSampleQueryDescriptor(
+            predicates: [.quantitySample(type: type, predicate: NSCompoundPredicate(andPredicateWithSubpredicates: filters))],
+            sortDescriptors: [SortDescriptor(\.startDate), SortDescriptor(\.endDate)]
+        )
+        let samples = try await query.result(for: store)
+        var imports: [Date: [FitFightHealthKitStepSync.StepHistoryDay.Entry]] = [:]
+        for sample in samples where sample.startDate >= start && sample.startDate < end {
+            let source = sample.sourceRevision.source.bundleIdentifier.lowercased()
+            let manual = sample.metadata?[HKMetadataKeyWasUserEntered] as? Bool == true
+            guard let count = quantityValue(sample.quantity, unit: .count()) else {
+                throw HealthKitStepAggregates.ReadError.invalidStepCount
+            }
+            // Keep the original interval once, on its start day, even across midnight.
+            imports[calendar.startOfDay(for: sample.startDate), default: []].append(.init(
+                source: manual ? "manual" : (source == "com.whoop.iphone" ? "whoop" : "other"),
+                start: Int64(floor(sample.startDate.timeIntervalSince1970 * 1000)),
+                end: Int64(floor(sample.endDate.timeIntervalSince1970 * 1000)),
+                steps: count
+            ))
+        }
+
+        var quarters: [Date: Double] = [:]
+        if !sources.isEmpty {
+            try Task.checkCancellation()
+            let filter = HealthKitStepAggregates.predicate(start: start, end: end, sources: sources)
+            let descriptor = HKStatisticsCollectionQueryDescriptor(
+                predicate: .quantitySample(type: type, predicate: filter), options: .cumulativeSum,
+                anchorDate: start, intervalComponents: DateComponents(minute: 15)
+            )
+            let collection = try await descriptor.result(for: store)
+            collection.enumerateStatistics(from: start, to: end) { item, _ in
+                quarters[item.startDate] = quantityValue(item.sumQuantity(), unit: .count())
+            }
+        }
+        return historyPages(start: start, end: end, calendar: calendar, quarters: quarters, imports: imports)
+    }
+
+    static func historyPages(
+        start: Date, end: Date, calendar: Calendar, quarters: [Date: Double],
+        imports: [Date: [FitFightHealthKitStepSync.StepHistoryDay.Entry]]
+    ) -> [FitFightHealthKitStepSync.StepHistoryDay] {
+        var pages: [FitFightHealthKitStepSync.StepHistoryDay] = []
+        var cursor = start
+        while cursor < end, let next = calendar.dateInterval(of: .day, for: cursor)?.end {
+            let stop = min(next, end)
+            // Elapsed quarters preserve both copies of a repeated hour and the final partial quarter.
+            let count = Int(ceil(stop.timeIntervalSince(cursor) / 900))
+            let apple = (0..<count).map { quarters[cursor.addingTimeInterval(Double($0) * 900)] }
+            let entries = imports[cursor] ?? []
+            if apple.contains(where: { $0 != nil }) || !entries.isEmpty {
+                for offset in stride(from: 0, to: max(1, entries.count), by: 4096) {
+                    pages.append(.init(
+                        day: HealthKitStepAggregates.dayStamp(cursor, calendar: calendar),
+                        startsAt: HealthKitStepAggregates.iso8601(cursor),
+                        endsAt: HealthKitStepAggregates.iso8601(stop),
+                        part: offset / 4096, apple: apple,
+                        entries: Array(entries[offset..<min(entries.count, offset + 4096)])
+                    ))
+                }
+            }
+            cursor = next
+        }
+        return pages
     }
 
     static var sampleKinds: [TotalKind] {
@@ -132,13 +215,12 @@ enum HealthKitActivityAggregates {
         unit: HKUnit,
         start: Date,
         end: Date,
-        calendar: Calendar
+        calendar: Calendar,
+        sources: Set<HKSource>? = nil
     ) async throws -> [String: Double] {
-        try await withCheckedThrowingContinuation { continuation in
-            let predicate = HKQuery.predicateForSamples(
-                withStart: start,
-                end: end
-            )
+        if sources?.isEmpty == true { return [:] }
+        return try await withCheckedThrowingContinuation { continuation in
+            let predicate = HealthKitStepAggregates.predicate(start: start, end: end, sources: sources)
             let query = HKStatisticsCollectionQuery(
                 quantityType: type,
                 quantitySamplePredicate: predicate,

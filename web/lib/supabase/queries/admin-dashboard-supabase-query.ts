@@ -142,10 +142,11 @@ export function stepHistory(sql: Sql, today: string, floor: AdminDashboardQueryF
             select distinct on (days.user_id, days.day) days.user_id, days.day, days.steps, days.finalized
             from (
                 select metric.user_id, metric.day, metric.value::float8 as steps, metric.updated_at,
-                    metric.observed_through >= metric.ends_at as finalized, 1 as priority
+                    metric.observed_through >= metric.ends_at as finalized,
+                    case when metric.metric = 'apple_steps' then 2 else 1 end as priority
                 from private.activity_metrics as metric
                 join public.data_sources as source on source.id = metric.source_id
-                where metric.scope = 'day' and metric.metric = 'steps' and source.provider = 'apple_health'
+                where metric.scope = 'day' and metric.metric in ('steps', 'apple_steps') and source.provider = 'apple_health'
                     and metric.day >= ${floor}
                 union all
                 select legacy.user_id, legacy.day, legacy.value::float8, legacy.updated_at,
@@ -173,7 +174,7 @@ export function stepHistory(sql: Sql, today: string, floor: AdminDashboardQueryF
                 where fight.whole and fight.day >= ${floor}
                 group by fight.user_id, fight.day
             ) as days
-            order by days.user_id, days.day, days.finalized desc, days.priority < 0, days.updated_at desc, days.priority desc
+            order by days.user_id, days.day, (days.priority = 2) desc, days.finalized desc, days.priority < 0, days.updated_at desc, days.priority desc
         ) as latest
         join public.profiles as p on p.user_id = latest.user_id
         where p.deleted_at is null and latest.finalized and latest.day < ${today}::date
@@ -2766,7 +2767,7 @@ function definitions(
         case "metrics": {
             // NOTE: Fights score each member's Apple Health Steps (fight_members.selected_source_id). Every
             // other source and metric is stored and listed here, and scores nothing.
-            const scoring = "Fights score Steps from Apple Health. Other sources are collected only.";
+            const scoring = "New rounds count only iPhone and Apple Watch steps. Friend and founder scores use apple_steps. Earlier rounds keep their original totals. Imported and manual entries are stored separately.";
             // A new provider also needs its name in the chart's series to get its own bars over time.
             const sourceName = sql`
                 case source.provider when 'apple_health' then 'Apple Health' when 'whoop' then 'WHOOP' else source.provider end
@@ -2841,14 +2842,19 @@ function definitions(
                     },
                     {
                         id: "metrics_by_source", title: "Cleaned metrics by source, all time", kind: "table", unit: "count", x: "label",
-                        definition: `Every metric cleaned from raw records, by source: how many rows, how many people they belong to, and how many days ago the latest one was. The metric Fights score is marked. ${scoring}`,
+                        definition: `Every metric cleaned from raw records, by source: how many rows, how many people they belong to, and how many days ago the latest one was. The two scoring metrics are marked. ${scoring}`,
                         example: (r) => (r.top && r.top.y > 0 ? `${r.top.x} has the most cleaned rows: ${r.format(r.top.y)}, ${r.top.share} of all.` : null),
                         note: scoring,
                         query: sql`
                             select grouped.x, cell.y, cell.series
                             from (
                                 select ${sourceName} || ': ' || metric.metric || case
-                                        when source.provider = 'apple_health' and metric.metric = 'steps' then ' (scores Fights)' else ''
+                                        when source.provider = 'apple_health' and metric.metric = 'steps'
+                                            and metric.scope = 'fight_window' then ' (Fight windows)'
+                                        when source.provider = 'apple_health' and metric.metric = 'steps'
+                                            and metric.scope = 'day' then ' (earlier rounds)'
+                                        when source.provider = 'apple_health' and metric.metric = 'apple_steps' then ' (new rounds)'
+                                        else ''
                                     end as x,
                                     count(*) as total, count(distinct metric.user_id) as people,
                                     max(coalesce(metric.day, (metric.observed_through at time zone 'Europe/Paris')::date)) as latest

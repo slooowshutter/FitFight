@@ -22,11 +22,11 @@ These are the recommended calls that will still look sensible in a year:
 3. **Use one Next.js Node.js project for the website and backend.** The visible website is marketing, legal, authentication, invitation fallback, and download pages. Route Handlers provide the iOS API, provider webhooks, and queue workers; there is no web version of the native product.
 4. **Keep application database access behind the backend.** Swift uses Supabase for Auth and the FitFight API for all database reads and writes. The backend owns stable contracts, validation, authorization, and queries; clients never decide scores, ranks, state transitions, or final results.
 5. **Start with Apple Health as the iOS data gateway.** It already aggregates Apple Watch, iPhone, WHOOP, Garmin, Strava, and many other apps when users enable those connections.
-6. **Put provider behavior behind adapters while keeping available provenance visible.** Provider-specific APIs do not enter scoring logic. Every score identifies its selected provider; originating app/device detail is shown only when FitFight deliberately collects and can support that provenance. The aggregate-only Apple Health MVP labels the source as Apple Health and does not infer an underlying device.
-7. **Synchronize the approved activity history after one clear Collection consent.** Query exact active/ending Fight windows and cumulative checkpoints for scoring. Import accessible Apple-merged daily Steps for personal history, and keep a legacy Steps mirror for installed clients. Since 14 Oct 2026 the native app uploads no other activity type, workout summary, or individual sample; the server still accepts them from older builds.
+6. **Keep the provider separate from the score.** Standings identify Apple Health. Private step history distinguishes Apple device totals from WHOOP, other imports and manual entries.
+7. **Synchronize the approved activity history after one clear Collection consent.** Query exact Fight windows and chart checkpoints first. Send daily Steps, then fill in private history over multiple syncs. The server still accepts older activity records.
 8. **Make data sharing part of Fight acceptance.** Accepting a Fight authorizes its relevant stored Metric and selected Data source to produce a derived score visible to the other members; it does not require a second granular health-permission flow.
 9. **Use one scoring Data source per member, per Metric, per Fight.** Do not add Apple Health steps to Garmin steps or a WHOOP workout to its Strava copy. Show the chosen source so everyone understands the comparison.
-10. **Keep one authoritative representation per calculation.** Apple's merged Fight-window Steps total and same-revision checkpoints determine scores and charts. Apple-merged daily totals determine personal activity; workout summaries determine workout counts and duration. Keep local per-type anchors and upload explicit sample and workout deletion IDs for correction. Retain limited sample source metadata privately. Do not upload per-source statistics or GPS routes.
+10. **Keep one authoritative representation per calculation.** The [Apple Health scoring rule](backend.md#apple-device-steps-and-history) determines scores and chart checkpoints. Use the filtered daily count for personal history where available. Never sum history entries into a score.
 11. **Use durable jobs and idempotent processing.** Webhooks are hints, delivery can repeat or arrive out of order, and provider data can be edited or deleted.
 12. **Compose each Fight from Measure, Score, and Result while shipping Steps first.** Add a Measure or Score operation once instead of creating a new type for every combination. The server exposes only reviewed combinations, not arbitrary formulas. Numeric Metrics still share canonical Observation storage; Activities later share a separate generic activity model. See [`fight-rules.md`](fight-rules.md).
 13. **Keep stakes informational in v1.** FitFight records the agreed outcome but does not hold funds, operate a wallet, or automatically pay winners until legal, payments, and App Store review are complete.
@@ -319,10 +319,10 @@ Do not allow anonymous users into real Fights. A local demo may use fixtures, bu
 When a User connects Apple Health, FitFight asks for ongoing Collection consent.
 Once accepted, the approved collector:
 
-- Queries Apple-merged cumulative Steps for each live or awaiting-final-sync Fight window and its same-revision chart checkpoints.
-- Imports accessible merged daily Steps history once, then rereads from 7 days before the last acknowledged upload. Finished days stopped changing within 6 days of midnight in staging Fight data (14 Oct 2026).
-- Uploads no other activity type, workout summary, or individual sample (14 Oct 2026). Older builds may still send them.
-- Retries acknowledged pages on failure; a server intake acknowledgement advances the local checkpoint even when processing remains pending.
+- Applies the rule selected by the Fight start to the window total and its cumulative chart checkpoints.
+- Sends daily totals for the latest seven days and any older dates an open round needs.
+- Saves private 15-minute Apple totals and original imported or manual intervals in [small batches](backend.md#private-history). Other movement types stay on the phone in this build.
+- Saves acknowledged progress even if server processing remains pending. Rechecks recent days, resumes interrupted weeks and skips unchanged data.
 - Stops future collection when access or Collection consent is revoked. Already uploaded data is removed through account deletion.
 
 Apple can restrict HealthKit history access. FitFight uses only what Apple makes
@@ -339,7 +339,7 @@ Accepting a Fight does not ask the User to re-grant each individual health field
 - Use of relevant already-collected and newly synchronized data inside the Fight window
 - Sharing their derived score, selected target, provider/source label, and freshness with the named Fight members
 
-Acceptance may occur before or during `live`. A late member is scored from the common `starts_at`, not from `accepted_at`; FitFight asks Apple for the merged aggregate over the accessible common Fight window. If the source cannot provide complete history, the member remains eligible but is visibly incomplete.
+Acceptance may occur before or during `live`. A late member is scored from the common `starts_at`, not from `accepted_at`; FitFight reads Apple Health over the accessible common Fight window using that round's rule. If the source cannot provide complete history, the member remains eligible but is visibly incomplete.
 
 If the required source is disconnected or the Metric was never authorized, acceptance contains one clear “Connect Steps” prerequisite. Otherwise it is a normal Fight acceptance, not another privacy questionnaire.
 
@@ -403,7 +403,7 @@ attribution()
 
 Apple Health is a hub, not a guarantee that every manufacturer's cloud is current. WHOOP can export workouts and optional steps to Apple Health, while Garmin documents that Garmin Connect must be open in the foreground to transfer data to Apple Health ([WHOOP Apple Health](https://support.whoop.com/s/article/Apple-Health-Integration?language=en_US), [Garmin Apple Health](https://support.garmin.com/en-AU/?faq=lK5FPB9iPF5PXFkIpFlFPA)). FitFight must show freshness rather than claim “automatic” without qualification.
 
-Apple Health also lets users prioritize multiple sources. FitFight uses the default merged HealthKit cumulative statistic as the v1 Steps total and never naïvely sums raw sources. It queries each exact Fight interval directly; merged daily buckets may accompany the request for charts but never replace that interval total. The collector uses per-type anchored queries to send individual samples and explicit deletions. It does not use `separateBySource` to construct scores; selected source and device fields are retained as private provenance. The UI therefore says **Apple Health**, not “Apple Watch” or another contributing device ([Apple Health sources](https://support.apple.com/en-lamr/108779)).
+Each round keeps its rule. Before the [scoring cutoff](backend.md#apple-device-steps-and-history), use the original merged HealthKit statistic. From the cutoff, request a single HealthKit cumulative sum for iPhone and Apple Watch together. Exclude manual entries and other writers. An exact window uses its own query. The phone never estimates overlap from daily totals or adds individual device totals.
 
 ### Direct WHOOP
 
@@ -475,7 +475,7 @@ A Steps Data source can eventually be:
 - An Apple Health aggregate, using HealthKit's aggregation/deduplication semantics
 - A specific source inside Apple Health, such as Garmin or Apple Watch, when the Metric definition and HealthKit query support that filter
 
-For v1, the selected source is **Apple Health aggregate**. It is not presented as if it were “Apple Watch,” and FitFight does not collect contributing-source labels in the aggregate-only MVP. Never add every raw HealthKit source together. The precise interval query, time-boundary behavior, manual-step policy, and late corrections belong in the first Metric specification before implementation.
+The v1 source remains **Apple Health**. Source filtering happens on the phone. For daily scores the server selects the measurement required by the round. The phone sends no separate iPhone or Apple Watch count.
 
 Future running, swimming, volleyball, and similar records are **Activities**, not new Metric tables. Add one generic `activities` model for session identity/type/window/provenance when the first workout feature is approved; associated numeric distance, duration, or energy uses generic Metric storage.
 
@@ -500,7 +500,7 @@ Future running, swimming, volleyball, and similar records are **Activities**, no
 
 The diagram below is logical. It does not mean FitFight needs a fleet of microservices:
 
-- **SwiftUI is the native client.** It uses Supabase Swift directly for Auth and the versioned FitFight backend for every application database read and write. It asks HealthKit for exact-window Steps and merged daily Steps, and sends one Fight request plus acknowledged daily Steps pages to Next.js. It does not use TUS, hold provider secrets, consume queues, normalize cloud-provider payloads, or finalize Fights.
+- **SwiftUI is the native client.** It uses Supabase Swift directly for Auth and the versioned FitFight backend for every application database read and write. It asks HealthKit for exact-window Steps, daily totals and private step history. It sends one Fight request and acknowledged activity pages to Next.js. It does not use TUS, hold provider secrets, consume queues, normalize cloud-provider payloads, or finalize Fights.
 - **Next.js is the only TypeScript backend and the website.** Node.js Route Handlers expose the iOS application API, receive OAuth callbacks and webhooks, and run bounded worker batches. Marketing/legal/auth pages live in the same project; native product screens do not.
 - **Supabase Postgres is the database**, with backend-accessible `public` product models and unexposed `private` health/integration data.
 - **Normalizer and Scoring engine are ordinary backend TypeScript modules**, imported by Next.js workers. Their names describe responsibilities, not machines.
@@ -549,11 +549,11 @@ For a future direct cloud provider, the worker refreshes tokens if necessary, fe
 
 ### Layer 3: normalization
 
-Future direct-provider adapters produce canonical Observations with units and intervals. For v1 Apple Health Steps, validation instead checks the authenticated User, accepted membership, server-issued Fight window and cutoff, relevant chart days, units, and non-negative integer totals. FitFight trusts Apple's merged result and does not reconstruct it from raw records.
+Future direct-provider adapters produce canonical Observations with units and intervals. For v1 Apple Health Steps, validation instead checks the authenticated User, accepted membership, server-issued Fight window and cutoff, relevant chart days, units, and non-negative integer totals. The server validates the rule and accepts aggregate Steps from the phone. Individual HealthKit records stay on the phone for this calculation.
 
 ### Layer 4: aggregation
 
-Apple computes the v1 Steps aggregate. The exact `starts_at...cutoff_at` cumulative statistic becomes the per-member Fight snapshot and is authoritative for scoring. The final cumulative checkpoint and score reuse the same query. The first Fight day is its own exact query from `starts_at`; later days come from one shared merged daily read per Fight time zone, so overlapping Fights never reread a day. Earlier checkpoints never exceed the score. Their differences supply daily charts. Legacy Apple-merged calendar buckets cannot overwrite the score or supply a new chart. Live values remain provisional because Apple may incorporate a late device sync, edit, or deletion; finished Fights freeze the exact-window snapshot at `ends_at`. Future interval Metrics must still split at Fight boundaries before aggregation.
+For window-based Fights, the phone applies the round's scoring rule to the exact `starts_at...cutoff_at` interval. The result becomes the member's Fight snapshot. The final cumulative checkpoint and score reuse the same query. The first Fight day is its own exact query from `starts_at`; later checkpoints share daily reads by rule and Fight time zone. Earlier checkpoints never exceed the score. Their differences supply daily charts. Legacy Apple-merged calendar buckets cannot overwrite the score or supply a new chart. Live values remain provisional because Apple may incorporate a late device sync, edit, or deletion; finished Fights freeze the exact-window snapshot at `ends_at`. Future interval Metrics must still split at Fight boundaries before aggregation.
 
 ### Layer 5: scoring
 
@@ -605,7 +605,7 @@ The separate `private` schema is defense in depth. Even if a future `public` gra
 6. `public.data_sources(id, user_id, provider, source_label, contributing_source_labels, connection_route, capabilities, status, consent_version, connected_at, revoked_at, last_success_at, complete_through, last_error_code)`
 7. `private.metric_observations(id, user_id, source_id, external_record_id, metric, starts_at, ends_at, value, unit, revision, provenance, retracted_at, created_at)`
 
-The prepared Apple Health path durably stores received merged totals, supported individual samples, workout summaries, and explicit deletions in `private.activity_raw`. Its TypeScript resolver replaces current `private.activity_metrics` measurements and publishes exact-window revisions in `private.fight_score_snapshots` plus scores in `public.fight_members`. The legacy `public.metric_days` / `public.step_days` Steps mirror remains for older clients. Fight snapshots keep their same-revision cumulative checkpoints. The path does not write `private.metric_observations`, provider events, or source-day rows.
+The prepared Apple Health path durably stores private step history, filtered and merged daily totals, supported individual samples, workout summaries, and explicit deletions in `private.activity_raw`. Its TypeScript resolver replaces current `private.activity_metrics` measurements and publishes exact-window revisions in `private.fight_score_snapshots` plus scores in `public.fight_members`. The legacy `public.metric_days` / `public.step_days` Steps mirror remains for older clients. Fight snapshots keep their same-revision cumulative checkpoints. The path does not write `private.metric_observations`, provider events, or source-day rows.
 
 Earlier additive migrations created `private.provider_uploads`, `private.provider_events`, the private `provider-inbox` Storage bucket, and the NDJSON archive contract. Those objects remain **legacy schema/storage** during rollout so migration history and older TestFlight compatibility are not rewritten. The activity path uses its new private raw-record table, with no Storage object or TUS session. Uploaded samples live in `activity_raw`. Remove older surfaces only in a separate compatible migration.
 
@@ -615,7 +615,7 @@ API clients never receive `fight_invites.token_hash`; expose only the explicit i
 
 `metric_observations` remains a generic seam for a future Metric or full-fidelity provider path that actually needs canonical records; the aggregate-only Apple Health MVP does not write it. When session-based workout features arrive, add one generic `private.activities` table rather than a table for every sport.
 
-Provider identity stays attached through `data_sources` and Fight score projections. The v1 label is Apple Health; contributing-source identity is absent rather than guessed. A future provider path may add reviewed Observation provenance without letting provider-specific payload shapes enter Fight rules or scoring code.
+Provider identity stays attached through `data_sources` and Fight score projections. The v1 label is Apple Health. Private step history keeps source categories separate from provider identity.
 
 ### Tables added only with the feature that needs them
 
@@ -719,13 +719,13 @@ It depends on the source:
 
 ### HealthKit sync loop
 
-1. Register an observer and background delivery for every supported sample type, including workouts. iOS determines when those callbacks run.
+1. Register the Steps observer and background delivery. iOS determines when callbacks run.
 2. Fetch the server's time and exact live/awaiting-final-sync Fight windows. Query Apple's cumulative Steps over each `starts_at...cutoff_at` window and its Fight-day checkpoints.
 3. Send only the Fight readings to `POST /api/v1/healthkit/steps`. Older installed clients may still send their existing daily and workout fields to that same endpoint.
-4. Reread the latest 40 civil days of Apple-merged totals. On first sync, import all accessible daily history in acknowledged pages. Query per-type anchored changes across accessible sample history, upload additions and explicit deletion UUIDs, refresh affected merged days, and query workouts for summaries and deletions.
-5. Send pages to `POST /api/v1/healthkit/activity`. Save each local anchor or history cursor only after its page receives durable intake acknowledgement.
-6. The backend saves received records in `private.activity_raw`; a bounded resolver replaces `private.activity_metrics`, publishes Fight revisions and the legacy Steps mirror, and retries pending work from the close-fights worker.
-7. Refresh server standings after Steps intake. Show a partial failure when Steps succeeded but another activity type was not acknowledged. Foreground, manual, and background triggers share this flow; an incoming trigger during a sync requests another pass.
+4. Read the latest seven days and open rounds. On a suitable network and battery, read private history in weekly batches, newest first.
+5. Send changed pages to `POST /api/v1/healthkit/activity`. Save fingerprints after successful intake. Advance the week only after every part is acknowledged.
+6. The backend stores readings in `private.activity_raw`. History parts are complete at intake. The resolver processes scoring measurements separately and maintains the legacy daily mirror.
+7. Refresh standings after Fight intake. Foreground, manual and observer triggers share this flow. A newer sync takes priority over history.
 
 Apple says observer queries can receive background delivery and then require another query to fetch the current value ([HealthKit observer queries](https://developer.apple.com/documentation/healthkit/executing-observer-queries)). HealthKit does not reveal whether read access was denied; an empty result can look like no data, so FitFight must say “No accessible data” and link to Health settings rather than falsely claiming “Permission denied.”
 
@@ -1071,10 +1071,10 @@ Provider integrations require sandbox fixtures and a replay harness. Never make 
 - Authentication includes native Apple, Google, and email magic link/OTP, with one identity system for native and web.
 - Swift uses Supabase directly only for Auth. Next.js Node.js Route Handlers own every application database read/write and maintain explicit API contracts. The restricted backend read role preserves RLS independently of client grants. Supabase Edge Functions are not used.
 - The same Next.js project hosts only marketing/legal/auth/invite pages visually; native Fights and friendships have no web equivalent.
-- The approved Apple Health collector synchronizes exact active/ending Fight windows and accessible merged daily Steps history.
+- The approved Apple Health collector sends exact Fight windows, daily Steps and private history in stages.
 - There is no granular per-Fight health grant; acceptance selects the source and agrees to derived Fight sharing.
 - The selected provider identity is visible in standings. More detailed source provenance appears only in a future integration that deliberately collects and supports it.
-- Steps is the only production scoring Metric. Apple's merged Fight-window aggregate and saved cumulative checkpoints supply scores and charts. `private.activity_raw` and `private.activity_metrics` retain the approved activity summaries; legacy daily Steps tables remain for older clients. Contributing-source labels are not collected.
+- Steps is the only production scoring Metric. Each round keeps its scoring rule. Private history records stay out of scoring. The legacy daily Steps tables remain for older clients.
 - Fight rules compose one versioned Measure, Score rule, and Result rule. A Measure or Score operation is implemented once, clients do not submit formulas, and the server allows only reviewed combinations.
 - The creator's current IANA time zone is captured automatically for the Fight.
 - A Fight may start immediately without waiting or be scheduled. Invitations created before start remain joinable during `live`; late members receive the common full window from accessible history, and their acceptance recomputes lineup-dependent ranks, Proportional shares, and informational stakes. New invitations cannot be created after start.

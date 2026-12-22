@@ -1,6 +1,16 @@
 {
     "sourceLanguage": "en",
     "strings": {
+        "New fights count only steps recorded by your iPhone or Apple Watch. Recent steps sync first. Older history fills in over time.": {
+            "localizations": {
+                "fr": {
+                    "stringUnit": {
+                        "state": "translated",
+                        "value": "Seuls les pas enregistrés par ton iPhone ou ton Apple Watch comptent dans les nouveaux défis. Les pas récents sont synchronisés en premier, puis l’historique se complète peu à peu."
+                    }
+                }
+            }
+        },
         "When several old fights close at once, you can still see the results in History without a burst of late alerts.": {
             "localizations": {
                 "fr": {
@@ -864,22 +874,22 @@
                 }
             }
         },
-        "FitFight reads Apple Health. Connect your watch or app to Apple Health and it counts here too.": {
+        "New fights count steps from your iPhone and Apple Watch only.": {
             "localizations": {
                 "fr": {
                     "stringUnit": {
                         "state": "translated",
-                        "value": "FitFight lit Santé d’Apple. Connecte ta montre ou ton app à Santé d’Apple et elle compte ici aussi."
+                        "value": "Seuls les pas de ton iPhone et de ton Apple Watch comptent dans les nouveaux défis."
                     }
                 }
             }
         },
-        "FitFight reads your activity from Apple Health. Any watch or app you connect to Apple Health counts too.": {
+        "FitFight saves your step history privately, including 15-minute totals and entries from other apps. Recent days sync first.": {
             "localizations": {
                 "fr": {
                     "stringUnit": {
                         "state": "translated",
-                        "value": "FitFight lit ton activité dans Santé d’Apple. Toute montre ou app connectée à Santé d’Apple compte aussi."
+                        "value": "FitFight conserve ton historique de pas en privé, y compris les totaux par quart d’heure et les relevés des autres apps. Les jours récents sont synchronisés en premier."
                     }
                 }
             }
@@ -1014,12 +1024,12 @@
                 }
             }
         },
-        "Your iPhone counts steps, and so does your watch. When both count the same walk, Apple Health keeps one count, from the device at the top of its list. Put the one you wear all day at the top.": {
+        "Only steps recorded by your iPhone or Apple Watch count in new fights. Apple Health combines them. Manual entries and steps from other apps are excluded.": {
             "localizations": {
                 "fr": {
                     "stringUnit": {
                         "state": "translated",
-                        "value": "Ton iPhone compte tes pas, ta montre aussi. Quand les deux comptent la même marche, Santé d’Apple garde un seul compte, celui de l’appareil en haut de sa liste. Mets en haut celui que tu portes toute la journée."
+                        "value": "Seuls les pas enregistrés par ton iPhone ou ton Apple Watch comptent dans les nouveaux défis. Santé les combine. Les pas saisis à la main ou provenant d’autres apps sont exclus."
                     }
                 }
             }
@@ -1064,12 +1074,12 @@
                 }
             }
         },
-        "Garmin stopped letting new apps connect to its data, so FitFight can’t link to Garmin directly. Your Garmin steps still count: Garmin Connect sends them to Apple Health, and FitFight reads them there.": {
+        "FitFight saves the Garmin steps you share through Apple Health. They do not count in new fights.": {
             "localizations": {
                 "fr": {
                     "stringUnit": {
                         "state": "translated",
-                        "value": "Garmin n’accepte plus de nouvelles apps sur ses données, donc FitFight ne peut pas se connecter directement à Garmin. Tes pas Garmin comptent quand même : Garmin Connect les envoie à Santé d’Apple, et FitFight les lit là."
+                        "value": "FitFight conserve les pas Garmin que tu partages via Santé. Ils ne comptent pas dans les nouveaux défis."
                     }
                 }
             }
@@ -1104,42 +1114,22 @@
                 }
             }
         },
-        "Garmin sends steps to Apple Health only while Garmin Connect is open. After your watch syncs, open Garmin Connect, then FitFight. Do it once more before a fight ends.": {
+        "After your watch syncs, open Garmin Connect to send your steps to Apple Health.": {
             "localizations": {
                 "fr": {
                     "stringUnit": {
                         "state": "translated",
-                        "value": "Garmin envoie tes pas à Santé d’Apple seulement quand Garmin Connect est ouvert. Après la synchro de ta montre, ouvre Garmin Connect, puis FitFight. Refais-le avant la fin d’un défi."
+                        "value": "Après la synchronisation de ta montre, ouvre Garmin Connect pour envoyer tes pas à Santé."
                     }
                 }
             }
         },
-        "Put Garmin first in Health": {
+        "FitFight saves the WHOOP steps you share through Apple Health. They do not count in new fights.": {
             "localizations": {
                 "fr": {
                     "stringUnit": {
                         "state": "translated",
-                        "value": "Mets Garmin en premier dans Santé"
-                    }
-                }
-            }
-        },
-        "Your iPhone counts steps too. In Health, tap Browse → Activity → Steps → Data Sources & Access → Edit, then drag Garmin to the top.": {
-            "localizations": {
-                "fr": {
-                    "stringUnit": {
-                        "state": "translated",
-                        "value": "Ton iPhone compte aussi tes pas. Dans Santé, touche Parcourir → Activité → Pas → Sources de données et accès → Modifier, puis fais glisser Garmin en haut."
-                    }
-                }
-            }
-        },
-        "WHOOP sends your steps and workouts to Apple Health, and FitFight reads them there.": {
-            "localizations": {
-                "fr": {
-                    "stringUnit": {
-                        "state": "translated",
-                        "value": "WHOOP envoie tes pas et tes entraînements à Santé d’Apple, et FitFight les lit là."
+                        "value": "FitFight conserve les pas WHOOP que tu partages via Santé. Ils ne comptent pas dans les nouveaux défis."
                     }
                 }
             }
@@ -1160,26 +1150,6 @@
                     "stringUnit": {
                         "state": "translated",
                         "value": "Dans l’app WHOOP, active Santé d’Apple et autorise Pas."
-                    }
-                }
-            }
-        },
-        "Put WHOOP first in Health": {
-            "localizations": {
-                "fr": {
-                    "stringUnit": {
-                        "state": "translated",
-                        "value": "Mets WHOOP en premier dans Santé"
-                    }
-                }
-            }
-        },
-        "Your iPhone counts steps too. In Health, tap Browse → Activity → Steps → Data Sources & Access → Edit, then drag WHOOP to the top.": {
-            "localizations": {
-                "fr": {
-                    "stringUnit": {
-                        "state": "translated",
-                        "value": "Ton iPhone compte aussi tes pas. Dans Santé, touche Parcourir → Activité → Pas → Sources de données et accès → Modifier, puis fais glisser WHOOP en haut."
                     }
                 }
             }
@@ -14918,12 +14888,12 @@
                 }
             }
         },
-        "Connect Apple Health to count your steps in Fights.": {
+        "Connect Apple Health to count iPhone and Apple Watch steps in new fights.": {
             "localizations": {
                 "fr": {
                     "stringUnit": {
                         "state": "translated",
-                        "value": "Connecte Apple Santé pour compter tes pas dans les Fights."
+                        "value": "Connecte Santé pour compter les pas de ton iPhone et de ton Apple Watch dans les nouveaux défis."
                     }
                 }
             }
@@ -15340,12 +15310,12 @@
                 }
             }
         },
-        "Uploads the Apple Health activity you allow, including individual records and workouts. Stored privately.": {
+        "FitFight privately saves your step history, including 15-minute totals, manual entries and steps from other apps.": {
             "localizations": {
                 "fr": {
                     "stringUnit": {
                         "state": "translated",
-                        "value": "Envoie les activités Santé d’Apple que vous autorisez, y compris les échantillons individuels et les entraînements. Stockées en privé."
+                        "value": "FitFight conserve en privé ton historique de pas, dont les totaux par quart d’heure, les saisies manuelles et les pas des autres apps."
                     }
                 }
             }

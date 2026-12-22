@@ -1,25 +1,28 @@
 # Shipping
 
 ```
-Marc (phone) → cloud Cursor agent → PR into develop
+Marc (phone) → agent → PR into develop, only when Marc asks for one
   → merge develop → preview when you want a TestFlight
   → merge preview → main when it should be production
   → App Store flow only when Marc asks
 ```
 
-Not: agent on Marc’s laptop or home Mac → local Xcode.
+Agents work in a cloud session or in a Conductor workspace on Marc's Mac. Release builds come only from GitHub Actions, never from a Mac.
 
 ## Workflows
 
 | Workflow             | File                                         | When                                                                                                                                             | Runner          |
 | -------------------- | -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ | --------------- |
-| Simulator            | `.github/workflows/ios-build.yml`            | PR + push to `main`, `develop`, or `preview`                                                                                                     | `macos-26`      |
+| Simulator            | `.github/workflows/ios-build.yml`            | every PR + app push to `main`, `develop`, or `preview`. Also runs `Design tokens`.                                                               | `macos-26`      |
 | iPhone tests         | `.github/workflows/ios-tests.yml`            | called by Simulator, TestFlight, and App Store candidate. Both uploads wait for it to pass.                                                      | `macos-26`      |
 | Screenshots          | `.github/workflows/ios-screenshots.yml`      | PR + push to `main`, `develop`, or `preview`                                                                                                     | `macos-26`      |
 | TestFlight           | `.github/workflows/ios-testflight.yml`       | push to `preview` (app/fastlane paths), plus optional `workflow_dispatch` on that branch. No cron. Feature branches and `develop` do not upload. | `macos-26`      |
 | App Store candidate  | `.github/workflows/ios-app-store.yml`        | app push to `main`; uploads only and never submits for review                                                                                    | `macos-26`      |
-| Database             | `.github/workflows/database.yml`             | PR + push to `main`, `develop`, or `preview`                                                                                                     | `ubuntu-latest` |
+| Database             | `.github/workflows/database.yml`             | every PR + push to `main`, `develop`, or `preview`                                                                                               | `ubuntu-latest` |
+| Web API              | `.github/workflows/web.yml`                  | every PR + web push to `main`, `develop`, or `preview`                                                                                           | `ubuntu-latest` |
 | Delete merged branch | `.github/workflows/delete-merged-branch.yml` | PR merged                                                                                                                                        | `ubuntu-latest` |
+
+`scripts/check.sh` is the one list of local checks, and CI runs the same script: `web` in Web API, `static` in `Design tokens`, `static ios` in the iPhone tests. The five required checks (`Migrations and RLS`, `tests / iPhone tests`, `Simulator`, `Typecheck and tests`, `Design tokens`) run on every PR. Do not give them a path filter: GitHub waits forever for a required check that never starts.
 
 The iOS workflows **must** stay GitHub-hosted. Never `self-hosted`. Apple requires **Xcode 26 / iOS 26 SDK** to upload (Xcode 16.4 / iOS 18.5 is rejected).
 
@@ -98,7 +101,9 @@ Current activation evidence is recorded in [status](status.md#selective-bugbot-r
 
 External TestFlight builds must be submitted for beta review and distributed to their tester groups. Apple fully reviews the first submitted build; later builds of the same marketing version may receive a shorter review, but approval is not guaranteed or immediate. Stay on **1.6.0** for follow-up builds. See [Apple's external testing rules](https://developer.apple.com/help/app-store-connect/test-a-beta-version/invite-external-testers).
 
-We used to bump 0.4.1, 0.4.2, 0.5.0 on every feature, so friends waited every time. Stay on **1.6.0** until Marc asks or Apple closes that train. A new App Store version raises the second number and resets the third (1.6.0 → 1.7.0), as Marc asked on 15 Oct 2026.
+We used to bump 0.4.1, 0.4.2, 0.5.0 on every feature, so friends waited every time. Stay on **1.6.0** until Marc asks or Apple closes that train. A new App Store version raises the second number and resets the third (1.6.0 → 1.7.0), as Marc asked on 15 Oct 2026, unless he names a number.
+
+To change the version, set `MARKETING_VERSION` in `project.pbxproj` (four places), `FITFIGHT_RELEASE_VERSION` in `ios-testflight.yml`, `ios-app-store.yml` and `app-store-release-tools.yml`, add a `ReleaseNote`, and update this file. The beta lane asks App Store Connect first and stops before the archive if Apple already closed that version.
 
 | What                        | Who sets it                              | When it changes                                               |
 | --------------------------- | ---------------------------------------- | ------------------------------------------------------------- |
@@ -256,7 +261,7 @@ Vercel Preview + Production also need the FitFight APNs secrets from [`docs/rese
 - TestFlight → Update when a new _internal_ build is ready (~10–20 min after a `preview` push). Friends Beta is submitted in the same upload; Apple beta review may still delay the public join link.
 - Friends: TestFlight → Update, or https://testflight.apple.com/join/wcZKdwVZ after Apple approves. Friends can enable Automatic Updates inside TestFlight.
 - Apple account / legal / new secrets if they rotate.
-- After a production candidate passes: finish the App Store Connect metadata and review information, select the uploaded build, and explicitly submit it when ready.
+- Say when a production candidate goes to App Review. An agent then fills in the metadata and review information, checks App Store Connect → App Privacy against [privacy compliance](app-store/privacy-compliance.md#app-privacy), selects the build and submits it.
 
 He should **not** operate certificates day to day, open Xcode, or use a Mac for builds.
 
@@ -266,8 +271,8 @@ After a feature PR merges, CI deletes that branch. `main`, `develop`, `preview`,
 
 ## Agent limits on GitHub
 
-- `gh` here is effectively read-only for Actions (cannot `workflow_dispatch` or set secrets).
-- Opening/updating PRs: use the PR tool, not `gh pr create`.
+- On Marc's Mac, `gh` can open and merge PRs, start workflows and push workflow files. In a Cursor cloud session it is read-only for Actions, and PRs go through the PR tool.
+- Do not start a workflow or set a secret unless Marc asks.
 - Don’t merge unless Marc asks. Feature PRs go onto `develop`. TestFlight is merging `develop` → `preview`. Production is merging `preview` into `main`.
 
 ## After you push app changes
@@ -331,7 +336,7 @@ shared profile/Fight fixtures, backend tests, and disposable database migrations
 It does **not** automatically compare every released binary against every new schema
 or detect every semantic API break. The SQL guard catches selected destructive SQL,
 not all incompatible constraints, renames, or grants. Add regression coverage for the
-actual affected contract; follow [AGENTS.md](../AGENTS.md#mobile-api-and-database-compatibility--every-agent).
+actual affected contract; follow [AGENTS.md](../AGENTS.md#installed-apps-keep-working).
 
 ## Optional updates and database rollout
 

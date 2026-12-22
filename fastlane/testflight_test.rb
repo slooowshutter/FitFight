@@ -324,6 +324,8 @@ class TestFlightTest < Minitest::Test
             OpenStruct.new(id: "friends", name: "Friends Beta", is_internal_group: false)
         ]
         @app = OpenStruct.new(id: "app", get_beta_groups: @groups)
+        @versions = versions = []
+        @app.define_singleton_method(:get_app_store_versions) { |filter:| versions if filter == { platform: "IOS" } }
         @build = OpenStruct.new(
             processing_state: "VALID", expired: false,
             build_beta_detail: OpenStruct.new(external_build_state: "WAITING_FOR_BETA_REVIEW")
@@ -371,6 +373,21 @@ class TestFlightTest < Minitest::Test
         assert_empty @lane.uploads
     ensure
         ENV.delete("FITFIGHT_RELEASE_VERSION")
+    end
+
+    def test_a_version_apple_closed_fails_before_the_archive
+        @versions << OpenStruct.new(version_string: "1.0", app_version_state: "READY_FOR_DISTRIBUTION")
+        error = assert_raises(RuntimeError) do
+            @lane.stub(:build_app, ->(**) { flunk "The archive must not start" }) { with_apple { @lane.run_beta } }
+        end
+        assert_match(/Apple closed version 1.0.0/, error.message)
+    end
+
+    def test_a_version_in_review_and_an_older_closed_version_still_upload
+        @versions << OpenStruct.new(version_string: "1.0.0", app_version_state: "WAITING_FOR_REVIEW")
+        @versions << OpenStruct.new(version_string: "0.9.0", app_version_state: "REPLACED_WITH_NEW_VERSION")
+        with_apple { @lane.run_beta }
+        assert_equal 1, @lane.uploads.length
     end
 end
 

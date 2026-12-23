@@ -333,6 +333,12 @@ test("the sweep gives older ready images a WebP copy, and one that cannot conver
     assert.deepEqual(failedCopies, [broken.id]);
 });
 
+test("the installed sharp copies a real PNG to WebP", async () => {
+    const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+    const webp = await fightImageDependencies.toWebp(`data:image/png;base64,${png}`);
+    assert.equal(webp.subarray(8, 12).toString(), "WEBP");
+});
+
 test("two steps retrying the same rejected picture start one paid redraw", async () => {
     let claimed = false;
     const { deps, starts, retries } = harness(running(1), {

@@ -2,49 +2,9 @@
 name: iOS simulator build
 
 on:
+    # Required checks: a path filter here would block or skip a merge.
     pull_request:
-        paths:
-            - "FitFight/**"
-            - "FitFightNotificationService/**"
-            - "FitFight.xcodeproj/**"
-            - "tests/**"
-            - "contracts/fixtures/**"
-            - "scripts/check_native_api_boundary.py"
-            - "scripts/check_remote_photo_loading.py"
-            - "scripts/test_fight_discovery.py"
-            - "scripts/test_profile_challenges.py"
-            - "scripts/test_profile_interactions.py"
-            - "scripts/test_onboarding_state.py"
-            - "scripts/test_profile_navigation.py"
-            - "scripts/test_profile_refresh.py"
-            - "scripts/test_ten_k_streak.py"
-            - "scripts/test_native_state.py"
-            - "scripts/test_account_preferences.py"
-            - "scripts/test_google_sign_in.py"
-            - "scripts/package_simulator_app.py"
-            - "scripts/test_fight_localization.py"
-            - "scripts/test_companion_state.py"
-            - "scripts/test_special_purchases.py"
-            - "scripts/test_custom_character_purchases.py"
-            - "scripts/apple-specials-notifications.rb"
-            - "scripts/test_ai_companion_state.py"
-            - "scripts/test_fight_live_updates.py"
-            - "scripts/test_fight_chart_scores.py"
-            - "scripts/test_healthkit_observer_wake.py"
-            - "scripts/test_push_state.py"
-            - "scripts/test_notification_preferences.py"
-            - "scripts/test_feedback_compatibility.py"
-            - "scripts/test_slide_haptics.py"
-            - "scripts/test_feed_activity.py"
-            - "scripts/test_trophy_streak.py"
-            - "scripts/test_past_rounds.py"
-            - "docs/design/source/tokens.json"
-            - "scripts/check_localizations.py"
-            - "fastlane/**"
-            - ".github/workflows/ios-build.yml"
-            - ".github/workflows/ios-tests.yml"
-            - ".github/workflows/ios-testflight.yml"
-            - ".github/workflows/ios-app-store.yml"
+    # These are the app files: every file that the two Mac jobs read. "Design tokens" uses the same list.
     push:
         branches: [main, develop, preview, profiles-friends-and-stats, build-onboarding]
         paths:
@@ -53,37 +13,9 @@ on:
             - "FitFight.xcodeproj/**"
             - "tests/**"
             - "contracts/fixtures/**"
-            - "scripts/check_native_api_boundary.py"
-            - "scripts/check_remote_photo_loading.py"
-            - "scripts/test_fight_discovery.py"
-            - "scripts/test_profile_challenges.py"
-            - "scripts/test_profile_interactions.py"
-            - "scripts/test_onboarding_state.py"
-            - "scripts/test_profile_navigation.py"
-            - "scripts/test_profile_refresh.py"
-            - "scripts/test_ten_k_streak.py"
-            - "scripts/test_native_state.py"
-            - "scripts/test_account_preferences.py"
-            - "scripts/test_google_sign_in.py"
-            - "scripts/package_simulator_app.py"
-            - "scripts/test_fight_localization.py"
-            - "scripts/test_companion_state.py"
-            - "scripts/test_special_purchases.py"
-            - "scripts/test_custom_character_purchases.py"
-            - "scripts/apple-specials-notifications.rb"
-            - "scripts/test_ai_companion_state.py"
-            - "scripts/test_fight_live_updates.py"
-            - "scripts/test_fight_chart_scores.py"
-            - "scripts/test_healthkit_observer_wake.py"
-            - "scripts/test_push_state.py"
-            - "scripts/test_notification_preferences.py"
-            - "scripts/test_feedback_compatibility.py"
-            - "scripts/test_slide_haptics.py"
-            - "scripts/test_feed_activity.py"
-            - "scripts/test_trophy_streak.py"
-            - "scripts/test_past_rounds.py"
+            - "scripts/**"
             - "docs/design/source/tokens.json"
-            - "scripts/check_localizations.py"
+            - "web/lib/google/google-clients.ts"
             - "fastlane/**"
             - ".github/workflows/ios-build.yml"
             - ".github/workflows/ios-tests.yml"
@@ -101,33 +33,40 @@ jobs:
         timeout-minutes: 5
         permissions:
             contents: read
+        outputs:
+            app_changed: ${{ steps.app.outputs.changed }}
         steps:
             - uses: actions/checkout@v4
+              with:
+                  fetch-depth: 2
+            # On a pull request, HEAD is GitHub's test merge and HEAD^1 is the branch it goes into.
+            # A git error counts as changed, so the Mac jobs run.
+            - name: Did an app file change?
+              id: app
+              run: |
+                  ruby -ryaml -e '
+                      files = YAML.load_file(".github/workflows/ios-build.yml")[true]["push"]["paths"].map { |path| ":(glob)#{path}" }
+                      same = ENV["GITHUB_EVENT_NAME"] == "pull_request" && system("git", "diff", "--quiet", "HEAD^1", "HEAD", "--", *files)
+                      puts "changed=#{!same}"
+                  ' >> "$GITHUB_OUTPUT"
             - name: Release availability
               run: ruby fastlane/testflight_test.rb
             - name: Purchase notification setup syntax
               run: ruby -c scripts/apple-specials-notifications.rb
-            - name: Native API boundary
-              run: python3 scripts/check_native_api_boundary.py
-            - name: tokens.json is valid and in sync
-              run: |
-                  python3 - <<'PY'
-                  import json
-                  from pathlib import Path
-                  app = json.loads(Path("FitFight/DesignSystem/tokens.json").read_text())
-                  source = json.loads(Path("docs/design/source/tokens.json").read_text())
-                  if app != source:
-                      raise SystemExit("FitFight/DesignSystem/tokens.json must match docs/design/source/tokens.json")
-                  print("tokens ok", len(app.get("colors", {}).get("accents", {})), "accents")
-                  PY
+            - name: Localizations, native API boundary, SQL and tokens
+              run: scripts/check.sh static
 
     tests:
+        needs: design-previews
+        if: needs.design-previews.outputs.app_changed == 'true'
         uses: ./.github/workflows/ios-tests.yml
         permissions:
             contents: read
 
     build:
         name: Simulator
+        needs: design-previews
+        if: needs.design-previews.outputs.app_changed == 'true'
         runs-on: macos-26
         timeout-minutes: 30
         permissions:
@@ -225,3 +164,24 @@ jobs:
                   name: FitFight-Simulator
                   path: FitFight-Simulator.zip
                   retention-days: 7
+
+    # Merging waits for this job, not for the two Mac jobs: GitHub cancels a job that gets no Mac in time,
+    # and it counts a skipped job as passed. always() starts this job after every result.
+    iphone:
+        name: iPhone checks
+        needs: [design-previews, tests, build]
+        if: always()
+        runs-on: ubuntu-latest
+        timeout-minutes: 5
+        permissions: {}
+        steps:
+            - name: No app file changed, or both Mac jobs passed
+              env:
+                  STATE: ${{ needs.design-previews.outputs.app_changed }} ${{ needs.tests.result }} ${{ needs.build.result }}
+              run: |
+                  echo "App file changed, iPhone tests, Simulator: $STATE"
+                  case "$STATE" in
+                      "true success success" | "false skipped skipped") exit 0 ;;
+                  esac
+                  echo "::error::Both Mac jobs must pass. A cancelled job with no steps never got a Mac. Run it again: gh run rerun $GITHUB_RUN_ID --failed"
+                  exit 1

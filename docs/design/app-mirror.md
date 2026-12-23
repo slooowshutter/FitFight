@@ -58,7 +58,7 @@ The pieces an area uses:
 
 ## Proposing a feature
 
-On the feature branch, build the new UI in `app.html` where it lives in the app: put `variant(...)` inside the area
+On the feature branch, build the new UI in `app.html` where it lives in the app, never in a separate HTML page or a generated image, because Marc wants to tap the real app on his phone: put `variant(...)` inside the area
 block, next to the code it changes. The first option is **Today**, the app as it is, so Marc can compare; then one
 option per idea, each today's screen plus one change (Marc rejects redesigns that change several things at once).
 Register the options:
@@ -79,7 +79,11 @@ variant("fights-streak", {
 
 The map shows an **In progress** box with the options and links. List every screen that draws what you changed: a
 shared card can appear on several screens (search for its helper). Every option uses the same fake data, and
-`?variant=fights-streak:steps` opens one from a link. Touch no Swift while proposing.
+`?variant=fights-streak:steps` opens one from a link. Touch no Swift and nothing under `FitFight.xcodeproj/` while
+proposing. When Marc asks for a PR, put the link to the exact screen in it.
+
+The other pages in `kit/` are older one-off proposals, kept for history. The design system reference is
+`kit/FitFight Design System.dc.html`.
 
 ## After Marc picks
 
@@ -96,7 +100,8 @@ shared card can appear on several screens (search for its helper). Every option 
 ## Keeping it equal to the app
 
 Every native change that is visible updates the mirror in the same branch: new screens, copy, spacing, states,
-removed features. When they disagree, Swift is the truth.
+removed features. It also updates `MIRROR.matches`. When they disagree, Swift is the truth. A change with nothing
+visible (API, sync, models) leaves the mirror alone.
 
 `scripts/app-mirror-check.sh` builds the app, launches it in this workspace's Simulator straight into each screen
 it supports (Companion preview with `FF_SHOT`), renders the same route of the mirror in headless Chrome, and writes

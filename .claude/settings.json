@@ -1,0 +1,33 @@
+{
+    "permissions": {
+        "deny": [
+            "Bash(*supabase* db push*)",
+            "Bash(*supabase* db reset*--linked*)",
+            "Bash(*supabase* migration up*--linked*)",
+            "Bash(*supabase* migration down*--linked*)",
+            "Bash(*supabase* migration repair*)",
+            "Bash(*supabase* --db-url*)",
+            "Bash(*supabase* branches delete*)",
+            "Bash(*supabase* projects delete*)",
+            "Read(//**/.env)",
+            "Read(//**/.env.local)",
+            "Read(//**/.env.*.local)",
+            "Read(//**/*.p8)",
+            "Read(//**/*.p12)"
+        ]
+    },
+    "hooks": {
+        "Stop": [
+            {
+                "hooks": [
+                    {
+                        "type": "command",
+                        "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/stop-check.py\"",
+                        "timeout": 60,
+                        "statusMessage": "Running scripts/check.sh static"
+                    }
+                ]
+            }
+        ]
+    }
+}

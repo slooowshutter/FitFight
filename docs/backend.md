@@ -759,7 +759,7 @@ A new migration also sets `REQUIRED_MIGRATION` in `web/lib/supabase/queries/prod
 
 GitHub-hosted **Ubuntu** starts disposable Supabase Postgres, Auth, Realtime, and the Data API, lints the schema, runs pgTAP and TypeScript transaction tests, and rejects `DROP TABLE` / `TRUNCATE` / `DROP COLUMN` unless the **first line** of the file is exactly `-- allow-destructive`. The same backend tests run again after applying the deferred client-permission cutoff, including real signed-in Data API denials and signup. Agents never run it against a hosted project. On Marc's Mac, `scripts/run-simulator.sh local-db` runs one stack per workspace for Simulator testing (Marc approved this on 17 Oct 2026); see [shipping](shipping.md).
 
-iOS TestFlight is unchanged and still ignores this folder. iOS simulator and screenshot jobs skip when the PR does not touch the app.
+iOS TestFlight is unchanged and still ignores this folder. The screenshot job skips when the PR does not touch the app. The simulator build and the iPhone tests also skip then, and `iPhone checks` passes.
 
 ## GitHub Integration fields
 
@@ -797,7 +797,7 @@ In **Branching**, create one long-lived branch named **`develop`** (not `staging
 - Prefer additive migrations (expand → migrate → contract).
 - Keep the preview branch limit at 3.
 
-Marc’s extra lock (GitHub ruleset **Protect main**): target **`main`, `develop`, and `preview`** → require a pull request, required approvals **0**, require status check **Migrations and RLS**, block force pushes. That stops a push onto those branches without the database check. You still tap merge. You cannot approve your own PR, which is why approvals stay at 0. If the ruleset still lists only `main` and `develop`, add `preview`.
+Marc's extra lock is two GitHub rulesets: **Protect main** for `main`, and **Protect develop** for `develop` and `preview`. Both must require a pull request with **0** approvals, block force pushes and deletion, and require four checks: **Migrations and RLS**, **Typecheck and tests**, **Design tokens** and **iPhone checks**. A branch can require a check only after its own workflow files have that job, so `main` gets a new one after the release that brings it. Approvals stay at 0 because you cannot approve your own PR. Check what is live with `gh api repos/slooowshutter/FitFight/rules/branches/preview`.
 
 ## Commands (disposable cloud CI)
 

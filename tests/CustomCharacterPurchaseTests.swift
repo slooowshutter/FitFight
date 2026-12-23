@@ -115,8 +115,8 @@ struct CustomCharacterPurchaseTests {
         let purchases = CustomCharacterPurchases()
         let observer = Task { await purchases.observe(session: session) }
         defer { observer.cancel() }
-        for _ in 0..<500 where purchases.product == nil { try await Task.sleep(for: .milliseconds(10)) }
-        precondition(purchases.product != nil)
+        for _ in 0..<500 where purchases.product == nil || Transaction.continuation == nil { try await Task.sleep(for: .milliseconds(10)) }
+        precondition(purchases.product != nil && Transaction.continuation != nil)
 
         // The server counts UTF-16 units, so an emoji uses two of the 1000. Text it would refuse is never charged or sent.
         let over = String(repeating: "a", count: 999) + "😀"

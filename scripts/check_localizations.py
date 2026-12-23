@@ -4,6 +4,14 @@ import re
 from pathlib import Path
 
 
+def texts(node: dict):
+    for key, value in node.items():
+        if isinstance(value, dict):
+            yield from texts(value)
+        elif key == "value":
+            yield value
+
+
 def read_catalog(path: str) -> dict:
     catalog = json.loads(Path(path).read_text())
     if catalog.get("sourceLanguage") != "en":
@@ -11,6 +19,11 @@ def read_catalog(path: str) -> dict:
     for key, entry in catalog["strings"].items():
         if key and "fr" not in entry.get("localizations", {}):
             raise SystemExit(f"{path}: missing French localization for {key!r}")
+        for text in (key, *texts(entry.get("localizations", {}))):
+            if re.search(r"\b(AI|IA)\b", text):
+                raise SystemExit(f'{path}: say what happens, not "AI" or "IA": {text!r}')
+            if re.search("[\u2013\u2014]", text):
+                raise SystemExit(f"{path}: use a comma, colon or hyphen, not a long dash: {text!r}")
     return catalog
 
 

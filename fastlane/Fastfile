@@ -396,6 +396,17 @@ platform :ios do
                 UI.user_error!("Changelog is missing the #{release_version} release note")
             end
         end
+        # Apple takes no more builds of a version it approved, and says so only after the archive.
+        require "spaceship"
+        closed = %w[READY_FOR_DISTRIBUTION PROCESSING_FOR_DISTRIBUTION PENDING_DEVELOPER_RELEASE
+                    PENDING_APPLE_RELEASE REPLACED_WITH_NEW_VERSION]
+        versions = Spaceship::ConnectAPI::App.find(BUNDLE_ID).get_app_store_versions(filter: { platform: "IOS" })
+        if versions.any? { |released|
+            marketing_version(released.version_string) == marketing_version(version) &&
+                closed.include?(released.app_version_state)
+        }
+            UI.user_error!("Apple closed version #{version} to new builds. Raise MARKETING_VERSION")
+        end
         UI.message("Shipping #{version} (#{build_number})")
 
         revoke_stale_certificates(key_id, issuer_id, key_path)
